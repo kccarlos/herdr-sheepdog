@@ -73,8 +73,13 @@ func (r *Reader) claudeTitle(sess Session) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return lastClaudeTitle(func(fn func([]byte)) error { return scanTail(path, TailWindow, fn) })
+}
+
+// lastClaudeTitle is the title in the lines that scan calls it with.
+func lastClaudeTitle(scan func(fn func([]byte)) error) (string, error) {
 	var custom, ai string
-	err = scanTail(path, TailWindow, func(line []byte) {
+	err := scan(func(line []byte) {
 		if !bytes.Contains(line, []byte(`-title"`)) {
 			return
 		}
@@ -163,11 +168,12 @@ func scanTail(path string, window int64, fn func([]byte)) error {
 	if err != nil {
 		return missing(ReasonUnreadable, err)
 	}
-	var start int64
-	if st.Size() > window {
-		start = st.Size() - window
-	}
-	data, err := io.ReadAll(io.NewSectionReader(fh, start, st.Size()-start))
+	return scanTailOf(fh, st.Size(), window, fn)
+}
+
+func scanTailOf(rd io.ReaderAt, size, window int64, fn func([]byte)) error {
+	start := max(0, size-window)
+	data, err := io.ReadAll(io.NewSectionReader(rd, start, size-start))
 	if err != nil {
 		return missing(ReasonUnreadable, err)
 	}

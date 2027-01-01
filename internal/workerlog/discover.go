@@ -411,26 +411,42 @@ func rolloutOrigin(path string) (subAgent, own bool) {
 		return false, false
 	}
 	defer func() { _ = f.Close() }()
+	m := rolloutMeta(io.LimitReader(f, MaxLine))
+	return m.subAgent, m.own
+}
+
+// rolloutStart is what the first line of a rollout says.
+type rolloutStart struct {
+	id, cwd       string
+	subAgent, own bool
+}
+
+func rolloutMeta(rd io.Reader) rolloutStart {
 	var line struct {
 		Type    string `json:"type"`
 		Payload struct {
+			ID  string `json:"id"`
+			Cwd string `json:"cwd"`
 			// Source is a word, or an object for a sub-agent.
 			Source       any    `json:"source"`
 			ThreadSource any    `json:"thread_source"`
 			Parent       string `json:"parent_thread_id"`
 		} `json:"payload"`
 	}
-	if json.NewDecoder(io.LimitReader(f, MaxLine)).Decode(&line) != nil {
-		return false, false
+	if json.NewDecoder(rd).Decode(&line) != nil {
+		return rolloutStart{}
 	}
 	if line.Type != "session_meta" {
-		return false, true
+		return rolloutStart{own: true}
 	}
+	m := rolloutStart{id: line.Payload.ID, cwd: line.Payload.Cwd}
 	src, _ := line.Payload.Source.(map[string]any)
 	if src["subagent"] != nil || line.Payload.Source == "subagent" || line.Payload.ThreadSource == "subagent" || line.Payload.Parent != "" {
-		return true, false
+		m.subAgent = true
+		return m
 	}
-	return false, line.Payload.Source != "exec" && line.Payload.Source != "mcp"
+	m.own = line.Payload.Source != "exec" && line.Payload.Source != "mcp"
+	return m
 }
 
 func idFromTranscriptPath(f Format, p string) string {

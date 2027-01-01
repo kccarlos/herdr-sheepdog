@@ -111,6 +111,39 @@ func (f *fakeAgents) UserReopen(_ context.Context, id string, shells bool) (supe
 	return supervisor.NewAgentResult{PaneID: "w1:p1", Spoken: "Claude is ready."}, nil
 }
 
+func (f *fakeAgents) EarlierAgents(context.Context) ([]supervisor.EndedAgent, error) {
+	return []supervisor.EndedAgent{{ID: "a-2", Kind: "codex", Name: "Mend the moon"}}, nil
+}
+
+// Catches: what people said before open to a stranger, its text in the log, and a demo that offers it.
+func TestEarlier(t *testing.T) {
+	h := newHarness(t, harnessOpts{})
+	h.srv.deps.Supervisor = &fakeAgents{Supervisor: h.sup}
+	for mode, want := range map[string]bool{"mock": false, "socket": true} {
+		h.srv.deps.HerdrMode = mode
+		if got := slices.Contains(h.srv.features(), wsproto.FeatureAgentEarlier); got != want {
+			t.Errorf("herdr %s: offered %v", mode, got)
+		}
+	}
+	ticket := h.pairDevice().ticket
+	h.asRemote()
+	if code, _ := h.do(h.authedRequest("GET", "/api/agents/earlier", "", nil, nil), nil); code != http.StatusUnauthorized {
+		t.Errorf("without a device = %d", code)
+	}
+	var body struct {
+		Earlier []supervisor.EndedAgent `json:"earlier_agents"`
+	}
+	code, _ := h.do(h.authedRequest("GET", "/api/agents/earlier", ticket, nil, nil), &body)
+	if code != http.StatusOK || len(body.Earlier) != 1 || body.Earlier[0].Name != "Mend the moon" {
+		t.Errorf("earlier = %d %+v", code, body)
+	}
+	for _, e := range h.log.Tail(0) {
+		if strings.Contains(string(e.Payload), "moon") {
+			t.Errorf("%s logged what was said: %s", e.Type, e.Payload)
+		}
+	}
+}
+
 // Catches: the route open without a device, a repeat that opens a second
 // agent, the shell's switch left out, and a refusal without its reason.
 func TestReopen(t *testing.T) {

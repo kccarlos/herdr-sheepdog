@@ -33,6 +33,7 @@ struct FlockUnavailableView: View {
                             .foregroundStyle(Theme.muted)
                             .frame(minHeight: 44)
                             .accessibilityIdentifier("flock.empty.refresh")
+                        EndedAgentsSection()
                         if addsComputer { AddComputerRow().padding(.top, 24) }
                     }
                     .padding(.horizontal, 16)

@@ -1586,6 +1586,31 @@ test('open again: one tap opens one agent, and a refusal says why', async (t) =>
   assert.equal(location.hash, '#agent/m%3Anew');
 });
 
+// Catches: an offer on a computer that has none, conversations read before anyone asks, a failure that
+// stays, and one that can still be opened a second time.
+test('earlier conversations: read when the fold opens, and one goes on as Open again', async (t) => {
+  const page = await inSpaces(t);
+  const { net, els } = page, rest = () => els.rest.innerHTML;
+  assert.doesNotMatch(rest(), /Earlier/);
+  page.state.features = ['agent-earlier'];
+  page.look();
+  await page.settled();
+  net.at = { '/api/agents/earlier': null };
+  const unfold = () => els['app-main'].on.click({ target: { closest: (s) => (s === 'summary[data-space]' ? { dataset: { space: 'earlier' } } : null) } });
+  assert.match(rest(), /data-space="earlier"><b class="grow">Earlier conversations.*Reading/);
+  assert.equal(net.asked, undefined);
+  unfold();
+  await page.settled();
+  assert.match(rest(), /could not be read.*<button[^>]* data-space="earlier">Try again/);
+  net.at = { '/api/agents/earlier': { earlier_agents: [{ id: 'e-1', kind: 'codex', name: 'Mend the moon', cwd: '/r/shop', ended_at: '2026-12-01T10:00:00Z' }] } };
+  await page.press({ space: 'earlier' });
+  assert.match(rest(), /Mend the moon.*Codex, shop.*data-space="reopen" data-id="e-1"/);
+  net.answer = [200, { ok: true, pane_id: 'm:new', spoken: 'Codex is ready in shop.' }];
+  await page.press({ space: 'reopen', id: 'e-1' });
+  assert.deepEqual(page.sentTo(), [['POST', 'agents/reopen', { id: 'e-1' }]]);
+  assert.doesNotMatch(rest(), /Mend the moon/);
+});
+
 // Catches: an agent that never started was shown as closed, and the reason went away after some seconds.
 test('an agent that did not start: its page keeps the reason and says what to do, until it runs after all', async (t) => {
   const page = await inSpaces(t);

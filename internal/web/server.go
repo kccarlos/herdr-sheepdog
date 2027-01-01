@@ -107,6 +107,8 @@ type AgentActions interface {
 	// EndedAgents and UserReopen are Open again (feature agent-reopen).
 	EndedAgents(shells bool) []supervisor.EndedAgent
 	UserReopen(ctx context.Context, id string, shells bool) (supervisor.NewAgentResult, error)
+	// EarlierAgents can be opened with UserReopen too (feature agent-earlier).
+	EarlierAgents(ctx context.Context) ([]supervisor.EndedAgent, error)
 }
 
 // EventInjector is the Watcher's optional second input channel (POST
@@ -644,6 +646,7 @@ func (s *Server) routeTable() ([]route, error) {
 		route{"POST /api/spaces/{id}/commands/{cid}/run", accessDevice, s.handleRunCommand},
 		route{"POST /api/spaces/{id}/run", accessDevice, s.handleRunLine},
 		route{"POST /api/agents", accessDevice, s.handleNewAgent},
+		route{"GET /api/agents/earlier", accessDevice, s.handleEarlier},
 		route{"POST /api/agents/reopen", accessDevice, s.handleReopen},
 		route{"POST /api/agents/search", accessDevice, s.handleChatSearch},
 		route{"POST /api/usage/{kind}", accessDevice, s.handleUsage},

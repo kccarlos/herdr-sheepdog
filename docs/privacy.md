@@ -320,6 +320,14 @@ on your computer (`~/.codex/sessions`, or below `CODEX_HOME`) and takes only the
 that Codex noted there and when. The numbers go to your phone or web page only;
 nothing of the records is kept or logged.
 
+**Earlier conversations.** When you open that list, and when you open a conversation from
+it, your daemon looks through the session records that Claude Code and Codex keep on your
+computer (`~/.claude/projects` and `~/.codex/sessions`, or where you moved them). Your phone
+or web page gets, for at most 30 of them, the title or the first line you wrote, masked for
+secrets, with the folder, the program, its session id and the time. It goes to your paired
+devices only, never to the voice, the orchestrator or an assistant, and nothing of it is
+kept or logged.
+
 The live agent window and the phone shell send your keystrokes to the daemon
 and show the pane's screen. The daemon passes them through without storing
 them: its event log records only that a window or shell opened and closed

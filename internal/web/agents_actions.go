@@ -1,10 +1,12 @@
 package web
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/brain"
 	"github.com/kccarlos/herdr-sheepdog/internal/supervisor"
@@ -123,8 +125,30 @@ func (s *Server) answerStart(w http.ResponseWriter, fields map[string]any, res s
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "pane_id": res.PaneID, "spoken": res.Spoken, "blocked": res.Blocked})
 }
 
+// earlierTime is how long one look for earlier conversations may take.
+const earlierTime = 10 * time.Second
+
+// handleEarlier is GET /api/agents/earlier: the conversations from before that
+// handleReopen opens. They are read now and not logged.
+func (s *Server) handleEarlier(w http.ResponseWriter, r *http.Request) {
+	a, ok := s.agentActions(w)
+	if !ok {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), earlierTime)
+	defer cancel()
+	list, err := a.EarlierAgents(ctx)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, map[string]any{"earlier_agents": list})
+}
+
 // handleReopen is POST /api/agents/reopen {"id"}: an ended agent starts again
-// with its conversation. It answers as handleNewAgent.
+// with its conversation, or an earlier conversation goes on. It answers as
+// handleNewAgent.
 func (s *Server) handleReopen(w http.ResponseWriter, r *http.Request) {
 	a, ok := s.agentActions(w)
 	if !ok {

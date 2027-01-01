@@ -194,6 +194,28 @@ same folder and goes on with the same conversation.
   outside herdr; close that one first.
 - **Ended** shows only when the computer runs a Sheepdog that supports it.
 
+### Earlier conversations
+
+**Earlier conversations**, below **Ended**, lists the Claude Code and Codex
+conversations on that computer that Sheepdog did not see: from a terminal, or from a
+day it did not run. Each row says what it was about, the program, the folder and when
+something was last written in it. **Open again** goes on with it in a new herdr window,
+as it does for an agent that ended.
+
+- **What it lists:** the newest 30, in your project folders or a folder that is open in
+  herdr. What it was about is the title that the program gave it, or the first line you
+  wrote, with secrets masked.
+- **One that is still open is left out,** so that two programs never write to the same
+  conversation: one that an agent in herdr has, one that a Claude Code in another terminal
+  has, and any in which something was written in the last 5 minutes. Sheepdog cannot
+  see a Codex that is open in another terminal and has done nothing for longer: close
+  that one first.
+- **Also left out:** sub-agents' conversations, those that another program ran
+  (`claude -p`, `codex exec`, a `claude remote-control` session), the factory's in its
+  own worktrees, those in which nothing was said, records that are links to another
+  place, and other computers.
+- It shows only when the computer runs a Sheepdog that supports it.
+
 ### Several Claude Code sessions in one terminal
 
 `claude remote-control` runs its sessions below one terminal. Each session has its

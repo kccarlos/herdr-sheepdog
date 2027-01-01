@@ -191,17 +191,23 @@ func (s *Supervisor) openSessions() map[string]bool {
 	return runs
 }
 
-// UserReopen starts the program of an ended agent again in its folder, with
-// its conversation, as UserNewAgent starts a new one. A start that fails
-// leaves it in the list. shells is as for EndedAgents.
+// UserReopen starts the program of an ended agent, or of an earlier
+// conversation (earlier.go), again in its folder, with its conversation, as
+// UserNewAgent starts a new one. A start that fails leaves it in the list.
+// shells is as for EndedAgents.
 func (s *Supervisor) UserReopen(ctx context.Context, id string, shells bool) (NewAgentResult, error) {
 	s.endedMu.Lock()
-	i := slices.IndexFunc(s.readEndedLocked(), func(e EndedAgent) bool { return e.ID == id && (shells || !e.PhoneShell) })
-	if i < 0 {
+	i := slices.IndexFunc(s.readEndedLocked(), func(e EndedAgent) bool { return e.ID == id })
+	listed := i >= 0
+	if listed && s.ended[i].PhoneShell && !shells {
 		s.endedMu.Unlock()
 		return NewAgentResult{}, ErrNoSuchEnded
 	}
-	e, opening := s.ended[i], s.reopening[id]
+	e := EndedAgent{Name: "this conversation"}
+	if listed {
+		e = s.ended[i]
+	}
+	opening := s.reopening[id]
 	if !opening {
 		if s.reopening == nil {
 			s.reopening = map[string]bool{}
@@ -215,6 +221,12 @@ func (s *Supervisor) UserReopen(ctx context.Context, id string, shells bool) (Ne
 	}
 	s.endedMu.Unlock()
 
+	if !listed && !opening {
+		var err error
+		if e, err = s.earlierToOpen(ctx, id, e.Name); err != nil {
+			return NewAgentResult{}, err
+		}
+	}
 	if opening || s.openSessions()[id] || e.Kind == brain.SpawnClaude && s.cfg.WorkerLog.ClaudeRuns(id) {
 		return NewAgentResult{}, &ReasonError{Reason: ReasonRunning, Err: fmt.Errorf("%s is open already", e.Name)}
 	}
@@ -232,6 +244,13 @@ func (s *Supervisor) UserReopen(ctx context.Context, id string, shells bool) (Ne
 	}
 	s.endedMu.Lock()
 	defer s.endedMu.Unlock()
+	if !listed {
+		if s.openedEarlier == nil {
+			s.openedEarlier = map[string]time.Time{}
+		}
+		s.openedEarlier[id] = s.cfg.Now()
+		return res, nil
+	}
 	if err := s.writeEndedLocked(without(s.readEndedLocked(), id)); err != nil {
 		s.log.Log(logSource, "supervisor.ended_error", res.PaneID, map[string]any{"error": err.Error()})
 	}

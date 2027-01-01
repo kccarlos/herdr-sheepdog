@@ -199,6 +199,11 @@ func (r *Reader) FirstWords(id, cwd string, mask func(string) string) (words str
 		return "", false
 	}
 	defer func() { _ = f.Close() }()
+	words, err = f.firstWords()
+	return words, err == nil && (words != "" || f.size >= firstWindow)
+}
+
+func (f *chatFile) firstWords() (words string, err error) {
 	p := f.parser()
 	_, err = scanLines(io.NewSectionReader(f, 0, min(f.size, firstWindow)), false, func(at int64, b []byte) bool {
 		p.read(at, b)
@@ -211,5 +216,5 @@ func (r *Reader) FirstWords(id, cwd string, mask func(string) string) (words str
 		p.items = nil
 		return true
 	})
-	return strings.TrimSpace(words), err == nil && (words != "" || f.size >= firstWindow)
+	return strings.TrimSpace(words), err
 }

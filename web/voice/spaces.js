@@ -97,6 +97,7 @@ export function createSpaces({ state, read, act, authedFetch, go, note, fail, te
   let got = null, trouble = '', trees = null, readFor = null, no = 0; // only the newest reading counts
   let ask = null, busy = false; // what the open dialog is about; a button of the page is at work
   let modelFor = ''; // the kind and names the Model row is filled for: what is picked stays while they do
+  let earlier = {}; // the conversations from before, as earlierList (screens.js) takes them
   let sent = '', key = ''; // kept while no answer came: the same request again is not done twice
   const host = () => state.host || 'Your computer';
   const space = (of = id) => got?.spaces.find((s) => s.id === of);
@@ -196,6 +197,7 @@ export function createSpaces({ state, read, act, authedFetch, go, note, fail, te
     if (what === 'again') { [trouble, readFor] = ['', null]; return changed(); }
     if (what === 'start' && command) return direct(at(s) + '/commands/' + encodeURIComponent(cid) + '/run', {}, () => note(command.name + ' runs in a new tab.'));
     if (what === 'reopen') return reopen(ended);
+    if (what === 'earlier') return readEarlier();
     if (what === 'open' && s) return direct(at(s) + '/worktrees/open', { path }, () => note('Opened.'));
     const q = ASKS[what];
     if (!q || (!/^(agent|space)$/.test(what) && !s)) return;
@@ -234,7 +236,16 @@ export function createSpaces({ state, read, act, authedFetch, go, note, fail, te
     load();
   }
 
-  /** Opens an agent that ended again; only a tap on its row does. */
+  /** Reads the conversations from before. The tap that asks for them also opens
+   * their fold, so nothing is drawn before it has. */
+  async function readEarlier() {
+    if (earlier.failed) { earlier = {}; setTimeout(changed, 0); }
+    const got = await read('/api/agents/earlier').catch(() => null);
+    earlier = got ? { list: got.earlier_agents } : { failed: true };
+    changed();
+  }
+
+  /** Opens an agent that ended, or a conversation from before, again; only a tap on its row does. */
   async function reopen(id) {
     if (busy) return;
     busy = true;
@@ -247,6 +258,7 @@ export function createSpaces({ state, read, act, authedFetch, go, note, fail, te
     if (r.pane_id && r.error) state.notStarted = { ...state.notStarted, [r.pane_id]: plain(r.error) };
     if (r.error) fail(r.lost ? lost() : plain(r.error));
     else if (r.spoken) { note(r.spoken); tell(r.spoken); }
+    if (!r.error) earlier = { ...earlier, list: earlier.list?.filter((e) => e.id !== id) };
     await refresh();
     if (r.pane_id) go('agent/' + encodeURIComponent(r.pane_id));
   }
@@ -300,5 +312,5 @@ export function createSpaces({ state, read, act, authedFetch, go, note, fail, te
   $('space-kind').addEventListener('change', () => { models(); usage(); });
   $('space-model').addEventListener('change', () => { typedModel(); usage(); });
   $('space-model-name').addEventListener('input', usage);
-  return { open, paint, press };
+  return { open, paint, press, earlier: () => (state.features?.includes('agent-earlier') ? earlier : null) };
 }
