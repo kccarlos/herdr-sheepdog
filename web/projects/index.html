@@ -35,8 +35,8 @@
 
 <div id="main" class="pj" data-v="wait">
   <nav id="list" class="list-col" aria-label="Projects">
-    <h1 id="list-title" tabindex="-1">Projects</h1>
-    <a id="new-link" class="pill" href="#new"><svg class="g" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New project</a>
+    <div class="list-head"><h1 id="list-title" tabindex="-1">Projects</h1>
+    <a id="new-link" class="pill" href="#new"><svg class="g" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New project</a></div>
     <div id="heads"></div>
     <a id="archived-link" class="trow more" href="#archived" hidden><svg class="g" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v4H3zM5 9v10h14V9M10 13h4"/></svg><span id="archived-words" class="grow"></span><svg class="g g-right" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>
   </nav>
@@ -50,7 +50,6 @@
         <div class="goalbox" id="goalbox">
           <textarea id="goal" rows="3" maxlength="4000" placeholder="For example: Move the garden site to the new theme and check every page." aria-describedby="goal-error"></textarea>
           <div class="where">
-            <span class="where-label" aria-hidden="true">Where</span>
             <div class="folder" id="folderbox"><svg class="g" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><select id="folder" aria-label="Where: the folder" aria-describedby="folder-error"></select><svg class="g g-down" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></div>
             <button id="start" class="pill pri">Start</button>
           </div>

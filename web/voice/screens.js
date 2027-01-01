@@ -2,7 +2,7 @@
 // node --test covers it (screens.test.mjs); ui.js puts it on the page.
 
 import { esc, renderMarkdown } from '../static/markdown.js';
-import { askerOf, askOf, labelOf, openQuestions, ownWordsHTML, ticksHTML } from './approvals.js';
+import { askerOf, askOf, labelOf, openQuestions, ownWordsHTML, summaryOf, ticksHTML } from './approvals.js';
 import { ago, findAgents, nameOf, nobodyAnswers, nowGroups, progress, WAITS_SAYS, waitsElsewhere } from './model.js';
 import { SAYS, unreadSays } from './misread.js';
 
@@ -24,8 +24,9 @@ export const icon = (name, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 2
 export const avatar = (look, name) => `<span class="av ${look}">${name === 'dog' ? '<span class="logo"></span>' : icon(name, name === 'work' ? 'spin' : '')}</span>`;
 export const h2 = (text, cls = '') => `<h2 class="${cls}">${text}</h2>`;
 
-/** The one question card. `at` and `of` give it a pager. */
-export function questionCard(card, { busy = false, at = 0, of = 1, now, here = false, report = false } = {}) {
+/** The one question card. `at` and `of` give it a pager. mark: a sign before who
+ * asks, whose name then stands in the question too. */
+export function questionCard(card, { busy = false, at = 0, of = 1, now, here = false, report = false, mark = '' } = {}) {
   const q = card.pending;
   const who = esc(askerOf(q));
   if (card.phase === 'answered') {
@@ -41,7 +42,7 @@ export function questionCard(card, { busy = false, at = 0, of = 1, now, here = f
     return `<button class="o approval-opt${mine ? ' go' : sent ? ' dim' : o.recommended ? ' rec' : ''}" data-pending-id="${esc(q.id)}" data-option-index="${Number(o.index)}"${sent || busy ? ' disabled' : ''}>`
       + `<span class="grow">${esc(labelOf(o))}${more ? `<small>${esc(more)}</small>` : ''}</span>${mine ? '<span class="sm">Sending</span>' : `<kbd>${Number(o.index)}</kbd>`}</button>`;
   }).join('');
-  return `<section class="q" tabindex="-1" aria-label="Question from ${who}"><div class="h"><span class="grow">${q.pane_id && !q.factory && !here ? `<button data-agent="${esc(q.pane_id)}"><b>${who}</b></button>` : `<b>${who}</b>`} asks</span>${pager}</div><p class="t">${esc(askOf(q))}</p>`
+  return `<section class="q" tabindex="-1" aria-label="Question from ${who}"><div class="h">${mark}<span class="grow">${q.pane_id && !q.factory && !here ? `<button data-agent="${esc(q.pane_id)}"><b>${who}</b></button>` : `<b>${who}</b>`}${mark ? '' : ' asks'}</span>${pager}</div><p class="t">${esc(mark ? summaryOf(q) : askOf(q))}</p>`
     + (q.command ? `<pre>${esc(String(q.command).trim())}</pre>` : '')
     + `<div class="opts">${options}${ownWordsHTML(card, busy)}</div>${card.message ? `<p class="mu">${esc(card.message)}</p>` : ''}${card.error ? `<p class="bad approval-error" role="alert">${esc(card.error)}</p>` : ''}${report && q.pane_id && !q.factory ? misreadButton(q.pane_id) : ''}</section>`;
 }
