@@ -7,14 +7,14 @@
 import { browserAskDeps, createAskFlow } from '../factory/asks.js';
 import { esc } from '../static/markdown.js';
 import { createApprovals, keepWords, newIdempotencyKey, openQuestions, pageTitle, pressCard, summaryOf, withTicks } from '../voice/approvals.js';
-import { createChat, itemHTML } from '../voice/chat.js';
+import { createChat, itemHTML, stillSent } from '../voice/chat.js';
 import { coalesce } from '../voice/model.js';
 import { createNotify } from '../voice/notify.js';
 import { MSG, RELOAD, RESCAN, onThisComputer } from '../voice/pairing.js';
 import { offerScan } from '../voice/scan.js';
 import { put, questionCard } from '../voice/screens.js';
 import { followKeyboard } from '../voice/ui.js';
-import { lineSign, projectHref, sign } from './parts.js';
+import { lineSign, projectHref, sign, voiceHref } from './parts.js';
 import { projectRows } from './rows.js';
 import * as html from './view.js';
 
@@ -106,9 +106,12 @@ async function readList() {
   [state.heads, state.archived, state.listRead] = [got.projects, got.archived, true];
 }
 
+const acts = new Map(); // by project: how many acts were answered with the whole project
 async function readView(id) {
+  const before = acts.get(id);
   const r = await read('/api/projects/' + enc(id));
   const got = await r.json().catch(() => ({}));
+  if (acts.get(id) !== before) return; // what an act answered meanwhile is newer
   if (r.ok) { views.set(id, got); gone.delete(id); } else if (r.status === 404 || r.status === 500) gone.set(id, got);
 }
 
@@ -122,13 +125,18 @@ const refresh = coalesce(async () => {
   } catch (_) {
     state.offline = true;
   }
-  approvals.prune(questionsOf());
+  approvals.prune(state.appState);
   paint();
 }, () => new Promise((resolve) => { setTimeout(resolve, 1000); }));
 
 /** What an act answered is newer than what was read before it. */
+function newer(id, got) {
+  if (!got?.runs) return;
+  acts.set(id, (acts.get(id) || 0) + 1);
+  views.set(id, got);
+}
 function took(id, got) {
-  if (got?.runs) views.set(id, got);
+  newer(id, got);
   refresh();
 }
 
@@ -204,6 +212,15 @@ function markOpened(h) {
 
 // ---------------------------------------------------------------- what asks
 
+const askedIn = new Map(); // by question: the project on whose page it was shown
+const draft = (id) => store('session', 'projects.draft.' + id) || '';
+const setDraft = (id, words) => store('session', 'projects.draft.' + id, words);
+/** Takes words that went out of the field of their project; what was typed since stays. */
+function sentDraft(id, words) {
+  if (draft(id).trim() === words) setDraft(id, '');
+  if (id === route.id && $('words').value.trim() === words) $('words').value = '';
+}
+
 /** Who asks is known here by what it works on. */
 const named = (a) => { const v = view(), run = v?.runs.find((r) => r.pane_id === a.pane_id); return run ? { ...a, spoken: run.title } : a.pane_id === v?.lead.pane_id ? { ...a, spoken: 'The lead' } : a; };
 /** The state with only the questions of this project, for the card of /voice. */
@@ -218,14 +235,20 @@ const approvals = createApprovals({
   signIn: async () => (await flow.reauth()).ok,
   refresh: () => refresh(),
   onChange: () => paint(),
-  left: (q, words) => { $('words').value = [words, $('words').value].filter(Boolean).join('\n'); },
+  left: (q, words) => { // to the lead it was about, whichever project is open now
+    const id = askedIn.get(q.id);
+    if (!id) return;
+    const all = [words, id === route.id ? $('words').value : draft(id)].filter(Boolean).join('\n');
+    setDraft(id, all);
+    if (id === route.id) $('words').value = all;
+  },
 });
 
 /** Everything that waits for you here, the oldest first. */
 function queue() {
   const v = view();
   if (!v || v.archived || !state.appState) return []; // both are read before the first one is shown
-  return [...approvals.cards(questionsOf()).map((card) => ({ key: card.pending.id, at: Date.parse(card.pending.created_at) || 0, card, done: card.phase === 'answered' || card.phase === 'gone', age: Date.now() - (card.at || 0) })),
+  return [...approvals.cards(questionsOf()).filter((card) => (askedIn.get(card.pending.id) ?? v.id) === v.id).map((card) => ({ key: card.pending.id, at: Date.parse(card.pending.created_at) || 0, card, done: card.phase === 'answered' || card.phase === 'gone', age: Date.now() - (card.at || 0) })),
     ...v.decisions.filter((d) => !d.answer).map((d) => ({ key: 'd' + d.n, at: Date.parse(d.at), decision: d }))].sort((a, b) => a.at - b.at);
 }
 
@@ -240,14 +263,20 @@ async function decide(id, n, body, option) {
   clearTimeout(slow);
   if (r.got) {
     answers.delete(key);
-    if (own === n) own = 0;
+    if (id === route.id && own === n) own = 0;
     tell(body.dismiss ? 'Dismissed.' : 'Your answer is with the lead.');
     took(id, r.got);
   } else if (r.code === 'unknown_item') { // answered on another device
     answers.delete(key);
-    if (own === n) own = 0;
+    if (id === route.id && own === n) own = 0;
     await refresh();
   } else if (r.needsPairing) answers.delete(key);
+  else if (r.code === 'unsure') { // it may have gone: the words are not left to be sent again
+    answers.set(key, { ...now, error: why(r), terminal: views.get(id)?.lead.pane_id, text: body.text });
+    if (id === route.id && own === n) own = 0;
+    paint();
+    return true;
+  }
   else answers.set(key, { ...now, lost: r.lost, error: `Not taken: ${why(r)}${r.lost ? ' Try again.' : ''}` });
   paint();
   return Boolean(r.got);
@@ -268,6 +297,7 @@ const tooSoon = (box, e) => e.timeStamp - (box.cameAt ?? -1e9) < (calm.matches ?
 // ---------------------------------------------------------------- the conversation
 
 let landing = null, arrived = false, newest = false; // arrived: you have just come, newest: and it was read since; landing 'top': the lead's last message goes right under the line
+let lastLine = -1; // of the record, as the page last drew it
 let beside = false; // what the rows are made from, beside the chat
 const chat = createChat({
   state, authedFetch, tell, changed: () => paint(),
@@ -282,7 +312,13 @@ const held = () => state.appState?.agents?.find((a) => a.pane_id === view()?.lea
 /** The page's own rows under the conversation. */
 function below(got) {
   const v = view(), rows = [], h = held(), works = v.lead.state === 'working' && !v.archived;
+  lastLine = got.items.at(-1)?.line ?? -1;
+  failed = failed.filter((f) => !(f.unsure && f.id === v.id && !stillSent([f], got.items).length)); // it did reach the lead
   for (const f of failed.filter((x) => x.id === v.id)) {
+    if (f.unsure) {
+      rows.push(['f' + f.no, 'user unsent-row', `${itemHTML({ kind: 'user', text: f.text })}<p class="foot-row"><span role="alert">${esc(f.why)}</span><a class="act" href="${voiceHref(v.lead.pane_id, 'term')}" data-k="f${f.no}">Open its terminal</a></p>`]);
+      continue;
+    }
     rows.push(['f' + f.no, 'user unsent-row', `${itemHTML({ kind: 'user', text: f.text })}<p class="foot-row"><span class="bad" role="alert">Not sent. ${esc(f.why)}</span><button class="act" data-act="again" data-n="${f.no}">Try again</button><button class="act" data-act="edit" data-n="${f.no}">Change</button></p>`]);
   }
   if (h) {
@@ -314,13 +350,14 @@ function land() {
 async function say(text, files = [], key) {
   const id = route.id, all = [text, ...files].filter(Boolean).join('\n');
   landing = null;
-  const went = chat.send(all), k = key || newIdempotencyKey();
+  const went = chat.send(all), after = lastLine, k = key || newIdempotencyKey();
   const r = await act(`/api/projects/${enc(id)}/say`, { text: all }, { key: k });
   if (r.got?.kind === 'held') await refresh(); // it stands below as what waits
   if (id === route.id) went(r.got?.kind === 'sent');
   if (r.error) {
-    failed.push({ no: ++no, id, text: all, why: why(r), key: r.lost ? k : '' });
-    tell('Not sent. ' + why(r));
+    const unsure = r.code === 'unsure';
+    failed.push({ no: ++no, id, text: all, why: why(r), key: r.lost ? k : '', unsure, after, at: Infinity });
+    tell((unsure ? '' : 'Not sent. ') + why(r));
     paint();
     return;
   }
@@ -452,6 +489,7 @@ function paintDock(v) {
   if (own && !v?.decisions.some((d) => d.n === own && !d.answer)) own = 0;
   const now = (own && open.find((q) => q.decision?.n === own)) || all.find((q) => q.done && q.age < 2 * MOVE_MS + SLOW_MS) || open.find((q) => q.key === picked) || open[0];
   if (now && !now.done) picked = now.key;
+  if (now?.card) askedIn.set(now.key, v.id);
   const place = { at: open.indexOf(now), of: now?.done ? 1 : open.length }, locked = paired === false;
   put(box, () => (!now ? '' : now.decision ? html.decisionCard(v.id, now.decision, { ...place, answer: answers.get(v.id + '/' + now.decision.n), own: own === now.decision.n, locked })
     : questionCard(now.card, { ...place, mark: sign('needs_you'), busy: approvals.busy() || locked })));
@@ -474,7 +512,8 @@ function paintDock(v) {
   put($('tray'), trayHTML);
   $('send').classList.toggle('on', ready());
 }
-const ready = () => Boolean($('words').value.trim() || (!own && tray().some((f) => f.path))) && !(!own && tray().some((f) => !f.path && !f.error));
+/** Whether there is something to send, and a lead that is known to send it to. */
+const ready = () => Boolean(view()) && Boolean($('words').value.trim() || (!own && tray().some((f) => f.path))) && !(!own && tray().some((f) => !f.path && !f.error));
 
 /** A question longer than its place scrolls there, and has no room for a shadow. */
 function fit() {
@@ -513,15 +552,20 @@ function openSheet(was) {
     (back || $('title')).focus({ preventScroll: true });
     return;
   }
-  const v = view();
-  if (want === 'settings' && v) {
-    $('set-name').value = v.name;
-    $('set-atonce').innerHTML = Array.from({ length: v.limits.at_once_max }, (_, i) => `<option>${i + 1}</option>`).join('');
-    $('set-atonce').value = String(v.at_once);
-  }
+  if (want === 'settings') { settingsOf = ''; fillSettings(); }
   showSheet();
   $('sheet-scroll').scrollTop = 0;
   (want === 'note' ? $('note-words') : $('sheet-title')).focus({ preventScroll: true });
+}
+let settingsOf = ''; // the project whose settings the form has
+/** Fills the form once, when the project is known: what is typed after that stays. */
+function fillSettings() {
+  const v = view();
+  if (!v || settingsOf === v.id) return;
+  settingsOf = v.id;
+  $('set-name').value = v.name;
+  $('set-atonce').innerHTML = Array.from({ length: v.limits.at_once_max }, (_, i) => `<option>${i + 1}</option>`).join('');
+  $('set-atonce').value = String(v.at_once);
 }
 /** Beside the conversation in a wide window, over it in a narrow one. */
 function showSheet() {
@@ -537,6 +581,7 @@ function paintSheet() {
   $('note-form').hidden = part !== 'note';
   $('set-form').hidden = part !== 'settings' || !v;
   if (!part) return;
+  if (part === 'settings') fillSettings();
   const alive = (pane) => Boolean(pane && state.appState?.agents?.some((a) => a.pane_id === pane));
   $('sheet-title').textContent = { results: 'Results and notes', note: 'Add a note', settings: 'Project settings' }[part] || run?.title || (v ? 'That thread is not here' : '');
   put($('sheet-body'), () => {
@@ -651,7 +696,7 @@ async function archive(on, id = route.id) {
   const r = await act(`/api/projects/${enc(id)}/archive`, { on });
   if (r.needsPairing) return;
   if (r.error) return toast(why(r));
-  views.set(id, r.got);
+  newer(id, r.got);
   await Promise.all([readState(), readList()]).catch(() => {});
   if (on) {
     if (route.id === id) location.replace('#');
@@ -808,8 +853,8 @@ $('composer').addEventListener('submit', async (e) => {
   const text = $('words').value.trim();
   if (!ready()) return;
   if (own) {
-    const n = own;
-    if (await decide(route.id, n, { text })) { $('words').value = ''; store('session', 'projects.draft.' + route.id, ''); grow(); paint(); }
+    const id = route.id;
+    if (await decide(id, own, { text })) { sentDraft(id, text); grow(); paint(); }
     return;
   }
   const files = tray().filter((f) => f.path).map((f) => f.path);
@@ -905,7 +950,7 @@ setInterval(() => {
   const rest = document.hidden ? HIDDEN_MS : state.offline ? AGAIN_MS : LOOK_MS;
   if (!gate && Date.now() - drawnAt > rest) refresh();
   if (shown && $('cards').querySelector('.ok, .gone')) paint(); // a card that was answered makes room
-  approvals.prune(questionsOf());
+  approvals.prune(state.appState); // of every project: another one being open ends no question
 }, 300);
 
 soon('/api/hello').then((r) => r.json()).then((h) => { state.host = h.computer?.name || ''; state.features = h.features || []; paint(); }).catch(() => {});

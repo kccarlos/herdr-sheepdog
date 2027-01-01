@@ -75,7 +75,9 @@ function listCard(head, answer, now) {
 
 // ---------------------------------------------------------------- a decision
 
-const trouble = (answer) => (answer?.error ? `<p class="bad" role="alert">${esc(answer.error)}</p>` : '');
+/** Why an answer was not taken. terminal: it may have gone, and that is where to look. */
+const trouble = (answer) => (!answer?.error ? '' : `<p${answer.terminal ? '' : ' class="bad"'} role="alert">${esc(answer.error)}${answer.terminal && answer.text ? ` You wrote: ${esc(answer.text)}` : ''}</p>`
+  + (answer.terminal ? `<a class="act" href="${voiceHref(answer.terminal, 'term')}" data-k="look">Open its terminal</a>` : ''));
 
 /** The answers, none of them pushed. answer: what was pressed here: { option, slow, error }. */
 function options(id, d, answer) {
