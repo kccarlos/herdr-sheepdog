@@ -713,12 +713,17 @@ struct AgentCard: View {
             }
             // Said by the card's VoiceOver label.
             if let code = agent.codeLine {
-                Text(code)
-                    .font(.footnote)
-                    .foregroundStyle(Theme.muted)
-                    .multilineTextAlignment(.leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.leading, 15)
+                // One line while it fits; else the pull request starts its own.
+                ViewThatFits(in: .horizontal) {
+                    Text(code)
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(agent.codeParts, id: \.self) { Text($0).fixedSize(horizontal: false, vertical: true) }
+                    }
+                }
+                .font(.footnote)
+                .foregroundStyle(Theme.muted)
+                .multilineTextAlignment(.leading)
+                .padding(.leading, 15)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

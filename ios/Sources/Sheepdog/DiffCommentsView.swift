@@ -75,6 +75,8 @@ struct DiffCommentEditor: View {
                     Text(DiffCommentsText.heading(comment))
                         .font(.footnote.monospaced())
                         .foregroundStyle(Theme.muted)
+                        .lineLimit(4)
+                        .dynamicTypeSize(...DynamicTypeSize.accessibility1) // leaves room for the words above the keyboard
                     TextField("Your comment", text: $words, axis: .vertical)
                         .lineLimit(3...)
                         .focused($focused)
