@@ -261,9 +261,12 @@ round orange circle is Sheepdog. During a call Sheepdog is on hold and hears not
 - In a narrow window the call fills the page. The arrow at the top, Esc or a swipe down makes it a row above the
   message field; press the agent's name to make it large again. None of them ends the call.
 - **The agent asks something:** say your answer, or press it on the card.
-- **Another agent asks something:** a line, or the list, says so. While you have its question open,
-  the microphone is paused, so that your words do not reach the wrong agent. Afterwards the
-  call is as it was before: if you had muted it, it stays muted.
+- **Another agent or a project asks something:** a line, or the list, says so. While you have its
+  question open, the microphone is paused, so that your words do not reach the wrong agent. Press the
+  answer. Afterwards the call is as it was before: if you had muted it, it stays muted.
+- **A project** opens in a tab of its own, and the call goes on in the first one. The project's page shows
+  the call above its message field, with **Mute** and **Back**. Press the agent's name there to go to the tab
+  that has the call. On a phone, a browser may stop the microphone of a tab that is not in front.
 - **The connection is lost:** the call waits 30 seconds for you. On a phone it waits as long when you lock it.
 - It ends after 10 minutes in which nobody speaks. A line says why a call ended.
 

@@ -72,7 +72,7 @@
 .dock > #vc { flex: none; } /* a long question of another agent scrolls, the call stays whole */
 .dock > #vc[data-l=panel][data-ask=own] { flex: 0 1 auto; min-height: 0; }
 .app:has(#vc:not([hidden])) .hints { display: none; } /* the room is the call's */
-.app[data-v=agent]:has(#vc[data-l=panel][data-ask=own]) { grid-template-rows: minmax(min(132px, 100% - 92px), 1fr) minmax(0, auto); }
+.app[data-v=agent]:has(#vc[data-l=panel][data-ask=own]) { grid-template-rows: minmax(min(188px, 100% - 92px), 1fr) minmax(0, auto); }
 #vc:not([hidden]) { display: flex; flex-direction: column; gap: 9px; }
 #vc[data-l=row] { max-width: 416px; }
 #vc[data-l=row] #vc-news { order: -1; }
