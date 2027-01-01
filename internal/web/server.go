@@ -465,6 +465,9 @@ func New(deps Deps) (*Server, error) {
 	if h, ok := deps.Supervisor.(interface{ SetPhoneShells(func(string) bool) }); ok {
 		h.SetPhoneShells(s.term.isShell)
 	}
+	if h, ok := deps.Supervisor.(HeldMessages); ok {
+		h.SetTypingShut(s.shellShut)
+	}
 	s.shellOn.Store(deps.Shell)
 	s.tsOn.Store(deps.TailscaleHTTPS)
 	devs, err := loadDeviceStore(deps.DataDir)
@@ -622,6 +625,9 @@ func (s *Server) routeTable() ([]route, error) {
 		route{"GET /api/agents/{pane_id}/commands", accessDevice, s.handleAgentCommands},
 		route{"GET /api/agents/{pane_id}/misread", accessDevice, s.handleAgentMisread},
 		route{"POST /api/agents/{pane_id}/input", accessDevice, s.handleAgentInput},
+		route{"POST /api/agents/{pane_id}/held", accessDevice, s.handleHold},
+		route{"POST /api/agents/{pane_id}/held/take", accessDevice, s.handleHeldTake},
+		route{"POST /api/agents/{pane_id}/held/send", accessDevice, s.handleHeldSend},
 		route{"GET /api/spaces", accessDevice, s.handleSpaces},
 		route{"GET /api/folders", accessDevice, s.handleFolders},
 		route{"POST /api/folders", accessDevice, s.handleFolderCreate},

@@ -133,7 +133,7 @@ Everything is in two directories you own; `data_dir` moves the second.
 | `~/.local/share/sheepdog/brain/` | The orchestrator's transcripts and the requests it sent to its model; they include what you said, with secrets masked (`sheepdog redact-logs` masks older files in place). | `events.retention_days`, deleted with the event log. |
 | `~/.local/share/sheepdog/cards.jsonl` | Cards the orchestrator showed on your screen (`show` tool): markdown notes, agent cards, terminal excerpts and approval prompt snapshots. | `events.retention_days`, deleted with the event log. |
 | `~/.local/share/sheepdog/notes.jsonl` | Notes the orchestrator wrote about your agents. | Until you delete it. |
-| `~/.local/share/sheepdog/state.json` | The agent table, aliases, pending questions, your runtime settings. | Overwritten as it changes. |
+| `~/.local/share/sheepdog/state.json` | The agent table, aliases, pending questions, your runtime settings, and the messages that wait for an agent with **Send when done**, word for word (mode 0600). | Overwritten as it changes; a message that waits goes when it is sent or deleted, or its agent ends. |
 | `~/.local/share/sheepdog/agent_marks.json` | With the original herdr: per terminal, how many turns it finished, the last one you looked at, and whether you pinned it. No text from your sessions. | Each terminal's entry goes when the terminal closes. |
 | `~/.local/share/sheepdog/space_mutes.json` | The spaces you muted notifications for: the folder path, when, until when, and from which of your devices. No text from your sessions. | Until the mute ends, you turn it off, or the folder is gone. |
 | `~/.local/share/sheepdog/ended_agents.json` | The Claude Code and Codex agents that ended, so that you can open them again: the program's session id, which program, the agent's name (which can come from the title the program gave its session), its folder, when it ended and whether it ran in a phone shell (mode 0600). Nothing of the conversation. It goes to your paired devices only. | The last 20, for 14 days; one goes when you open it again. |
@@ -338,7 +338,9 @@ an agent's or space's working directory and git diffs; secret filenames
 hidden in code (`403 hidden for safety`), and the event log records only the
 path, size and line count read (`files.read`), never file contents. Comments you write on a diff stay in the app's
 or the browser page's memory until you send them. They then go to the agent like any prompt you type, each with the
-line of code it is on, and the start of the message is noted for the orchestrator as with any prompt. The line on where a stopped
+line of code it is on, and the start of the message is noted for the orchestrator as with any prompt. A message
+you hold with **Send when done** stays on the computer, in `state.json`, and shows on your paired devices. While it waits
+it is in no log and goes to no AI service; the event log records only its length. Once sent, it is like any prompt you type. The line on where a stopped
 agent's code stands ("3 files not committed") is worked out by git on your computer, without
 the network, when the agent stops and when you open it. It is a count and the name of
 the main branch, goes only to your paired devices, and is not stored or logged.

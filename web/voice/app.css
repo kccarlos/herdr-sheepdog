@@ -275,6 +275,10 @@ summary::-webkit-details-marker { display: none; }
 .view-only :is(.say, .hints, .in-term, #agent-menu [data-act], .agent [data-tab="term"]) { display: none; }
 .nobody .say, .nobody .hints, .voiceless .aloud { display: none; } /* Sheepdog cannot answer, or not aloud */
 .say { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 9px; }
+#held { padding: 12px 16px; border: 1px solid var(--line); border-radius: 18px; background: var(--card); }
+#held-text { max-height: 6.5rem; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+#held .acts { margin: 10px 0 0; padding: 0; border: 0; }
+#btn-when-done { align-self: flex-end; }
 #text-input { flex: 1 1 8rem; min-width: 0; min-height: 52px; padding: 0 18px; border-radius: 26px; background: var(--card); border: 1px solid var(--edge); }
 #text-input:focus { border-color: var(--fg); box-shadow: 0 0 0 1px var(--fg); }
 #text-input::placeholder { color: var(--muted); opacity: 1; }
@@ -444,7 +448,7 @@ form.ask { display: grid; gap: 12px; padding: 16px; }
 /* On its side little more than a line is left: it is for the words being typed. */
 @container (max-height: 240px) {
   .app:has(#text-input:focus) { grid-template: minmax(0, 1fr) minmax(0, auto) / minmax(0, 1fr); }
-  .app:has(#text-input:focus) :is(.top, .tabs, .keys, .slash, #agent-trouble, #ask-chat, #call) { display: none; }
+  .app:has(#text-input:focus) :is(.top, .tabs, .keys, .slash, #agent-trouble, #ask-chat, #call, #held, #btn-when-done) { display: none; }
   .app:has(#text-input:focus) :is(.chat, .agent, .factory, .settings, .spaces, .dock) { grid-column: 1; }
   .app:has(#text-input:focus) .dock { justify-content: flex-end; gap: 0; padding-block: 0; border: 0; overflow: hidden; }
   .app:has(#text-input:focus) .say { flex: 0 1 auto; min-height: 0; flex-wrap: nowrap; }

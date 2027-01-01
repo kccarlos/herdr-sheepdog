@@ -91,6 +91,9 @@ const (
 	// FeatureSlashCommands: what to offer while "/" is typed to an agent, GET
 	// /api/agents/{pane_id}/commands.
 	FeatureSlashCommands = "slash-commands"
+	// FeatureHeldMessage: held_message on an agent of /api/state and POST
+	// /api/agents/{pane_id}/held, /held/take and /held/send.
+	FeatureHeldMessage = "held-message"
 	// FeatureAgentActions: the user's own agent and space actions — GET
 	// /api/spaces and the /api/spaces/{id}/… routes, POST /api/agents (new agent) and POST
 	// /api/agents/{pane_id}/rename|interrupt|close.

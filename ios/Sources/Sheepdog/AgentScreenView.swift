@@ -110,6 +110,8 @@ struct AgentWindowInputs: Equatable {
     var chatOffered = false
     /// ⋯ ▸ Model and Effort.
     var picks: [AgentCommand] = []
+    /// "Send when done" beside Send, while the agent works.
+    var holdOffered = false
 }
 
 /// The session's side of an agent window: it observes the session and
@@ -129,6 +131,8 @@ private struct AgentWindowView: View {
     @State private var chatElsewhere = false
     /// The commands the computer marks for the ⋯ menu; none from an older one.
     @State private var picks: [AgentCommand] = []
+    /// Whether it can hold a message.
+    @State private var holdElsewhere = false
 
     var body: some View {
         let inputs = inputs
@@ -141,7 +145,10 @@ private struct AgentWindowView: View {
             // is seen, and so is each turn that ends while it stays open.
             .modifier(SeenWhileVisible(paneID: agent.paneID, visible: coordinator == nil && computer == nil && inputs.live.hasAttention, attention: inputs.live.attention))
             .task(id: computer) {
-                if coordinator == nil, let computer { chatElsewhere = await model.chatOffered(on: computer) }
+                if coordinator == nil, let computer {
+                    chatElsewhere = await model.chatOffered(on: computer)
+                    holdElsewhere = await model.holdOffered(on: computer)
+                }
             }
             .task(id: agent.paneID) { model.lookAtCode(agent, computer: computer) }
             // Again once the connection's features are known, and for another program in the pane.
@@ -178,7 +185,8 @@ private struct AgentWindowView: View {
             showScreen: ScreenEntry.showScreenTarget(agentComputer: computer, currentID: model.currentComputerID, computers: model.settings.computers.computers,
                                                      paneID: agent.paneID, isDemo: model.isDemo, inMainWindow: sceneID != nil),
             chatOffered: coordinator == nil && (computer == nil ? model.chatAvailable : chatElsewhere),
-            picks: picks
+            picks: picks,
+            holdOffered: coordinator == nil && (computer == nil ? model.holdAvailable : holdElsewhere)
         )
     }
 }
@@ -628,12 +636,18 @@ private struct AgentWindowContent: View, Equatable {
                 KeyBar(window: window, onMore: { showsMoreKeys = true })
                     .dynamicTypeSize(...(coordinator == nil ? DynamicTypeSize.accessibility5 : .xxxLarge))
             }
+            if coordinator == nil, let held = live.heldMessage {
+                HeldMessageCard(held: held, busy: window.sending) { act(on: held, $0) }
+            }
             if window.typing {
                 Label("Typing goes straight to \(name).", systemImage: "keyboard")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("agentScreen.typingHint")
             } else {
+                if inputs.holdOffered, live.state == .working {
+                    SendWhenDoneButton(draft: draft, busy: window.sending, action: hold)
+                }
                 TerminalComposer(
                     text: Bindable(draft).text,
                     placeholder: state.phase == .observing ? "Take over to type" : (coordinator?.promptPlaceholder ?? "Ask \(name)…"),
@@ -703,6 +717,36 @@ private struct AgentWindowContent: View, Equatable {
             })
             if sent { draft.clear(sent: text) }
             if let chat, let shown { chat.sent(shown, arrived: sent) }
+        }
+    }
+
+    /// Nothing is typed yet: the computer keeps the words until the agent is done.
+    private func hold() {
+        let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        let draft = draft
+        Task {
+            let held = await window.held { try await $0.holdMessage(paneID: agent.paneID, text: text, computer: computer) }
+            if held != nil { draft.clear(sent: text) }
+        }
+    }
+
+    private func act(on held: HeldMessage, _ action: HeldMessageCard.Action) {
+        let draft = draft
+        Task {
+            switch action {
+            case .send:
+                let chat = showsChat ? window.chat : nil
+                let shown = chat?.willSend(held.text)
+                let reply = await window.held { try await $0.sendHeldMessage(paneID: agent.paneID, id: held.id, computer: computer) }
+                if let chat, let shown { chat.sent(shown, arrived: reply != nil) }
+                if let reply { window.lastReply = reply.spoken?.trimmedOrNil }
+            case .edit, .delete:
+                let words = await window.held { try await $0.takeHeldMessage(paneID: agent.paneID, id: held.id, computer: computer) }
+                if action == .edit, let words {
+                    draft.putBack(words)
+                    promptFocused = true
+                }
+            }
         }
     }
 

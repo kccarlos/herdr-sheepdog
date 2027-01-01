@@ -88,6 +88,7 @@ binary version.
   | `chat` | an agent's conversation as a chat (*Agent window: the chat*) | with `screen` |
   | `search` | words looked for in the agents' chats (*Search in the chats*) | with `screen` |
   | `slash-commands` | the commands to offer while "/" is typed to an agent (*Slash commands*) | with `screen` |
+  | `held-message` | a message that waits until an agent is done: `held_message` on an agent of `/api/state`, `POST /api/agents/{pane_id}/held`, `/held/take` and `/held/send` (*Held message*) | with `screen` |
   | `agent-actions` | the user's own New agent, Rename, Stop and Close routes (*Agent actions*) | with `screen` |
   | `agent-model` | `"model"` on `POST /api/agents`, `"models"` on a kind of `GET /api/spaces` (*Agent actions*) | with `agent-actions` |
   | `agent-reopen` | `ended_agents` in `/api/state` and `POST /api/agents/reopen` (*Open again*) | with `agent-actions` |
@@ -1391,6 +1392,47 @@ for every pane ([term-contract.md](term-contract.md), *The gate*).
   coordinator refuses text with `409` and still takes keys for its terminal
   dialog. The screen and input routes also handle a tracked blocked
   coordinator while the engine catches up.
+
+## Held message
+
+Feature `held-message`: what the user writes while an agent works can wait in the
+daemon until the agent is done ("Send when done"). Nothing is typed before that, so it
+works for every agent, and no agent's own queue is read. Only these routes hold one:
+no tool of the voice, the orchestrator or an assistant does. A client without the
+feature in the list does not offer it.
+
+| Route | Body | Does |
+|---|---|---|
+| `POST /api/agents/{pane_id}/held` | `{"text"}` | holds it; with one held already, adds it after a blank line (64 KB in all) |
+| `POST /api/agents/{pane_id}/held/take` | `{"id"}` | drops it and answers its words, `{"ok": true, "text"}`: Edit and Delete |
+| `POST /api/agents/{pane_id}/held/send` | `{"id"}` | sends it now, whatever the agent does; answers as `/input` does |
+
+An agent of `/api/state` then has `"held_message": {"id", "text", "line"}`. `line` says
+when it goes or why it does not, as a sentence to show as it is. `id` is another one each
+time words are added, so that nobody sends or drops words that they did not see: an older
+one is `409`. So is a message that went, was taken or is on its way, and holding more
+beside one that no longer goes by itself. `404` is an agent that is not tracked (a
+factory coordinator, a view-only session); `403` and no `held_message` is a phone shell
+whose switch is off.
+
+**When it goes** (`internal/supervisor/heldmessage.go`). The state is `done` or `idle`
+and has been for `debounce_ms`, no question of the agent is open, and no prompt went to it
+in that time. Then it takes the way of `/input`, with its checks: a menu on the screen or
+unsent words in the terminal type nothing, and it is tried again after
+`snapshot_interval_s`.
+
+**Once.** It is marked as on its way in `state.json` before a word is typed. Of two who send
+it, one gets it and the other `409`. When no answer says whether it arrived, or the daemon
+ended meanwhile, it is not sent again by itself.
+
+**Not by itself any more** (`line` says which): the user stopped the agent, its turn ended on
+an error, it began another conversation, 12 hours passed, the send was unsure, or the
+daemon was started again. It leaves with its agent: closed, released, or another kind in
+the pane.
+
+Each step logs `agent.held {what, len}` (`held`, `taken`, `sending`, `sent`, `kept`), never the
+text; clients read `/api/state` again. The prompt it becomes is logged by the herdr
+backend like every prompt.
 
 ## Agent window: the chat
 

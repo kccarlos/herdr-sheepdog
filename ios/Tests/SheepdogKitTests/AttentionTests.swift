@@ -521,6 +521,7 @@ final class AttentionEventTests: XCTestCase {
         XCTAssertTrue(AttentionEvents.refreshesState("space.muted"))
         XCTAssertTrue(AttentionEvents.refreshesState("agent.code_state"))
         XCTAssertTrue(AttentionEvents.refreshesState("agent.ended"))
+        XCTAssertTrue(AttentionEvents.refreshesState("agent.held"))
         XCTAssertFalse(AttentionEvents.refreshesState("agent.other"))
         XCTAssertFalse(AttentionEvents.refreshesState("herdr.transition"))
     }

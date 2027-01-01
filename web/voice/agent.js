@@ -402,5 +402,8 @@ export function createAgent({ state, read, act, note, showError, files, chat, go
     return true;
   }
 
-  return { open, paint, tick, pressed, tell, agent, id: () => id, busy: () => Object.values(queues).some((q) => q.busy) };
+  /** Shows words in its chat that go to it some other way; undefined while that is not in sight. */
+  const sending = (text) => (inChat() ? chat.send(text) : undefined);
+
+  return { open, paint, tick, pressed, tell, sending, agent, id: () => id, busy: () => Object.values(queues).some((q) => q.busy) };
 }

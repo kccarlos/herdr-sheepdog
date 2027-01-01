@@ -57,6 +57,9 @@ func (s *Server) features() []string {
 				f = append(f, wsproto.FeaturePlanUsage)
 			}
 		}
+		if _, ok := s.deps.Supervisor.(HeldMessages); ok {
+			f = append(f, wsproto.FeatureHeldMessage)
+		}
 		if a, ok := s.deps.Supervisor.(Attention); ok {
 			if a.HasAttention() {
 				f = append(f, wsproto.FeatureAttention)

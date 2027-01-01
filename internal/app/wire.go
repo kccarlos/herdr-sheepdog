@@ -152,6 +152,7 @@ func (a *App) wire() error {
 		PromiseTTL:       time.Duration(cfg.Supervisor.PromiseTTLS) * time.Second,
 		CancelWindow:     time.Duration(cfg.Supervisor.CancelWindowS) * time.Second,
 		RepromptPoll:     time.Duration(cfg.Supervisor.RepromptPollS) * time.Second,
+		Debounce:         time.Duration(cfg.DebounceMS) * time.Millisecond,
 		SnapshotInterval: time.Duration(cfg.SnapshotIntervalS) * time.Second,
 		AnnounceWait:     time.Duration(cfg.Brain.AnnounceWaitS) * time.Second,
 		ReplyWait:        replyWait(cfg, opts),

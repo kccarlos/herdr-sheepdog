@@ -169,6 +169,12 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
     </div>
     <p id="send-off" class="sm mu" hidden></p>
     <p id="look-note" class="look sm mu">You can only look at this session here. Write to it where you started it.</p>
+    <section id="held" aria-label="Held message" hidden>
+      <p id="held-text"></p>
+      <p id="held-line" class="sm mu" role="status"></p>
+      <fieldset id="held-buttons" class="acts"><button id="held-send" class="pill2 quiet">Send now</button><button id="held-edit" class="pill2 quiet">Edit</button><button id="held-delete" class="pill2 quiet">Delete</button></fieldset>
+    </section>
+    <button id="btn-when-done" class="pill2 quiet" hidden>Send when done</button>
     <div class="say">
       <input id="text-input" aria-describedby="send-off" aria-label="Ask Sheepdog" placeholder="Ask Sheepdog" autocomplete="off" enterkeyhint="send">
       <button id="btn-connect" class="talk"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0013 0M12 18v3"/></svg>Talk</button>

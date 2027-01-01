@@ -2686,3 +2686,53 @@ test('without the feature, for a session and for Sheepdog there is no list', asy
     assert.equal(page.net.asked, undefined);
   }
 });
+
+async function atWork(t, features = ['held-message'], agent = {}) {
+  const page = await agentPage(t, agent);
+  page.state.features = features;
+  page.write = (text) => { page.els['text-input'].value = text; page.els['text-input'].on.input({}); };
+  page.tap2 = async (id) => { page.els[id].on.click({}); await page.settled(); };
+  page.now = async (more) => { Object.assign(page.net.agents[0], more); page.look(); await page.settled(); };
+  page.offered = () => !page.els['btn-when-done'].hidden;
+  return page;
+}
+
+// Catches: words lost when they could not be held or when the message is taken
+// back while others are typed, and words typed to the agent instead of held.
+test('words for a working agent can wait until it is done, and come back to the field', async (t) => {
+  const page = await atWork(t), field = page.els['text-input'];
+  page.write('run the tests');
+  assert.ok(page.offered());
+  page.net.act = async () => ({ ok: false, status: 409, json: async () => ({ error: 'It is on its way.' }) });
+  await page.tap2('btn-when-done');
+  assert.match(page.els.error.textContent, /Not held\. It is on its way/);
+  assert.equal(field.value, 'run the tests');
+  page.net.act = null;
+  await page.tap2('btn-when-done');
+  assert.deepEqual(page.net.acts.at(-1).slice(0, 2), ['m:pay/held', { text: 'run the tests' }]);
+  assert.equal(field.value, '');
+
+  await page.now({ held_message: { id: 'h1', text: 'run the tests\n\nthen stop', line: 'Goes when the agent is done.' } });
+  assert.deepEqual([page.els.held.hidden, page.els['held-text'].textContent, page.els['held-line'].textContent], [false, 'run the tests\n\nthen stop', 'Goes when the agent is done.']);
+  page.write('more');
+  page.net.act = async () => ({ ok: true, status: 200, json: async () => ({ ok: true, text: 'run the tests\n\nthen stop' }) });
+  await page.tap2('held-edit');
+  assert.deepEqual(page.net.acts.at(-1).slice(0, 2), ['m:pay/held/take', { id: 'h1' }]);
+  assert.equal(field.value, 'run the tests then stop more');
+  await page.tap2('held-delete');
+  assert.equal(field.value, 'run the tests then stop more');
+  await page.tap2('held-send');
+  assert.deepEqual(page.net.acts.at(-1).slice(0, 2), ['m:pay/held/send', { id: 'h1' }]);
+  page.click({ go: 'now' });
+  assert.ok(page.els.held.hidden);
+  assert.ok(!page.net.acts.some(([to]) => to.endsWith('/input')));
+});
+
+// Catches: the choice offered where the daemon refuses it or it says nothing.
+test('holding is offered only for words to a working agent, by a Sheepdog that can', async (t) => {
+  for (const [features, agent] of [[['chat'], {}], [['held-message'], { state: 'done' }], [['held-message'], { view_only: true }]]) {
+    const page = await atWork(t, features, agent);
+    page.write('run the tests');
+    assert.ok(!page.offered(), JSON.stringify([features, agent]));
+  }
+});

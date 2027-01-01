@@ -15,6 +15,11 @@ public final class PromptDraft {
     public func clear(sent words: String) {
         if text.trimmed == words.trimmed { text = "" }
     }
+
+    /// Words that were held come back to be changed, before what was typed since.
+    public func putBack(_ words: String) {
+        text = text.trimmed.isEmpty ? words : words + "\n\n" + text
+    }
 }
 
 /// The unsent words of each agent's window, kept while the app runs: closing the window, or showing

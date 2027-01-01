@@ -50,6 +50,8 @@ type AgentView struct {
 	CodeState string `json:"code_state,omitempty"`
 	// PullRequest is the one of the branch it is on (pull_request.go).
 	PullRequest *PullRequest `json:"pull_request,omitempty"`
+	// HeldMessage waits until the agent is done (held.go).
+	HeldMessage *supervisor.HeldMessage `json:"held_message,omitempty"`
 }
 
 // attentionHost is the supervisor's attention half, when it has one.
@@ -74,11 +76,15 @@ func (s *Server) agentViews(ctx context.Context, agents []state.Agent) ([]AgentV
 	for _, c := range sessions {
 		carried[c.Terminal]++
 	}
+	held := s.heldMessages()
 	for _, a := range agents {
 		code := s.code.of(a, agents)
 		view := AgentView{Agent: a, Sessions: carried[a.PaneID], CodeState: code.line}
 		if pr := code.pr.shown(s.code.clock()); pr != (PullRequest{}) {
 			view.PullRequest = &pr
+		}
+		if h, ok := held[a.PaneID]; ok && !s.shellShut(a.PaneID) {
+			view.HeldMessage = &h
 		}
 		views = append(views, view)
 	}

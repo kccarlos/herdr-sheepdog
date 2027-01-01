@@ -34,6 +34,7 @@ mostly carry the name of the type. How to run them is in
 | agent window, terminal | `AgentWindowState`, `TermSocket`, `SwiftTermSurface` | `AgentWindowTests`, `TerminalWidthTests` | [term-contract.md](term-contract.md), [0006](../design/0006-phone-terminal.md) |
 | agent window, View as chat (only when the daemon lists `chat`) | `AgentChat.swift`, `AgentChatRows.swift`, `AgentChatController`, `AgentChatList` | `AgentChatTests`, `AgentChatScreenTests.swift`, `AgentChatUITests` | [ws-contract.md](ws-contract.md#agent-window-the-chat) |
 | the commands offered after "/" (only when the daemon lists `slash-commands`) | `AgentCommands.swift`, `SlashCommandList` | `AgentCommandsTests` | [ws-contract.md](ws-contract.md#slash-commands) |
+| the message that waits until an agent is done (only when the daemon lists `held-message`) | `HeldMessage.swift`, `HeldMessageView.swift` | `HeldMessageTests` | [ws-contract.md](ws-contract.md#held-message) |
 | an agent's changes, and comments on them | `AgentChanges.swift`, `DiffComments.swift`, `ChangesView.swift`, `DiffCommentsView.swift` | `AgentChangesTests.swift`, `DiffCommentsTests` | [ws-contract.md](ws-contract.md#changes) |
 | factory pages | `Factory.swift`, `FactoryProjectView` | `FactoryTests.swift`, `FactoryAgentsUITests` | [0016](../design/0016-factory-ui.md), [0017](../design/0017-task-graph.md) |
 | assistants' plans, only when `/api/hello` lists `plans` | `Plans.swift`, `PlanFiles.swift`, `PlanSheet`, `PlanFilesSection` | `PlansTests`, `PlanCardUITests` | [0019](../design/0019-connect-assistants.md) |

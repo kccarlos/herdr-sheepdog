@@ -186,6 +186,12 @@ type WindowResult struct {
 // orchestrator is told. herdr.ErrAgentBlocked comes back as is (the agent is at
 // a prompt; answer that first), ErrMenuOnScreen when only its screen shows one.
 func (s *Supervisor) WindowPrompt(ctx context.Context, paneID, text string) (WindowResult, error) {
+	return s.windowPrompt(ctx, paneID, text, func(state.Agent) error { return nil })
+}
+
+// windowPrompt is WindowPrompt once may, asked when no one else can type to
+// the agent any more, has nothing against it.
+func (s *Supervisor) windowPrompt(ctx context.Context, paneID, text string, may func(state.Agent) error) (WindowResult, error) {
 	text = strings.TrimSpace(text)
 	if text == "" || len(text) > WindowMaxText {
 		return WindowResult{}, fmt.Errorf("%w: the text must be 1 to %d bytes", ErrWindowInput, WindowMaxText)
@@ -199,6 +205,10 @@ func (s *Supervisor) WindowPrompt(ctx context.Context, paneID, text string) (Win
 	if !ok {
 		ps.Unlock()
 		return WindowResult{}, ErrNoSuchAgent
+	}
+	if err := may(row); err != nil {
+		ps.Unlock()
+		return WindowResult{}, err
 	}
 	name := aliasOr(state.Say(row))
 	blocked := func(err error) error {

@@ -106,6 +106,11 @@ narrow for that, the conversation makes room until you go back or press
   write in the field goes to that agent. The menu pins,
   renames, stops or closes it, and opens its space. For Claude Code it also
   has **Model** and **Effort**, which [type the command for you](app-screens.md#agent-window).
+- **Send when done:** while the agent works, this button above the field keeps your
+  message on the computer and sends it when the agent is done. Until then it stands above
+  the field, with **Send now**, **Edit** and **Delete**. Enter and the arrow still send at
+  once. The field here has one line, so **Edit** puts a longer message on one line.
+  [The app's page](app-screens.md#send-when-done) says when it goes and when not.
 - **Commands:** type **/** as the first character in an agent's field to see its
   commands, and tap one to put it in the field.
   [The app's page](app-screens.md#agent-window) says what is listed.
