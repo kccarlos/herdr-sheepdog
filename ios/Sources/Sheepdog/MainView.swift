@@ -143,6 +143,11 @@ struct PhoneRootView: View {
         model.flockPaneState(hasAgents: !model.agentsModel.factoryList.isEmpty || !model.endedAgents.isEmpty || model.projectsOffered)
     }
 
+    /// Nothing runs at all: the Conversation says how to begin.
+    private var showsNoAgents: Bool {
+        model.projectsList.isEmpty && model.flockPaneState(hasAgents: !model.agentsModel.factoryList.isEmpty || !model.endedAgents.isEmpty) == .empty
+    }
+
     /// Those of a project stand in the project.
     private var ownAgents: [Agent] { model.flock.running.filter { $0.project == nil } }
 
@@ -164,7 +169,7 @@ struct PhoneRootView: View {
 
                 SessionBanners()
 
-                if model.navigation.pane == .conversation, !ownAgents.isEmpty || paneState == .empty || !model.blockedElsewhere.isEmpty {
+                if model.navigation.pane == .conversation, !ownAgents.isEmpty || showsNoAgents || !model.blockedElsewhere.isEmpty {
                     // Another computer's chip names it (several computers only).
                     AgentStrip(agents: ownAgents, pending: model.agentsModel.pendingAction, computers: model.computerCount,
                                elsewhere: model.blockedElsewhere, showElsewhere: { model.navigation.pane = .flock })
