@@ -308,6 +308,20 @@ func TestClientLost(t *testing.T) {
 			}
 		})
 	})
+	t.Run("ended before the phone has the voice again", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			x, d, c := away(t, 5*time.Second)
+			x.End(c.ID)
+			time.Sleep(time.Second)
+			if got := d.notes(); got != "ended release" {
+				t.Errorf("got %q", got)
+			}
+			x.Attached(true)
+			if got := d.last(); got.ID != c.ID || got.Reason != ReasonBack || got.Text != "" {
+				t.Errorf("shown %+v", got)
+			}
+		})
+	})
 	t.Run("another device", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			x, d, _ := testExchange(t)

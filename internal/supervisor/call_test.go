@@ -455,7 +455,7 @@ func TestCallOffer(t *testing.T) {
 		return voicecall.Offer{}
 	}
 	yes := voicecall.Offer{Can: true, Voice: voicecall.VoiceOwn}
-	no := voicecall.Offer{Why: voicecall.RefusalText[voicecall.RefuseNoLine]}
+	no := voicecall.Cannot(voicecall.RefuseNoLine)
 	if got := offer(); got != yes {
 		t.Errorf("with a line: %+v", got)
 	}
@@ -463,6 +463,12 @@ func TestCallOffer(t *testing.T) {
 	if got := offer(); got != yes {
 		t.Errorf("read again at once: %+v", got)
 	}
+	w.block(agyPane, agyAsks)
+	if got := offer(); got != voicecall.Cannot(voicecall.RefuseQuestionOpen) {
+		t.Errorf("at a question: %+v", got)
+	}
+	w.srv.SetScreen(agyPane, fixture(t, agyIdle))
+	w.transition(agyPane, herdr.StateBlocked, herdr.StateWorking)
 	w.clock.Advance(2 * offerKeep)
 	if got := offer(); got != no {
 		t.Errorf("without one: %+v", got)

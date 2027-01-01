@@ -366,12 +366,16 @@ func Refuse(reason string) *Refusal { return &Refusal{Reason: reason, Text: Refu
 
 // Offer is the "call" of an agent in GET /api/state. An agent of a kind without
 // a voice, and one of a factory project, has none. Voice is set when Can is,
-// Why when it is not.
+// Reason (a Refuse… constant) and Why, its sentence, when it is not.
 type Offer struct {
-	Can   bool   `json:"can"`
-	Voice string `json:"voice,omitempty"`
-	Why   string `json:"why,omitempty"`
+	Can    bool   `json:"can"`
+	Voice  string `json:"voice,omitempty"`
+	Reason string `json:"reason,omitempty"`
+	Why    string `json:"why,omitempty"`
 }
+
+// Cannot is the Offer of an agent that cannot be called now.
+func Cannot(reason string) Offer { return Offer{Reason: reason, Why: RefusalText[reason]} }
 
 // Whose voice an Offer is.
 const (

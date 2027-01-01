@@ -47,9 +47,10 @@ type settingsCase struct {
 func TestSamplesAreTheTypes(t *testing.T) {
 	var messages []messageCase
 	var refusals []refusalCase
+	var offers []offerCase
 	samples := map[string]any{
 		"messages.json": &messages, "routes.json": &[]routeCase{}, "refusals.json": &refusals,
-		"offers.json": &[]offerCase{}, "settings.json": &[]settingsCase{},
+		"offers.json": &offers, "settings.json": &[]settingsCase{},
 	}
 	files, err := filepath.Glob("testdata/*")
 	if err != nil || len(files) != len(samples) {
@@ -114,6 +115,12 @@ func TestSamplesAreTheTypes(t *testing.T) {
 	}
 	if len(reasons) != len(Reasons) {
 		t.Errorf("messages.json has the reasons %v, the code %v", reasons, Reasons)
+	}
+
+	for _, o := range offers {
+		if c := o.Call; c != nil && !c.Can && (c.Reason == "" || *c != Cannot(c.Reason)) {
+			t.Errorf("%s: %+v, the code says %+v", o.Name, *c, Cannot(c.Reason))
+		}
 	}
 
 	texts := map[string]string{}

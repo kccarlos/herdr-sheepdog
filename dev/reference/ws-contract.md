@@ -2879,7 +2879,8 @@ source of truth for every shape, limit, reason and sentence below, and
 - **Sound** is as always: 16 kHz up, 24 kHz down, `mute`, `silence`, `speaking`, `playback` and `flush` as they
   are. From `on` until `desk` the playback buffer has a profile of its own: start 250 ms, cap 800 ms.
 - **`/api/state`** has `call` on each agent of a kind with a voice: `{"can":true,"voice":"own"}`, or
-  `{"can":false,"why":"…"}`: the button is dimmed and a tap shows `why`. No `call`: show nothing.
+  `{"can":false,"reason":"no_line","why":"…"}`: the button is dimmed and a tap shows `why`; `reason` is a refusal's
+  (`no_line`, `other_computer`, `question_open`) and says what to offer. No `call`: show nothing.
   `"voice":"sheepdog"` is kept for later. Before the person agreed every such agent of this computer has
   `"can":true`: the tap leads to `agree_first`. After that the agents that were started before say why they cannot.
 - **`/api/settings`** has `voice_calls`: `{"on":false}`, or `{"on":true,"at","device"}` with the time and the

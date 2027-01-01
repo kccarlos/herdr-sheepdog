@@ -37,7 +37,7 @@ One front desk. A program with its own voice gets the call completely, and its a
 
 **Not only a project's lead.** Any agy agent in the table. For agy to *lead* a project ([0026](0026-projects.md)) is a later step: a third `Kind` in `internal/projects/types.go`, its launch arguments and allow rule for `sheepdog project`, delivery and rest checks on its screen, its session id for a fresh lead, its usage windows, and the six trial cases. Its voice would then need nothing more.
 
-**The place for the others.** `GET /api/state` gives each agent `"call": {"can": true, "voice": "own"}` or `{"can": false, "why": "…"}`. `voice: "sheepdog"` is kept for the day when Sheepdog speaks for Claude Code. An agent of a kind without a voice has no `call` at all, so clients show nothing.
+**The place for the others.** `GET /api/state` gives each agent `"call": {"can": true, "voice": "own"}` or `{"can": false, "reason": "no_line", "why": "…"}`. `voice: "sheepdog"` is kept for the day when Sheepdog speaks for Claude Code. An agent of a kind without a voice has no `call` at all, so clients show nothing.
 
 ## 3. Parts
 

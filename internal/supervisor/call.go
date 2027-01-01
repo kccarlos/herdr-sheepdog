@@ -113,12 +113,14 @@ func (s *Supervisor) CallOffer(ctx context.Context, row state.Agent) *voicecall.
 	if _, coordinator, ok := s.windowAgent(row.PaneID, false); !ok || coordinator {
 		return nil
 	}
-	cannot := func(reason string) *voicecall.Offer { return &voicecall.Offer{Why: voicecall.RefusalText[reason]} }
+	cannot := func(reason string) *voicecall.Offer { o := voicecall.Cannot(reason); return &o }
 	switch {
 	case hc.IsRemote(row.PaneID):
 		return cannot(voicecall.RefuseOtherComputer)
 	case s.call.calls.Agreement().On && !s.lineSeen(ctx, row):
 		return cannot(voicecall.RefuseNoLine)
+	case s.asks(row.PaneID) || waitsUnread(row) || row.State == herdr.StateBlocked:
+		return cannot(voicecall.RefuseQuestionOpen)
 	}
 	// Before the agreement no agent has a line: the button is the way to it.
 	return &voicecall.Offer{Can: true, Voice: voicecall.VoiceOwn}
