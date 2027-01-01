@@ -44,8 +44,8 @@ struct FloatingDock: View {
                     area: questionArea,
                     remote: { model.remoteQuestion($0) },
                     talkTo: { model.talk(to: $0) }
-                ) { id, index in
-                    model.answer(question: id, option: index, on: ownerID)
+                ) { id, indexes in
+                    model.answer(question: id, options: indexes, on: ownerID)
                 }
                 .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             }

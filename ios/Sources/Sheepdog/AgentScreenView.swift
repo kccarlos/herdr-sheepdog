@@ -313,7 +313,7 @@ private struct AgentWindowContent: View, Equatable {
                 }
             if let approval {
                 let ownerID = computer ?? model.currentComputerID
-                FloatingQuestions(cards: [approval], voiceQuestionID: inputs.voiceQuestionID, area: questionArea, computer: computer) { id, index in model.answer(question: id, option: index, on: ownerID) }
+                FloatingQuestions(cards: [approval], voiceQuestionID: inputs.voiceQuestionID, area: questionArea, computer: computer) { id, indexes in model.answer(question: id, options: indexes, on: ownerID) }
                     .padding(.horizontal, 12)
                     .padding(.top, 8)
                     .id(approval.pending.id)

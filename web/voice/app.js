@@ -10,7 +10,7 @@ import { visibilityMessage, cardsEnabled, cardBodyHTML, cardLabel } from './card
 import { onThisComputer, parsePairing, isAppleMobile, pairHere, signIn, renewSession, classifyWsClose, keyStore, MSG, RELOAD } from './pairing.js';
 import { createGate, keptLink } from './gate.js';
 import { createWakeController, createPingTracker } from './wake.js';
-import { createApprovals, newIdempotencyKey, openQuestions, renderApprovalCardsHTML, pageTitle } from './approvals.js';
+import { createApprovals, newIdempotencyKey, openQuestions, renderApprovalCardsHTML, pageTitle, withTicks } from './approvals.js';
 import { createBuildReloader, takeReloadDraft } from './reload.js';
 import { stepAgent, voiceKeyAction } from './shortcuts.js';
 import { coalesce, joinLive, joinPage, keepEvents, micProblem, readActivity, stepOrder } from './model.js';
@@ -1249,7 +1249,7 @@ const approvals = createApprovals({
         'Content-Type': 'application/json',
         'Idempotency-Key': idempotencyKey,
       },
-      body: JSON.stringify({ id, option }),
+      body: JSON.stringify({ id, [Array.isArray(option) ? 'options' : 'option']: option }),
     }, 3 * ANSWER_MS); // it types into the agent's terminal
     const body = await r.json().catch(() => ({}));
     return { status: r.status, body };
@@ -1307,7 +1307,7 @@ function renderApprovals() {
 
 function applyStateSnapshot(data) {
   if (!data || typeof data !== 'object') return;
-  state.appState = data;
+  state.appState = data = withTicks(data);
   applyUpdateBanner(document, data.update);
   if (data.version) buildReloader.noteVersion(data.version);
   renderApprovals();
@@ -1610,6 +1610,8 @@ async function init() {
     const id = btn.dataset.pendingId;
     const optIdx = Number(btn.dataset.optionIndex);
     const card = approvals.cards(state.appState).find((c) => c.pending && c.pending.id === id);
+    if (card && btn.dataset.tick) return approvals.toggle(card.pending, Number(btn.dataset.tick));
+    if (card && btn.dataset.go) return void approvals.answer(card.pending, approvals.chosen(card.pending));
     const opt = card && card.pending && (card.pending.options || []).find((o) => o.index === optIdx);
     if (card && opt) approvals.answer(card.pending, opt);
   });

@@ -568,7 +568,7 @@ func (s *Supervisor) answerKeys(ctx context.Context, p state.PendingAction, keys
 	}
 	s.invalidateBriefingLocked()
 	s.mu.Unlock()
-	err := s.herdr.SendKeys(ctx, p.PaneID, keys...)
+	err := s.sendAnswer(ctx, p, keys)
 	s.mu.Lock()
 	if err != nil {
 		// Undo what is still ours: a transition that moved the pane on
@@ -597,7 +597,11 @@ func (s *Supervisor) answerKeys(ctx context.Context, p state.PendingAction, keys
 		}
 		s.invalidateBriefingLocked()
 		s.log.Log(logSource, "supervisor.confirm_error", p.PaneID, map[string]any{"id": p.ID, "keys": keys, "error": err.Error()})
-		return voice.ToolResult{Spoken: notSentLine(err, "I could not send that to "+alias+"."), Scheduling: voice.UrgencyInterrupt}, false
+		otherwise := "I could not send that to " + alias + "."
+		if p.Button != "" {
+			otherwise = pickLang(s.ceoChineseLocked(), "I could not finish the answer to "+alias+", so I stopped. Look at the boxes and answer it in the terminal.", "我没能答完"+alias+"的问题，所以停下了。请在终端里查看选项并回答。")
+		}
+		return voice.ToolResult{Spoken: notSentLine(err, otherwise), Scheduling: voice.UrgencyInterrupt}, false
 	}
 	// The voice's slot is cleared only when it held this question: a
 	// tap on a question the voice moved past leaves the voice on its own.

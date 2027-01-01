@@ -188,6 +188,9 @@ time { margin-left: auto; flex: none; font-size: .8125rem; color: var(--muted); 
 .o small { display: block; font-size: .875rem; font-weight: 400; color: var(--muted); }
 .o.rec { background: var(--orange); color: var(--ink); }
 .o.rec small { color: inherit; }
+.o .box { flex: none; width: 24px; height: 24px; border: 2px solid var(--muted); border-radius: 7px; text-align: center; font-weight: 700; line-height: 20px; }
+.o[aria-checked=true] .box { border-color: var(--orange); background: var(--orange); color: var(--ink); }
+.o.rec:disabled { opacity: .4; }
 .o.dim { opacity: .4; }
 .o.go { background: var(--primary-soft); box-shadow: inset 0 0 0 2px var(--blocked); }
 .q.ok { border-color: var(--done); }

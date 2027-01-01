@@ -91,6 +91,8 @@ narrow for that, the conversation makes room until you go back or press
   wait one behind the other. A [factory](factory.md#when-it-needs-you) question
   needs a paired browser, also on this computer. An agent under **Needs you**
   waits for something only its terminal can answer: tap it and use the keys.
+  When Claude Code takes several answers, tick them on the card and press **Next**
+  or **Submit**, or say them together ("cheese and ham").
   <br><img src="../assets/docs/approval-web-phone.webp" alt="A question card on a phone: an agent asks to run npm install, with three answers" width="240">
 - **Open an agent:** tap it. It opens on **Chat**, or on **Terminal** when it has no
   chat to show or waits for something only its terminal can answer; switch as you

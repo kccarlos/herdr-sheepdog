@@ -5,6 +5,7 @@ import Foundation
 public protocol ComputerRequests: AnyObject, Sendable {
     func state() async throws -> DaemonState
     func answerPending(id: String, option: Int) async throws -> String
+    func answerPending(id: String, options: [Int]) async throws -> String
     func events(since: UInt64, onOpen: (@Sendable () -> Void)?) -> AsyncThrowingStream<SSEParser.Output, Error>
     /// Closes the client's sessions; it is never used again.
     func invalidate()

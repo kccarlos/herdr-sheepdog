@@ -137,6 +137,9 @@ type Option struct {
 	// it); Title is the label without it, set only when Recommended.
 	Recommended bool
 	Title       string
+	// Ticked: its box has a tick, on a question with several answers
+	// (Prompt.Button).
+	Ticked bool
 }
 
 // Prompt is a worker's approval prompt, as parsed from its screen.
@@ -164,6 +167,10 @@ type Prompt struct {
 	NoKeys  []string
 
 	ByNumber bool // picked by the screen's digit, not by place (Grok Build)
+	// Button is set on a question with several answers (prompt_ticks.go): the
+	// word on the row that goes on, "Next" or "Submit". An option's keys then
+	// tick or untick it and answer nothing, and no keys are a yes or a no.
+	Button string
 	// Tool is the tool the prompt is about, as the screen names it ("Read",
 	// MCP's "shop — Add Item"); Command is then the call with its arguments.
 	Tool string
@@ -198,7 +205,10 @@ func labelKey(label string) string {
 	return strings.ToLower(strings.TrimRight(strings.TrimSpace(label), ". "))
 }
 
-func isMetaOption(label string) bool { return labelKey(label) == "type something" }
+// Claude Code 2.1.358 says "Type something else".
+func isMetaOption(label string) bool {
+	return labelKey(label) == "type something" || labelKey(label) == "type something else"
+}
 
 func isChatOption(label string) bool { return labelKey(label) == "chat about this" }
 
@@ -223,6 +233,11 @@ func (k Screens) ParsePrompt(screen string) (Prompt, bool) {
 		}
 		if p, live := parseGrokTrust(all); live {
 			return p, p.Options != nil
+		}
+	}
+	if !agyLive && k.reads("claude") {
+		if p, live := parseTicks(lines); live && (p.Button != "" || k == "claude" || k == "") {
+			return p, p.Button != "" // BoxAsks when not
 		}
 	}
 	opts, first, cursor, numbered := []Option(nil), 0, 0, false
@@ -270,6 +285,9 @@ func (k Screens) ParsePrompt(screen string) (Prompt, bool) {
 	}
 	above := all[:len(all)-len(lines)+first]
 	if k.reads("claude") {
+		if q := reviewQuestion(above, opts); q != "" {
+			p.Question = q
+		}
 		if cmd, reason := claudeCommand(above); cmd != "" { // its own "$ …" line is not the whole
 			p.Command, p.Reason = cmd, reason
 		}
@@ -636,7 +654,7 @@ func parseGrokTrust(lines []string) (p Prompt, live bool) {
 
 // BoxAsks reports a question in a box this package cannot read the options
 // of or cannot answer: Grok Build's when parseGrokAsk gives none, agy's
-// (agyAsks), and OpenCode's "Permission
+// (agyAsks), Claude Code's with several answers (parseTicks), and OpenCode's "Permission
 // required", the last ┃ box on the screen, which says what enter does and has
 // no closing edge, as OpenCode's input has. Which of its buttons is selected
 // is colour only, so enter could mean any of them.
@@ -656,6 +674,11 @@ func (k Screens) BoxAsks(screen string) bool {
 	}
 	if k.reads("agy") && k.agyAsks(screen, lines) {
 		return true
+	}
+	if k == "claude" || k == "" {
+		if p, live := parseTicks(lines); live && p.Button == "" {
+			return true
+		}
 	}
 	if !k.reads("opencode") {
 		return false
@@ -735,6 +758,8 @@ func (p Prompt) SummaryIn(alias string, zh bool) string {
 		return alias + " 请求使用 " + p.Tool + "。"
 	case p.Tool != "":
 		return alias + " asks to use " + p.Tool + "."
+	case zh && strings.HasPrefix(p.Question, reviewAsks+": "):
+		return alias + " 请你确认提交这些答案：" + strings.TrimPrefix(p.Question, reviewAsks+": ") + "。"
 	case zh && p.Folder != "":
 		return alias + " 在问是否信任文件夹 " + path.Base(p.Folder) + "。"
 	case p.Folder != "":

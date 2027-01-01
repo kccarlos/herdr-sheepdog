@@ -9,7 +9,9 @@ import {
   createApprovals,
   renderApprovalCardsHTML,
   newIdempotencyKey,
+  withTicks,
 } from './approvals.js';
+import { questionCard } from './screens.js';
 
 const sampleQuestion = (id = 'ap-1', agent = 'auth') => ({
   id,
@@ -156,4 +158,32 @@ test('a factory answer the daemon wants proof for signs in with the saved key, e
       assert.doesNotMatch(card.error, /proof_required/);
     }
   }
+});
+
+// Several answers used to be a card of single choices: a tap ticked a box in the terminal and went nowhere.
+test('a question with several answers ticks here and sends every tick with one button', async () => {
+  const q = { ...sampleQuestion('ap-9'), button: 'Next', options: ['Cheese', 'Ham', '<b>'].map((label, i) => ({ index: i + 1, label, keys: [`${i + 1}`], ticked: i === 1 })) };
+  const app = withTicks({ questions: [sampleQuestion()], tick_questions: [q] });
+  const sent = [];
+  const flow = createApprovals({ newKey: () => 'k', postAnswer: async (id, option) => { sent.push([id, option]); return { status: 502, body: { error: 'Answer it in the terminal.' } }; } });
+  const card = () => flow.cards(app).find((c) => c.pending.id === 'ap-9');
+  for (const draw of [(c) => questionCard(c), (c) => renderApprovalCardsHTML([c], false)]) {
+    const html = draw(card());
+    assert.equal(html.match(/role="checkbox"/g).length, 3);
+    assert.match(html, /aria-checked="true" data-pending-id="ap-9" data-tick="2"/);
+    assert.match(html, /data-go="1"><span class="grow">Next</);
+    assert.ok(!html.includes('data-option-index') && !html.includes('<b>&') && !html.includes('grow"><b>'));
+  }
+  assert.equal(approvalDigitOption([card()], '1'), null, 'a number key is no whole answer');
+  flow.toggle(q, 3);
+  flow.toggle(q, 1);
+  flow.toggle(q, 2);
+  assert.deepEqual(sent, []);
+  await flow.answer(q, flow.chosen(q));
+  assert.deepEqual(sent, [['ap-9', [1, 3]]]);
+  assert.deepEqual([card().error, card().ticks], ['Answer it in the terminal.', [1, 3]]);
+  flow.toggle(q, 1);
+  flow.toggle(q, 3);
+  assert.equal(flow.chosen(q), null);
+  assert.match(questionCard(card()), /data-go="1" disabled/);
 });

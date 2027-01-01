@@ -2094,13 +2094,19 @@ final class SessionViewModel: ObservableObject {
     /// surface reads one phase. The answer finishes on that computer even
     /// if the app switches meanwhile (decision 6), and its refresh follows.
     func answer(question id: String, option index: Int, on computerID: String? = nil) {
+        answer(question: id, options: [index], on: computerID)
+    }
+
+    /// The same with every option chosen: several only on a question that
+    /// takes them (`PendingAction.button`).
+    func answer(question id: String, options indexes: [Int], on computerID: String? = nil) {
         if let remote = RemoteQuestion.parse(id) {
             // Another computer's: answered strictly through its own daemon.
             guard let target = fleet.model(remote.computer) else {
                 show(Banner(tone: .warning, message: "That computer is no longer paired.", hint: "Your answer was not sent.", retryTitle: nil))
                 return
             }
-            _ = target.answer(question: remote.question, option: index)
+            _ = target.answer(question: remote.question, options: indexes)
             return
         }
         if let computerID, computerID != currentComputerID {
@@ -2116,7 +2122,7 @@ final class SessionViewModel: ObservableObject {
         guard let model = fleet.current else { return }
         let voiceQuestion = approval.map(\.pending).flatMap { $0.id == id ? $0 : nil }
         guard let question = voiceQuestion ?? agentsModel.questions.first(where: { $0.id == id }),
-              let landed = model.answer(question, option: index) else { return }
+              let landed = model.answer(question, options: indexes) else { return }
         guard voiceQuestion != nil else { return }
         Task { [weak self, weak model] in
             await landed.value

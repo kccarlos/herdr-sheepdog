@@ -651,8 +651,14 @@ public final class ComputerModel {
     /// is dropped.
     @discardableResult
     public func answer(question id: String, option index: Int) -> Task<Void, Never>? {
+        answer(question: id, options: [index])
+    }
+
+    /// The same with every option chosen (`PendingAction.button`).
+    @discardableResult
+    public func answer(question id: String, options indexes: [Int]) -> Task<Void, Never>? {
         guard let question = questions.first(where: { $0.id == id }) else { return nil }
-        return answer(question, option: index)
+        return answer(question, options: indexes)
     }
 
     /// The same, for a question the caller holds (the current computer's
@@ -663,16 +669,22 @@ public final class ComputerModel {
     /// has landed (nil: the tap was ignored).
     @discardableResult
     public func answer(_ question: PendingAction, option index: Int) -> Task<Void, Never>? {
+        answer(question, options: [index])
+    }
+
+    @discardableResult
+    public func answer(_ question: PendingAction, options indexes: [Int]) -> Task<Void, Never>? {
         let id = question.id
         guard !stopped, !actions.isInFlight(ActionRunner.Key.answer(self.id, id)) else { return nil }
         var option: PendingOption?
-        updateFlow { option = $0.tap(question, index: index) }
+        updateFlow { option = $0.tap(question, options: indexes) }
         guard let option else { return nil }
+        let ticks = question.button == nil ? nil : indexes
         onAnswerFeedback?(.tapped)
         return Task { [weak self] in
             guard let self else { return }
             do {
-                _ = try await self.send(id, option: option, feedback: true)
+                _ = try await self.send(id, option: option, ticks: ticks, feedback: true)
             } catch is Stale {
                 return
             } catch {}
@@ -698,11 +710,14 @@ public final class ComputerModel {
 
     /// Sends one answer under its question's key (joining one in flight)
     /// and settles the question's phase with the outcome.
-    private func send(_ id: String, option: PendingOption, feedback: Bool) async throws -> String {
+    private func send(_ id: String, option: PendingOption, ticks: [Int]? = nil, feedback: Bool) async throws -> String {
         let key = ActionRunner.Key.answer(self.id, id)
         let pinned = flow.pinned?.id == id
         do {
-            let spoken = try await actions.run(key, .answer, as: ComputerRequests.self) { try await $0.answerPending(id: id, option: option.index) }
+            let spoken: String = try await actions.run(key, .answer, as: ComputerRequests.self) { client in
+                if let ticks { return try await client.answerPending(id: id, options: ticks) }
+                return try await client.answerPending(id: id, option: option.index)
+            }
             updateFlow { $0.succeeded(pendingID: id, spoken: spoken) }
             onQuestionsChanged?(id)
             if feedback { onAnswerFeedback?(.answered) }

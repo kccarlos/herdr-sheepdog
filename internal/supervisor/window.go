@@ -360,7 +360,7 @@ func (s *Supervisor) windowAnswer(paneID string, keys []string) (string, int, bo
 		}
 	}
 	for i, o := range p.Options {
-		if o.Meta {
+		if o.Meta || p.Button != "" { // there a digit only ticks a box
 			continue
 		}
 		if slices.Equal(o.Keys, keys) || (len(keys) == 1 && keys[0] == strconv.Itoa(p.Num(i))) {

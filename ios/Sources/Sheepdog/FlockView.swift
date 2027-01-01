@@ -10,7 +10,7 @@ private struct FlockInputs: Equatable {
     var voiceQuestionID: String?
     var collapsedComputers: Set<String> = []
     var question: (String) -> ApprovalFlow.Card? = { _ in nil }
-    var answer: (String, Int) -> Void = { _, _ in }
+    var answer: (String, [Int]) -> Void = { _, _ in }
     var onNewAgent: (() -> Void)?
     var remoteCard: (String, String) -> ApprovalFlow.Card? = { _, _ in nil }
     var retry: (String) -> Void = { _ in }
@@ -50,8 +50,8 @@ struct FlockView: View {
     var model: SessionViewModel?
     /// The question shown on an agent's card, if it has one open.
     let question: (String) -> ApprovalFlow.Card?
-    /// A tap on an option: the question's id and the option's index.
-    let answer: (String, Int) -> Void
+    /// A tap on an option: the question's id and the index of every option chosen.
+    let answer: (String, [Int]) -> Void
     /// The cards the user opened (kept for the session).
     @Binding var expanded: Set<String>
     /// A notification tap: scroll to this agent's card, then forget it.
@@ -133,7 +133,7 @@ private struct FlockScrollContent: View {
     private var voiceQuestionID: String? { inputs.voiceQuestionID }
     private var collapsedComputers: Set<String> { inputs.collapsedComputers }
     private var question: (String) -> ApprovalFlow.Card? { inputs.question }
-    private var answer: (String, Int) -> Void { inputs.answer }
+    private var answer: (String, [Int]) -> Void { inputs.answer }
     private var onNewAgent: (() -> Void)? { inputs.onNewAgent }
     private var remoteCard: (String, String) -> ApprovalFlow.Card? { inputs.remoteCard }
     private var retry: (String) -> Void { inputs.retry }
@@ -493,7 +493,7 @@ struct AgentCard: View {
     /// Another computer's daemon id; nil for the current computer.
     var computer: String? = nil
     @Binding var expanded: Bool
-    let answer: (String, Int) -> Void
+    let answer: (String, [Int]) -> Void
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -1096,7 +1096,7 @@ struct FactoryProjectCard: View {
     let item: FactoryAgentsList.Item
     let computer: ComputerSnapshot?
     let dialog: ApprovalFlow.Card?
-    let answer: (String, Int) -> Void
+    let answer: (String, [Int]) -> Void
     /// iPad: shows the project in the detail; nil pushes it.
     var onOpen: (() -> Void)?
 

@@ -24,11 +24,11 @@ import (
 //   - pollReprompt watches one pane directly for Config.RepromptPoll
 //     after keys go to it (tools.go's answerKeys): the next prompt,
 //     if there is one, is usually seconds away.
-//   - reconcileReprompts sweeps every blocked pane with nothing pending
-//     and an already-answered (or never recorded) question, on every
-//     periodic snapshot and once at startup (Run) — this also catches a
-//     prompt that appeared while the daemon was down, which no poll ever
-//     ran for.
+//   - reconcileReprompts sweeps every blocked pane with nothing pending,
+//     answered or not (a form can go on by way of a screen that shows no
+//     question), on every periodic snapshot and once at startup (Run) —
+//     this also catches a prompt that appeared while the daemon was down,
+//     which no poll ever ran for.
 //
 // Both compare a freshly parsed prompt against s.lastPrompt[paneID], the
 // signature of the prompt behind the pane's last answer_prompt pending
@@ -137,9 +137,9 @@ func (s *Supervisor) pollReprompt(paneID string) {
 	s.log.Log(logSource, "supervisor.reprompt_poll", paneID, map[string]any{"polls": polls, "outcome": outcome})
 }
 
-// reconcileReprompts sweeps every blocked pane with nothing pending and
-// an already-answered (or never recorded) question: a prompt the
-// post-answer poll's window closed on, or one that appeared while the
+// reconcileReprompts sweeps every blocked pane with nothing pending: a
+// prompt the post-answer poll's window closed on, one that came after a
+// screen with no question to read, or one that appeared while the
 // daemon was down, which no poll ever ran for. Called once at startup
 // (Run, after the roster is loaded from the state file) and on every
 // Config.SnapshotInterval afterwards.
@@ -164,9 +164,6 @@ func (s *Supervisor) reconcileReprompts(ctx context.Context) {
 			continue
 		}
 		if row.State != herdr.StateBlocked || herdr.IsFactoryQuiet(row.Labels, herdr.StateBlocked) {
-			continue
-		}
-		if row.LastBlock != nil && !row.LastBlock.Answered {
 			continue
 		}
 		read, err := s.herdr.Read(ctx, row.PaneID, herdr.SourceRecentUnwrapped, s.cfg.ReadLines)
@@ -228,7 +225,7 @@ func (s *Supervisor) checkOpenPrompt(ctx context.Context, row state.Agent, p sta
 	gone := func() {
 		s.mu.Lock()
 		if cur, has := s.store.Pending(); has && cur.ID == p.ID {
-			s.clearPending(cur, "prompt_gone")
+			s.promptGoneLocked(cur, true)
 		}
 		s.mu.Unlock()
 	}
@@ -296,8 +293,7 @@ func (s *Supervisor) checkQuestion(ctx context.Context, row state.Agent, q state
 	case ok && s.completionOnly(q, prompt):
 		s.replaceUnreadLocked(row, q, prompt)
 	case !ok || row.State != herdr.StateBlocked:
-		s.dropQuestionLocked(q)
-		s.log.Log(logSource, "pending.cancelled", q.PaneID, map[string]any{"id": q.ID, "kind": q.Kind, "reason": "prompt_gone"})
+		s.promptGoneLocked(q, false)
 	default:
 		s.replaceQuestionLocked(row, q, prompt, muted, false)
 	}
@@ -402,6 +398,10 @@ func (s *Supervisor) stillAsking(ctx context.Context, p state.PendingAction) (as
 // (railInputLocked). now has p's signature. It reports whether p's keys differ.
 // Caller holds s.mu.
 func (s *Supervisor) rekeyLocked(p state.PendingAction, now herdr.Prompt) bool {
+	if now.Button != "" {
+		s.retickLocked(p, now) // the cursor is no part of its answer
+		return false
+	}
 	same := func(a state.Option, b herdr.Option) bool { return slices.Equal(a.Keys, b.Keys) }
 	if slices.EqualFunc(p.Options, now.Options, same) {
 		return false
@@ -419,6 +419,13 @@ func (s *Supervisor) rekeyLocked(p state.PendingAction, now herdr.Prompt) bool {
 		s.rekeyed = map[string]uint64{}
 	}
 	s.rekeyed[cur.ID] = s.inputSeq
+	s.updateQuestionLocked(cur, slot)
+	return true
+}
+
+// updateQuestionLocked stores the open question cur, changed in place. slot says
+// it is the one the voice is on. Caller holds s.mu.
+func (s *Supervisor) updateQuestionLocked(cur state.PendingAction, slot bool) {
 	var err error
 	if slot {
 		err = s.store.SetPending(cur)
@@ -429,12 +436,15 @@ func (s *Supervisor) rekeyLocked(p state.PendingAction, now herdr.Prompt) bool {
 	if err != nil {
 		s.log.Log(logSource, "supervisor.state_error", cur.PaneID, map[string]any{"error": err.Error()})
 	}
-	return true
 }
 
 // promptGoneLocked ends the open question p, whose prompt left the screen.
-// slot says it is the one the voice is on. Caller holds s.mu.
+// slot says it is the one the voice is on. The same prompt may come back, and
+// is then a new question (reconcileReprompts). Caller holds s.mu.
 func (s *Supervisor) promptGoneLocked(p state.PendingAction, slot bool) {
+	if s.lastPrompt[p.PaneID] == pendingSignature(p) {
+		delete(s.lastPrompt, p.PaneID)
+	}
 	if slot {
 		s.clearPending(p, "prompt_gone")
 		return
