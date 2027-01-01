@@ -31,7 +31,7 @@ or a name; the setup page does that only for a gateway of your own.
 | Data | Goes to | Why |
 |---|---|---|
 | Your microphone audio | The **voice provider** you chose (Google Gemini Live or OpenAI GPT-Live), through the daemon with your own API key | So the voice can hear you |
-| Your microphone audio in a [voice call](#voice-calls) to an agent | The maker of that agent's program (Google, for Antigravity), through the program on your computer and your own account with it. Not the voice provider | So you can talk to the agent itself |
+| Your microphone audio in a [voice call](#voice-calls) to an agent, only after you agreed to voice calls | The maker of that agent's program (Google, for Antigravity), through the program on your computer and your own account with it. Not the voice provider | So you can talk to the agent itself |
 | What you said (text), agent screens, session records, command output | The **orchestrator provider** you chose (Google Gemini, DeepSeek, Anthropic, or your OpenAI-compatible endpoint) | So it can answer and act |
 | The daemon's briefings to the voice (short summaries of agent events, with the name of another computer when the agent runs there) | The voice provider | So the voice can tell you the news |
 | A phone notification: which agent needs you and what it asks, which one failed and why, or which one finished and with what result; or who sent a plan and for which folder's name, never the plan's words; or what a project needs, or that it is ready | Encrypted, through sheepdog's push relay to Apple's push service (APNs); or straight to APNs with your own key (`push.mode = "apns"`) | The lock-screen notification |
@@ -97,16 +97,20 @@ promises: read it, especially for free-tier keys.
 
 ## Voice calls
 
-In a voice call the app sends your microphone to your computer as always, and your
-computer gives it to the agent's own program instead of the voice service. For
-Antigravity that means Google, under your own Antigravity account and its terms. The
-app asks you once before the first call, and nobody is called before you tap **Agree**.
-Your daemon keeps that you agreed, when, and the id of the device.
+You can talk to an agent whose program has a voice of its own, such as Antigravity. The app and
+the web page ask you before the first call, and nobody is called before you press **Agree**.
+Your daemon keeps that you agreed, when, and the id of the device. During a call:
 
-Sheepdog does not record the call. Antigravity keeps it in its own chat on your
-computer. An approval that you say in a call goes to Antigravity, which may then run
-the command; Sheepdog does not check it. Switch calls off in Settings, Voice, **Voice
-calls**: a call that is on ends.
+- Your microphone goes to your computer as always, from there to the agent's own program instead of
+  the voice service, and through your own Antigravity account to Google, under that account's terms
+  and limits. Your voice provider gets nothing of it.
+- Antigravity takes your approvals by voice. If you say yes, it may run a command, and Sheepdog does not
+  check it.
+- Sheepdog stores no sound and no words of the call. Its event log notes when a call began and ended and
+  why, how much sound passed, and which device asked. Antigravity keeps the conversation in its own chat
+  on your computer, which Sheepdog shows you, and which your orchestrator reads when you ask about that agent.
+
+Turning off **Voice calls** in Settings ends a call that is on and allows no new one.
 
 ## Withdraw your consent
 
