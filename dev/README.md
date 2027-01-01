@@ -106,6 +106,7 @@ Superseded by NNNN.
 | [0022](design/0022-ios-factory-pages.md) | the factory pages in the app, drawn again | Implemented |
 | [0023](design/0023-pairing-page.md) | pairing does not go through a page on sheepdog.top | Decided against |
 | [0025](design/0025-sessions-in-one-terminal.md) | a card for each Claude Code session that shares a terminal | Implemented; the app's part not yet built |
+| [0026](design/0026-projects.md) | projects: one conversation with a lead and its threads | Proposed |
 
 The [design canvas](design/canvas/README.md) is a read-only export of the
 boards the app and panel designs are drawn on, with the
