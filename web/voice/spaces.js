@@ -37,12 +37,19 @@ const plain = (error) => { const t = error.replace(/^(bad request|not permitted|
 const busyIn = (s) => s.agents.filter((a) => /^(working|blocked)$/.test(a.state)).map((a) => a.name);
 
 const WINDOWS = { 300: '5 hours', 10080: 'Week' }; // by their minutes
+/** " · as of 3 hours ago" for numbers of an hour ago or more, else "". */
+function asOf(at, now) {
+  const hours = Math.floor((now - Date.parse(at)) / 3_600_000), days = Math.floor(hours / 24);
+  const ago = (n, unit) => ' · as of ' + n + ' ' + unit + (n === 1 ? '' : 's') + ' ago';
+  return days > 0 ? ago(days, 'day') : hours > 0 ? ago(hours, 'hour') : '';
+}
 /** "5 hours: 62% left, resets 3:45 PM · Week: 81% left, resets Mon": what the computer says is left of a subscription. A limit of one model shows only when that model is picked. */
 export function usageLine(got, model, now) {
-  return (got?.windows || []).filter((w) => WINDOWS[w.minutes] && Date.parse(w.resets_at) > now && (!w.model || model.toLowerCase().includes(w.model.toLowerCase()))).map((w) => {
+  const line = (got?.windows || []).filter((w) => WINDOWS[w.minutes] && Date.parse(w.resets_at) > now && (!w.model || model.toLowerCase().includes(w.model.toLowerCase()))).map((w) => {
     const at = Date.parse(w.resets_at);
     return WINDOWS[w.minutes] + (w.model ? ', ' + w.model : '') + ': ' + w.left + '% left, resets ' + (at - now < 86_400_000 ? clock(at) : new Date(at).toLocaleDateString([], { weekday: 'short' }));
   }).join(' · ');
+  return line && line + asOf(got.windows[0].as_of, now);
 }
 
 const noAccess = (list = []) => {
@@ -145,16 +152,17 @@ export function createSpaces({ state, read, act, authedFetch, go, note, fail, te
     typedModel();
   }
   const typedModel = () => { $('space-model-name').hidden = $('space-model').value !== TYPED; };
-  /** What is left of Claude Code's subscription, asked once per dialog; nothing waits for it, and without it there is no line. */
+  /** What is left of the subscription with the agent picked, asked once per dialog; nothing waits for it, and without it there is no line. */
   function usage() {
-    const mine = ask, claude = mine?.what === 'agent' && $('space-kind').value === 'claude';
-    const text = claude ? usageLine(mine.usage, model(), Date.now()) : '';
+    const mine = ask, kind = $('space-kind').value;
+    const has = mine?.what === 'agent' && /^(claude|codex)$/.test(kind);
+    const text = has ? usageLine(mine.usage?.[kind], model(), Date.now()) : '';
     $('space-usage').textContent = text;
     $('space-usage').hidden = !text;
-    if (!claude || mine.asked || !state.features?.includes('plan-usage')) return;
-    mine.asked = true;
+    if (!has || (mine.usage && kind in mine.usage) || !state.features?.includes('plan-usage')) return;
+    (mine.usage ||= {})[kind] = null;
     // Without an Idempotency-Key: the computer would keep the answer for it.
-    authedFetch('/api/usage/claude', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }, 20_000).then((r) => (r.ok ? r.json() : null)).then((got) => { mine.usage = got; if (mine === ask) usage(); }).catch(() => {});
+    authedFetch('/api/usage/' + kind, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }, 20_000).then((r) => (r.ok ? r.json() : null)).then((got) => { mine.usage[kind] = got; if (mine === ask) usage(); }).catch(() => {});
   }
   const fields = () => {
     const where = $('space-where').value, typed = where === '/';

@@ -30,7 +30,7 @@ test('the other worktrees: one that is open leads there, the rest can be opened,
   assert.doesNotMatch(spacePage(space({ git: false }), null), /Worktrees/);
 });
 
-// Catches: used shown as left, a window that has started again, one of a length we have no word for, and a day where the time is meant.
+// Catches: used shown as left, a window that has started again, one of a length we have no word for, a day where the time is meant, and old numbers shown as today's.
 test('what is left of a subscription: the time within a day, else the day', () => {
   const now = Date.parse('2026-12-30T12:00:00Z'), at = (hours) => new Date(now + hours * 3_600_000);
   const w = (minutes, left, hours, model) => ({ minutes, left, resets_at: at(hours).toISOString(), ...(model && { model }) });
@@ -39,5 +39,7 @@ test('what is left of a subscription: the time within a day, else the day', () =
   assert.equal(usageLine(got, '', now), `5 hours: 62% left, resets ${clock(at(2))} · Week: 81% left, resets ${day}`);
   assert.match(usageLine(got, 'claude-fable-5-2', now), / · Week, Fable: 40% left, resets/);
   assert.equal(usageLine({ windows: [w(300, 62, 0), w(60, 5, 2)] }, '', now), '');
+  const old = (hours) => usageLine({ windows: [{ ...w(10080, 81, 100), as_of: at(-hours).toISOString() }] }, '', now).split('resets ' + day)[1];
+  assert.deepEqual([0.9, 1, 3.9, 24, 50].map(old), ['', ' · as of 1 hour ago', ' · as of 3 hours ago', ' · as of 1 day ago', ' · as of 2 days ago']);
   for (const none of [undefined, null, {}, { windows: [] }]) assert.equal(usageLine(none, '', now), '');
 });

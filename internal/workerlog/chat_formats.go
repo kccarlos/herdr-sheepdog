@@ -3,6 +3,7 @@ package workerlog
 import (
 	"encoding/json"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -212,9 +213,30 @@ func (p *chatParser) codexEvent(pl object) {
 	case "thread_rolled_back":
 		n, _ := pl["num_turns"].(float64)
 		p.goBack(int(n))
+	case "token_count":
+		if used := codexContext(sub(pl, "info")); used != nil {
+			p.context = used
+		}
 	case "item_completed":
 		p.codexItem(sub(pl, "item"))
 	}
+}
+
+// codexContext is how full the context is, in percent, as Codex shows it itself
+// ("Context 62% used"): without the 12,000 tokens that are always in it
+// (openai/codex, codex-rs/protocol/src/protocol.rs: TokenUsageInfo,
+// BASELINE_TOKENS, percent_of_context_window_remaining). Claude Code's record
+// has the tokens but not the size of the window, so its chat does not say it.
+func codexContext(info object) *int {
+	const baseline = 12000
+	window, _ := info["model_context_window"].(float64)
+	tokens, _ := sub(info, "last_token_usage")["total_tokens"].(float64)
+	if tokens <= 0 || window <= baseline {
+		return nil
+	}
+	left := (window - max(tokens, baseline)) / (window - baseline)
+	used := 100 - int(math.Round(100*max(0, left)))
+	return &used
 }
 
 // goBack takes back the last n turns.

@@ -63,9 +63,6 @@ func TestClaudeUsageIsReadFromTheReport(t *testing.T) {
 func TestUsageRunsClaudeAsideAndLogsNoNumber(t *testing.T) {
 	bin, log := fakeBinPath(t), &recLog{}
 	r := newTestRunner(t, Config{ClaudeBin: bin, Log: log}, Detection{Claude: true})
-	if got := r.Usage(t.Context(), Codex); got != nil || len(log.events) != 0 {
-		t.Errorf("Codex was asked: %+v", got)
-	}
 	t.Setenv("FAKE_STDOUT", usageOutput(""))
 	if got := r.Usage(t.Context(), Claude); len(got) != 3 {
 		t.Errorf("usage = %+v", got)

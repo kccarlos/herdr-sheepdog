@@ -314,13 +314,20 @@ phone or web page only: the daemon keeps them in memory for 5 minutes and does n
 write them to its log or give them to the voice or the orchestrator. It never asks
 while no **New agent** is open.
 
+**What is left of your Codex plan.** With Codex picked there, your daemon does not run
+Codex and asks nobody. It reads the end of the newest session records that Codex keeps
+on your computer (`~/.codex/sessions`, or below `CODEX_HOME`) and takes only the limits
+that Codex noted there and when. The numbers go to your phone or web page only;
+nothing of the records is kept or logged.
+
 The live agent window and the phone shell send your keystrokes to the daemon
 and show the pane's screen. The daemon passes them through without storing
 them: its event log records only that a window or shell opened and closed
 (which pane, which folder, how long, how many bytes), never what was typed or
 shown. The **Chat** of an agent and its last message are read from the agent's own
 session record when you look, masked for secrets, and sent only to your paired
-device; so are the pictures it holds or names by their path, unmasked. Nothing of it is kept or logged. What you type in **Search agents** is looked for on
+device; so are the pictures it holds or names by their path, unmasked, and how full the agent's
+context is. Nothing of it is kept or logged. What you type in **Search agents** is looked for on
 your device and in the same records on your paired computers, never by an AI
 service; a line of each chat that has the words comes back, masked, and neither
 is kept or logged. When you type **/** to a Claude Code agent, your computer reads the names and

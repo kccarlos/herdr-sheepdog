@@ -170,8 +170,13 @@ public struct AgentChatPage: Codable, Equatable, Sendable {
     public var reset: Bool
     /// The line the news starts at, when the one asked for was too far back.
     public var from: Int64?
+    /// How full the agent's context is, in percent; nil when this answer does not say.
+    public var contextUsed: Int?
 
-    enum CodingKeys: String, CodingKey { case rev, items, more, unchanged, reset, from }
+    enum CodingKeys: String, CodingKey {
+        case rev, items, more, unchanged, reset, from
+        case contextUsed = "context_used"
+    }
 
     /// An item this app cannot read is left out; it does not cost the page.
     private struct Readable: Decodable {
@@ -179,13 +184,14 @@ public struct AgentChatPage: Codable, Equatable, Sendable {
         init(from decoder: Decoder) throws { item = try? AgentChatItem(from: decoder) }
     }
 
-    public init(rev: String, items: [AgentChatItem] = [], more: Bool = false, unchanged: Bool = false, reset: Bool = false, from: Int64? = nil) {
+    public init(rev: String, items: [AgentChatItem] = [], more: Bool = false, unchanged: Bool = false, reset: Bool = false, from: Int64? = nil, contextUsed: Int? = nil) {
         self.rev = rev
         self.items = items
         self.more = more
         self.unchanged = unchanged
         self.reset = reset
         self.from = from
+        self.contextUsed = contextUsed
     }
 
     public init(from decoder: Decoder) throws {
@@ -197,6 +203,7 @@ public struct AgentChatPage: Codable, Equatable, Sendable {
         unchanged = try c.decodeIfPresent(Bool.self, forKey: .unchanged) ?? false
         reset = try c.decodeIfPresent(Bool.self, forKey: .reset) ?? false
         from = try c.decodeIfPresent(Int64.self, forKey: .from)
+        contextUsed = try c.decodeIfPresent(Int.self, forKey: .contextUsed)
     }
 }
 
@@ -263,6 +270,8 @@ public struct AgentChatLog: Equatable, Sendable {
     public private(set) var hasOlder = false
     /// A page has arrived; it can be empty.
     public private(set) var isLoaded = false
+    /// How full the agent's context is, in percent, as last said; nil when not known.
+    public private(set) var contextUsed: Int?
     public private(set) var sent: [Sent] = []
     private var rev = ""
     /// The user items that already stood for sent words.
@@ -296,8 +305,10 @@ public struct AgentChatLog: Equatable, Sendable {
             rev = page.rev
             items = Self.unique(page.items)
             hasOlder = page.more && !items.isEmpty
+            contextUsed = page.contextUsed
         } else if case let .news(_, from) = ask {
             rev = page.rev
+            contextUsed = page.contextUsed ?? contextUsed
             if !page.unchanged { items = Self.unique(items.filter { $0.line < page.from ?? from } + page.items) }
         } else if case let .older(_, before) = ask {
             // Not its `rev`: news that came with it would then never be asked for.

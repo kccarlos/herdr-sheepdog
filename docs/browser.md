@@ -116,11 +116,11 @@ narrow for that, the conversation makes room until you go back or press
   in between folded and the pictures it made or names by their path, under the
   folded steps; open one large and swipe, or use the arrows, to see the next. It works for
   Claude Code, Codex, agy and Grok Build; what you write in the field goes to the
-  agent as before.
+  agent as before. For Codex it also says how full the agent's context is.
 - **Start an agent:** press **+** at the top, then **New agent**. Pick a folder,
   the agent and, if you like, a model, a new branch and what it should do. Its
-  page opens when it runs. With Claude Code picked it also says
-  [what is left of your Claude subscription](app-screens.md#new-agent).
+  page opens when it runs. With Claude Code or Codex picked it also says
+  [what is left of your subscription](app-screens.md#new-agent).
 - **Open an agent again:** **Ended**, at the end of the list, holds the agents that
   ended or whose window was closed. **Open again** goes on with the same conversation.
   [Which ones it holds](app-screens.md#open-an-agent-again).
