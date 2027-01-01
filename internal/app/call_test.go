@@ -112,6 +112,7 @@ func (a *agentSays) times(words string) int {
 // variable of a new agent, the routes, the key, the process check, the sound both
 // ways, and every way back, over the phone's own connection. Only herdr, the
 // voice and agy are fakes, and agy is a process of its own.
+// slow: two starts of the daemon, and the start of an agent and three calls each wait out their real pauses.
 func TestCallFromTheAgreementToARestart(t *testing.T) {
 	w := newProjectWorld(t)
 	bin := filepath.Join(t.TempDir(), "agy")
@@ -193,11 +194,8 @@ func TestCallFromTheAgreementToARestart(t *testing.T) {
 	var st web.StateResponse
 	waitFor(t, 10*time.Second, func() bool {
 		w.must(http.StatusOK, http.MethodGet, "/api/state", nil, &st)
-		return len(st.Agents) == 1 && st.Agents[0].Call != nil
-	}, "agent with an offer")
-	if !st.Agents[0].Call.Can {
-		t.Fatalf("offer %+v", st.Agents[0].Call)
-	}
+		return len(st.Agents) == 1 && st.Agents[0].Call != nil && st.Agents[0].Call.Can
+	}, "agent that can be called") // a look at a busy computer may come too late, and is made again
 
 	calls := 0
 	ring := func() voicecall.Call {

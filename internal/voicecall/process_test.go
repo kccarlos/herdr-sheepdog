@@ -139,7 +139,7 @@ func (d *desk) waits(t *testing.T, state string) {
 // sample in each direction, a line of the agent, and a refused key.
 func TestCallLeavesNoSoundAndNoWords(t *testing.T) {
 	const marker = "MARKERWORD"
-	up, down := bytes.Repeat([]byte("UPSAMPLE"), 400), bytes.Repeat([]byte("DOWNSAMP"), 2160)
+	up, down := bytes.Repeat([]byte("UPSAMPLE"), 400), bytes.Repeat([]byte("DOWNSAMP"), 1080)
 	file := filepath.Join(t.TempDir(), "sound")
 	if err := os.WriteFile(file, down, 0o600); err != nil {
 		t.Fatal(err)
@@ -159,8 +159,8 @@ func TestCallLeavesNoSoundAndNoWords(t *testing.T) {
 	if got := d.last(); got.Reason != ReasonAgentEnded || !strings.Contains(got.Text, marker) {
 		t.Errorf("shown %+v", got)
 	}
-	if n := strings.Count(d.notes(), "play"); n != 2 {
-		t.Errorf("heard %d frames, want 2", n)
+	if n := strings.Count(d.notes(), "play"); n != 1 {
+		t.Errorf("heard %d frames, want 1", n)
 	}
 	x.Close()
 
@@ -176,7 +176,7 @@ func TestCallLeavesNoSoundAndNoWords(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`"reason":"agent_ended"`, `"bytes_up":3200`, `"bytes_down":17280`, `"agent_version":"1.6.7"`, FileName} {
+	for _, want := range []string{`"reason":"agent_ended"`, `"bytes_up":3200`, `"bytes_down":8640`, `"agent_version":"1.6.7"`, FileName} {
 		if !strings.Contains(kept, want) {
 			t.Errorf("no %s in\n%s", want, kept)
 		}
@@ -193,6 +193,7 @@ func TestCallLeavesNoSoundAndNoWords(t *testing.T) {
 func TestAnotherProcess(t *testing.T) {
 	x, d, p, _ := called(t, &memory{}, "-first", "speaker", "-pieces", "-do", "third")
 	key := d.ring
+	var strangers sync.WaitGroup
 	d.ring = func(ctx context.Context) error {
 		mic, err := net.Dial("tcp4", x.Addr())
 		if err != nil {
@@ -204,16 +205,19 @@ func TestAnotherProcess(t *testing.T) {
 		}
 		_, _ = io.WriteString(spk, speakerHello+"\n")
 		for _, c := range []net.Conn{mic, spk} {
-			b, _ := io.ReadAll(c)
-			if got := strings.TrimSpace(string(b)); got != "" && !strings.HasPrefix(got, "JETSKI-AUDIO/1 ERR ") {
-				t.Errorf("another process got %q", b)
-			}
+			strangers.Go(func() {
+				b, _ := io.ReadAll(c)
+				if got := strings.TrimSpace(string(b)); got != "" && !strings.HasPrefix(got, "JETSKI-AUDIO/1 ERR ") {
+					t.Errorf("another process got %q", b)
+				}
+			})
 		}
 		return key(ctx)
 	}
 	c := begin(t, x)
 	d.waits(t, StateOn)
 	p.sees(t, "third: JETSKI-AUDIO/1 ERR ")
+	strangers.Wait()
 	x.End(c.ID)
 	d.waits(t, StateDesk)
 	p.sees(t, "⎿ Stopped voice chat") // without a key

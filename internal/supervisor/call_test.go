@@ -71,6 +71,7 @@ func (p *phone) last() voicecall.Call {
 }
 
 func TestMain(m *testing.M) {
+	linePause = 10 * time.Millisecond // here, for calls in parallel
 	code := m.Run()
 	if fakeagyBuilt.Load() {
 		if path, err := fakeagy(); err == nil {
@@ -90,9 +91,6 @@ type callWorld struct {
 // newCallWorld has one agy with a line, at rest, and a client that knows calls.
 func newCallWorld(t *testing.T, mk func(*testing.T, ...func(*Config)) *harness) *callWorld {
 	t.Helper()
-	old := linePause
-	linePause = 10 * time.Millisecond
-	t.Cleanup(func() { linePause = old })
 	w := &callWorld{phone: &phone{}, notes: &fakeNotifier{}}
 	w.harness = mk(t, func(c *Config) { c.Notifier = w.notes })
 	w.calls = voicecall.New(voicecall.Options{Dir: w.dir, Log: w.log})
@@ -282,6 +280,7 @@ func TestQuestionOfACallIsToldBeforeWordsAnswerIt(t *testing.T) {
 		id, _ := w.pusher.tagsOf(len(all) - 1)[tagPendingID].(string)
 		w.sup.OnVoiceEvent(voice.EventPush{Text: all[len(all)-1].Text, Urgency: voice.UrgencyIdle, PendingID: id})
 	}
+	// Each call waits to tell which connection is the microphone: side by side.
 	for name, pane := range map[string]string{"another agent": "w5:p1", "the called agent": agyPane} {
 		call := func(t *testing.T) *callWorld {
 			w := newCallWorld(t, newHarness)
@@ -297,6 +296,7 @@ func TestQuestionOfACallIsToldBeforeWordsAnswerIt(t *testing.T) {
 			return w
 		}
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			w := call(t)
 			res := w.say("yes")
 			if keys(w) != 0 || !strings.Contains(res.Spoken, "while you were on a call") {
@@ -308,6 +308,7 @@ func TestQuestionOfACallIsToldBeforeWordsAnswerIt(t *testing.T) {
 			}
 		})
 		t.Run(name+", said after the call", func(t *testing.T) {
+			t.Parallel()
 			w := call(t)
 			if p, _ := w.pending(); !strings.Contains(w.spoken()[len(w.spoken())-1], strings.TrimRight(p.SpokenSummary, ".?")) {
 				t.Errorf("said %q", w.spoken())
@@ -319,6 +320,7 @@ func TestQuestionOfACallIsToldBeforeWordsAnswerIt(t *testing.T) {
 			}
 		})
 		t.Run(name+", a tap", func(t *testing.T) {
+			t.Parallel()
 			w := call(t)
 			p, _ := w.pending()
 			if _, err := w.sup.AnswerTap(t.Context(), p.ID, 1); err != nil || keys(w) != 1 {
@@ -327,6 +329,7 @@ func TestQuestionOfACallIsToldBeforeWordsAnswerIt(t *testing.T) {
 		})
 	}
 	t.Run("asked before the call, and not said yet", func(t *testing.T) {
+		t.Parallel()
 		w := newCallWorld(t, newHarness)
 		w.addAgent("w5:p1", "auth", "claude", herdr.StateWorking)
 		w.block("w5:p1", "claude-permission-prompt.screen.txt")
@@ -338,6 +341,7 @@ func TestQuestionOfACallIsToldBeforeWordsAnswerIt(t *testing.T) {
 		}
 	})
 	t.Run("several", func(t *testing.T) {
+		t.Parallel()
 		w := newCallWorld(t, newHarness)
 		w.addAgent("w5:p1", "auth", "claude", herdr.StateWorking)
 		c := w.on()
@@ -480,6 +484,7 @@ func TestEndOfACall(t *testing.T) {
 		"a command's output":      {with("  ⎿  password=hunter2"), "The Antigravity agent hung up.", "The Antigravity agent hung up."},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel() // each call waits to tell which connection is the microphone
 			w := newCallWorld(t, newHarness)
 			w.srv.SetScreen(agyPane, before)
 			w.on()
@@ -538,10 +543,9 @@ func TestHeldMessageWaitsForTheCall(t *testing.T) {
 	}
 	w.clock.Advance(time.Minute)
 	c := w.on()
-	w.sup.sendDueHeld()
-	time.Sleep(50 * time.Millisecond)
-	if got := w.promptRequests(); len(got) != 0 {
-		t.Errorf("typed in the call: %q", got)
+	w.sup.sendDueHeld() // claims a message before it returns, and types it later
+	if held := w.store.HeldMessages()[agyPane]; held.ID == "" || held.Sending {
+		t.Errorf("sent in the call: %+v", held)
 	}
 	w.calls.End(c.ID)
 	w.over()

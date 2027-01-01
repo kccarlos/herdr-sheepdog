@@ -77,7 +77,7 @@ func (a *agent) speaker(ln *pipeListener, hello ...string) {
 	a.r = bufio.NewReader(a.spk)
 	for i, part := range hello {
 		if i > 0 {
-			time.Sleep(200 * time.Millisecond)
+			time.Sleep(200 * time.Millisecond) // sleep-ok: the bubble's virtual clock
 		}
 		_, _ = io.WriteString(a.spk, part)
 	}
@@ -127,7 +127,7 @@ func TestDialTakesBothConnections(t *testing.T) {
 				const micPort = agentPort + 1
 				var checked sync.Map // by the port it comes from
 				b.owns = func(_ context.Context, _ []int, peer, _ int) (bool, error) {
-					time.Sleep(800 * time.Millisecond) // lsof on a busy Mac
+					time.Sleep(800 * time.Millisecond) // sleep-ok: the bubble's virtual clock; lsof on a busy Mac
 					checked.Store(peer, true)
 					return true, nil
 				}
@@ -192,7 +192,7 @@ func TestDoorIsClosed(t *testing.T) {
 			try(t, ln, strangerPort, "another process while it rings")
 			a.mic = ln.connect(agentPort)
 			go a.swallow()
-			time.Sleep(time.Second)
+			time.Sleep(time.Second) // sleep-ok: the bubble's virtual clock
 			if b, _ := io.ReadAll(ln.connect(agentPort)); len(b) != 0 {
 				t.Errorf("a second microphone got %d bytes", len(b))
 			}
@@ -253,7 +253,7 @@ func TestStrangersDoNotKeepTheAgentOut(t *testing.T) {
 		b, ln := testBridge(t)
 		defer b.Close()
 		b.owns = func(_ context.Context, _ []int, peer, _ int) (bool, error) {
-			time.Sleep(20 * time.Millisecond)
+			time.Sleep(20 * time.Millisecond) // sleep-ok: the bubble's virtual clock
 			if peer == strangerPort+1 {
 				return false, errors.New("permission denied")
 			}
@@ -398,7 +398,7 @@ func TestMicrophoneStream(t *testing.T) {
 		}
 		read(100 * time.Millisecond) // what waited while the speaker connected
 		start := time.Now()
-		time.Sleep(100 * time.Millisecond) // an agent that is late gets what it missed
+		time.Sleep(100 * time.Millisecond) // sleep-ok: the bubble's virtual clock; an agent that is late gets what it missed
 		if got := read(2 * time.Second); len(bytes.Trim(got, "\x00")) != 0 {
 			t.Error("the pause is not silent")
 		}

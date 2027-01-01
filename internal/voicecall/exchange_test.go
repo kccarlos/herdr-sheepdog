@@ -33,7 +33,8 @@ type desk struct {
 	line     string
 	holdTime time.Duration
 
-	checkTime time.Duration
+	checkTime   time.Duration
+	releaseTime time.Duration
 }
 
 func (d *desk) note(s string) {
@@ -68,8 +69,8 @@ func (d *desk) Hold(ctx context.Context) {
 	d.note("hold")
 }
 func (d *desk) Release() {
-	time.Sleep(10 * time.Millisecond)
-	if d.x.Mic(nil) { // the sound is the call's until Release returns
+	time.Sleep(d.releaseTime) // sleep-ok: the bubble's virtual clock; the tests with a real agent leave it at 0
+	if d.x.Mic(nil) {         // the sound is the call's until Release returns
 		d.note("release")
 	}
 }
@@ -155,7 +156,7 @@ func testExchange(t *testing.T) (*Exchange, *desk, *fakeDialer) {
 	f := &fakeDialer{takes: time.Second, line: &fakeLine{out: make(chan Out), done: make(chan End, 1)}}
 	x := New(Options{Dir: t.TempDir()})
 	x.kept.Agreement.On, x.dialer = true, f
-	d := &desk{x: x, holdTime: time.Second}
+	d := &desk{x: x, holdTime: time.Second, releaseTime: 10 * time.Millisecond}
 	x.SetHost(d)
 	x.SetPhone(d)
 	x.Attached(true)
@@ -178,7 +179,7 @@ func begin(t *testing.T, x *Exchange) Call {
 func on(t *testing.T, x *Exchange, d *desk) Call {
 	t.Helper()
 	c := begin(t, x)
-	time.Sleep(3 * time.Second)
+	time.Sleep(3 * time.Second) // sleep-ok: the bubble's virtual clock
 	if got := d.notes(); got != "ringing hold held ring on" {
 		t.Fatalf("a call begins with %q", got)
 	}
@@ -228,7 +229,7 @@ func TestEnds(t *testing.T) {
 		}, want: " held ring on desk:switched_off" + wayBack, text: EndText(ReasonSwitchedOff, "", "")},
 		"nobody speaks": {then: func(_ *Exchange, _ *desk, f *fakeDialer, _ string) {
 			for range 11 { // agy sends silence, and that is nobody
-				time.Sleep(time.Minute)
+				time.Sleep(time.Minute) // sleep-ok: the bubble's virtual clock
 				select {
 				case f.line.out <- Out{PCM: make([]byte, 100)}:
 				default:
@@ -249,11 +250,11 @@ func TestEnds(t *testing.T) {
 				if !x.Mic([]byte{1, 0}) {
 					t.Error("the front desk hears the ringing")
 				}
-				time.Sleep(3 * time.Second)
+				time.Sleep(3 * time.Second) // sleep-ok: the bubble's virtual clock
 				if c.then != nil {
 					c.then(x, d, f, id)
 				}
-				time.Sleep(time.Second)
+				time.Sleep(time.Second) // sleep-ok: the bubble's virtual clock
 				if got := d.notes(); got != "ringing hold"+c.want {
 					t.Errorf("got  %s\nwant ringing hold%s", got, c.want)
 				}
@@ -287,7 +288,7 @@ func TestClientLost(t *testing.T) {
 		}
 		f.line.out <- Out{PCM: []byte{1, 9}}
 		f.line.out <- Out{Clear: true}
-		time.Sleep(d)
+		time.Sleep(d) // sleep-ok: the bubble's virtual clock
 		synctest.Wait()
 		return x, desk, c
 	}
@@ -295,7 +296,7 @@ func TestClientLost(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			x, d, c := away(t, 29*time.Second)
 			x.Attached(true)
-			time.Sleep(time.Minute)
+			time.Sleep(time.Minute) // sleep-ok: the bubble's virtual clock
 			if got := d.notes(); got != "on" || d.last().Since != x.Now().Since || x.Now().ID != c.ID {
 				t.Errorf("got %q and %+v", got, x.Now())
 			}
@@ -322,7 +323,7 @@ func TestClientLost(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			x, d, c := away(t, 5*time.Second)
 			x.End(c.ID)
-			time.Sleep(time.Second)
+			time.Sleep(time.Second) // sleep-ok: the bubble's virtual clock
 			if got := d.notes(); got != "ended release" {
 				t.Errorf("got %q", got)
 			}
@@ -342,7 +343,7 @@ func TestClientLost(t *testing.T) {
 				t.Errorf("one that knows calls: %q", got)
 			}
 			x.Attached(false)
-			time.Sleep(time.Second)
+			time.Sleep(time.Second) // sleep-ok: the bubble's virtual clock
 			if got := d.notes(); got != "ended release" || d.ended[0].Call.Reason != ReasonReplaced {
 				t.Errorf("one that does not: %q", got)
 			}
@@ -352,9 +353,9 @@ func TestClientLost(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			x, d, _ := testExchange(t)
 			begin(t, x)
-			time.Sleep(1500 * time.Millisecond)
+			time.Sleep(1500 * time.Millisecond) // sleep-ok: the bubble's virtual clock
 			x.Lost()
-			time.Sleep(time.Second)
+			time.Sleep(time.Second) // sleep-ok: the bubble's virtual clock
 			if got := d.notes(); got != "ringing hold held ring ended release" || d.ended[0].Call.Reason != ReasonOffline {
 				t.Errorf("got %q", got)
 			}
@@ -577,7 +578,7 @@ func TestSentenceOverTheEnd(t *testing.T) {
 					t.Error("the phone is not told at once")
 				}
 				for x.Mic([]byte{1, 0}) {
-					time.Sleep(time.Millisecond)
+					time.Sleep(time.Millisecond) // sleep-ok: the bubble's virtual clock
 				}
 				if got := time.Since(start); got < c.want || got > c.want+50*time.Millisecond {
 					t.Errorf("the front desk hears after %v, want %v", got, c.want)

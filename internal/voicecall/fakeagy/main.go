@@ -138,7 +138,7 @@ func (c *chat) openSpeaker(addr string) (err error) {
 	if *pieces {
 		for _, part := range []string{h[:5], h[5:20], h[20:]} {
 			_, _ = io.WriteString(c.spk, part)
-			time.Sleep(50 * time.Millisecond)
+			time.Sleep(10 * time.Millisecond)
 		}
 	} else {
 		_, _ = io.WriteString(c.spk, h)
@@ -159,7 +159,7 @@ func (c *chat) openSpeaker(addr string) (err error) {
 	return nil
 }
 
-// talk listens, and answers when 200 ms of silence follow speech.
+// talk listens, and answers when 100 ms of silence follow speech.
 func (c *chat) talk() {
 	frame := make([]byte, 640)
 	var heard, quiet int
@@ -186,7 +186,7 @@ func (c *chat) talk() {
 				say("interrupted")
 			}
 		case heard > 0:
-			if quiet++; quiet == 10 {
+			if quiet++; quiet == 5 {
 				say(fmt.Sprintf("heard %d frames", heard))
 				heard, quiet = 0, 0
 				if answering != nil {
