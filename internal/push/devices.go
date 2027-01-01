@@ -41,7 +41,9 @@ type Device struct {
 	// DeviceID is the paired device (dev/design/0008-security.md) this
 	// registration belongs to: revoking it drops the registration, and a
 	// device has one registration at a time.
-	DeviceID     string    `json:"device_id,omitempty"`
+	DeviceID string `json:"device_id,omitempty"`
+	// Finishes: this phone also wants the plain finishes.
+	Finishes     bool      `json:"finishes,omitempty"`
 	RegisteredAt time.Time `json:"registered_at"`
 }
 
@@ -160,7 +162,7 @@ func (d *devices) put(dev Device) (Device, error) {
 		if dev.RelayToken == "" && old.Environment == dev.Environment {
 			dev.RelayToken = old.RelayToken
 		}
-		if old.Environment == dev.Environment && old.Name == dev.Name && old.RelayToken == dev.RelayToken && old.DeviceID == dev.DeviceID && old.ContentKey != "" {
+		if old.Environment == dev.Environment && old.Name == dev.Name && old.RelayToken == dev.RelayToken && old.DeviceID == dev.DeviceID && old.Finishes == dev.Finishes && old.ContentKey != "" {
 			return old, nil
 		}
 	}

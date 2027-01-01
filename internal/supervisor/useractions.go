@@ -236,6 +236,7 @@ func (s *Supervisor) UserClose(ctx context.Context, paneID string) (string, erro
 	if !ok {
 		return "", errors.New("closing an agent is not available here")
 	}
+	s.noteUserStop(paneID)
 	if err := c.ClosePane(ctx, paneID); err != nil {
 		s.log.Log(logSource, "supervisor.close_error", paneID, map[string]any{"agent": aliasOr(row.Alias), "via": "user", "error": err.Error()})
 		if errors.Is(err, herdr.ErrPaneNotFound) {

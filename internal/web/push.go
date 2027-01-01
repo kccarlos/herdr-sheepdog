@@ -36,6 +36,7 @@ type pushRegisterRequest struct {
 	RelayToken  string `json:"relay_token"`
 	Environment string `json:"environment"`
 	Device      string `json:"device"`
+	Finishes    bool   `json:"finishes"` // plain finishes too; an old app says nothing
 }
 
 // pushRegisterResponse answers POST /api/push/register: the phone's
@@ -63,7 +64,7 @@ func (s *Server) handlePushRegister(w http.ResponseWriter, r *http.Request) {
 	if deviceID == localDevice {
 		deviceID = ""
 	}
-	dev, err := s.deps.Push.RegisterDevice(push.Registration{Token: req.Token, RelayToken: req.RelayToken, Environment: req.Environment, Name: req.Device, DeviceID: deviceID})
+	dev, err := s.deps.Push.RegisterDevice(push.Registration{Token: req.Token, RelayToken: req.RelayToken, Environment: req.Environment, Name: req.Device, DeviceID: deviceID, Finishes: req.Finishes})
 	if err != nil {
 		writePushError(w, err)
 		return

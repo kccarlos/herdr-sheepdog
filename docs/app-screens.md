@@ -784,7 +784,23 @@ and sends no typed line until you agree again (turn the switch on, or tap
 ## Notifications
 
 A notification goes through Apple's push service. One about an agent that waits
-for you is time-sensitive, and tapping it opens that agent. A factory question has no Approve or Decline on the
+for you is time-sensitive, and tapping it opens that agent.
+
+**What you hear about.** **Settings ▸ Notifications ▸ Notify me** has two choices, for this
+phone and all its computers:
+
+- **When an agent needs me or fails** (the default): a question, or an agent that stopped on
+  an error, hit its usage limit or exited while it was busy. The text says why and, when your
+  computer knows it, when the limit resets. An agent that you stopped or closed sends nothing.
+- **Also when an agent finishes:** a finish comes once the agent was quiet for 10 seconds.
+  Several close together come as one, such as "3 agents finished." An agent that ran for only
+  a few seconds sends none.
+
+With both, you hear when the work you asked for yourself is done: what you told Sheepdog to
+pass on, what you typed to an agent in the app, and what you said to tell you about. The choice
+shows only when your computer's Sheepdog knows it; update Sheepdog there if it is missing.
+
+A factory question has no Approve or Decline on the
 notification: tap it to open the card and pick an option, or say the option.
 
 **Mute a space.** ⋯ ▸ **Spaces**, then swipe a space right (or long-press it, or
@@ -804,7 +820,7 @@ team that publishes the app, so there are three ways to set this up
    app's key. The content is end-to-end encrypted: your computer gives the
    phone its own key when the phone registers, and encrypts every notification
    with it. The relay sees your phone's push token, when a notification is
-   sent, its size and its kind (approval, blocked, done), never the agent, the
+   sent, its size and its kind (approval, blocked, failed, done), never the agent, the
    text or the options ([privacy.md](privacy.md#phone-notifications)).
 2. **Your own key, with an app you build yourself.** Build the app under your
    own Apple team, create an APNs key and put it in `[push.apns]`. Your

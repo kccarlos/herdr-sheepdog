@@ -14,21 +14,26 @@ type Notifier interface {
 }
 
 // notify hands the phone the line an announcement speaks, when the event
-// needs the user: a block (with or without an answerable prompt) or a
-// promise they asked for. Plain finishes and status chatter are the
-// voice's alone. It is called at each place an announcement's line is
+// needs the user or is owed to them: a block (with or without an answerable
+// prompt), an agent that stopped on an error, a promise they asked for or the
+// finish of their own instruction. A plain finish waits for the phones that
+// asked for it (finishes.go); status chatter is the voice's alone. It is called at each place an announcement's line is
 // decided (codePath, applyResult, dropLate) — before the chattiness gate
 // and the voice session, so a closed app still hears of a blocked agent —
 // and the sender's dedupe by event id keeps it to one notification per
 // event (dropLate's later line about an event already notified is
 // dropped there).
 func (s *Supervisor) notify(a announcement, kept []state.Promise, text string) {
-	if s.cfg.Notifier == nil || text == "" {
+	if s.cfg.Notifier == nil || text == "" || a.notified {
 		return
 	}
 	blocked := a.event == brain.PromiseEventBlocked || a.pending != ""
-	if !blocked && len(kept) == 0 {
+	if !blocked && len(kept) == 0 && !a.failed && (!a.owed || a.userStop) {
+		s.noteFinish(a, text)
 		return
+	}
+	if a.event == brain.PromiseEventDone && !a.failed {
+		s.finishTold(a.row.PaneID)
 	}
 	n := push.Notification{
 		EventID:  a.eventID,
@@ -46,6 +51,8 @@ func (s *Supervisor) notify(a announcement, kept []state.Promise, text string) {
 		}
 	case a.event == brain.PromiseEventBlocked:
 		n.Kind = push.KindBlocked
+	case a.failed:
+		n.Kind = push.KindFailed
 	default:
 		n.Kind = a.event
 	}

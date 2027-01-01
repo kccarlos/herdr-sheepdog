@@ -30,7 +30,7 @@ Limit: 4,000 characters. This draft is about 1,500.
 > What to know for this beta:
 > - Notifications while the app is closed come through a shared relay,
 >   end-to-end encrypted: the relay sees when a notification is sent and
->   whether it is an approval, never what it says. Your daemon uses it by
+>   its kind (a question, a failure, a finish), never what it says. Your daemon uses it by
 >   default; no account is needed.
 > - The connection to your daemon uses TLS, pinned to your computer's own
 >   certificate from the pairing code. Use it on your home Wi-Fi or

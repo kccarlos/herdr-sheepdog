@@ -74,6 +74,8 @@ func (s *Supervisor) HandleTransition(ctx context.Context, t herdr.Transition) {
 		from = prev.State
 	}
 	pureRename := t.Renamed && !t.Closed && (t.From == "" || t.From == t.To)
+	gone := t.Closed || t.Released || t.To == herdr.StateUnknown
+	muted := gone && s.mutedBeforeExit(ctx, t.PaneID)
 	projectName := s.coordinatorName(labels)
 	s.mu.Lock()
 	row, _, err := s.store.ApplyWithProjectName(t, projectName)
@@ -100,6 +102,9 @@ func (s *Supervisor) HandleTransition(ctx context.Context, t herdr.Transition) {
 	}
 	s.syncToldLocked() // displaced.go
 	s.mu.Unlock()
+	if !pureRename && (gone || t.To != herdr.StateIdle && t.To != herdr.StateDone) {
+		s.dropFinish(t.PaneID)
+	}
 	var roots workerlog.ProcessRoots
 	if !t.Closed && !t.Released && t.To != herdr.StateUnknown {
 		if !pureRename || row.SessionValue == "" {
@@ -158,9 +163,14 @@ func (s *Supervisor) HandleTransition(ctx context.Context, t herdr.Transition) {
 		if wasBusy {
 			line := aliasOr(state.Say(prev)) + " has gone away; its pane closed."
 			if t.Released {
-				line = aliasOr(state.Say(prev)) + " has exited while it was busy."
+				line = exitLine(aliasOr(state.Say(prev)))
 			}
 			s.push(t.PaneID, line, voice.UrgencyInterrupt)
+			// A pane or space that was closed is a person's doing, in herdr
+			// too; a program that ended is pane_exited.
+			if !t.Closed || t.Source != string(herdr.FleetPaneClosed) && t.Source != string(herdr.FleetWorkspaceClosed) {
+				s.notifyExit(prev, muted)
+			}
 		}
 		return
 	}
@@ -203,7 +213,8 @@ func (s *Supervisor) HandleTransition(ctx context.Context, t herdr.Transition) {
 		s.cfg.WorkerLog.Forget(t.PaneID)
 		s.journal.clearMissing(t.PaneID)
 		if wasBusy {
-			s.push(t.PaneID, alias+" has exited while it was busy.", voice.UrgencyInterrupt)
+			s.push(t.PaneID, exitLine(alias), voice.UrgencyInterrupt)
+			s.notifyExit(row, muted)
 		}
 	case herdr.StateWorking:
 		s.mu.Lock()
@@ -369,6 +380,7 @@ func (s *Supervisor) onDone(ctx context.Context, row state.Agent, instructed boo
 	alias := aliasOr(state.Say(row))
 	kind := s.doneKind(row)
 	sentence := alias + " finished."
+	failed := stopErr != nil && stopErr.Kind != workerlog.StopAborted
 	var stopReason, stopDetail string
 	if stopErr != nil {
 		stopReason = stopErr.Summary()
@@ -382,7 +394,7 @@ func (s *Supervisor) onDone(ctx context.Context, row state.Agent, instructed boo
 	read, err := s.herdr.Read(ctx, row.PaneID, herdr.SourceRecentUnwrapped, s.cfg.ReadLines)
 	if err != nil {
 		s.log.Log(logSource, "supervisor.done_error", row.PaneID, map[string]any{"stage": "read", "error": err.Error()})
-		s.announce(ctx, announcement{row: row, kind: kind, event: brain.PromiseEventDone, alsoIdle: alsoIdle, owed: instructed, sentence: sentence, stopReason: stopReason, stopDetail: stopDetail})
+		s.announce(ctx, announcement{row: row, kind: kind, event: brain.PromiseEventDone, alsoIdle: alsoIdle, owed: instructed, sentence: sentence, stopReason: stopReason, stopDetail: stopDetail, failed: failed})
 		return
 	}
 	if stopsAtQuestion(row.Kind, read.Text) {
@@ -403,7 +415,7 @@ func (s *Supervisor) onDone(ctx context.Context, row state.Agent, instructed boo
 		s.announce(ctx, announcement{row: row, kind: pushQuestion, event: brain.PromiseEventBlocked, sentence: alias + " stopped at a screen I can't read. Look at its terminal."})
 		return
 	}
-	s.announce(ctx, announcement{row: row, kind: kind, event: brain.PromiseEventDone, alsoIdle: alsoIdle, owed: instructed, sentence: sentence, screen: read.Text, stopReason: stopReason, stopDetail: stopDetail})
+	s.announce(ctx, announcement{row: row, kind: kind, event: brain.PromiseEventDone, alsoIdle: alsoIdle, owed: instructed, sentence: sentence, screen: read.Text, stopReason: stopReason, stopDetail: stopDetail, failed: failed})
 }
 
 // stopsAtQuestion tells whether a finished agent's screen asks something.
@@ -452,7 +464,7 @@ func (s *Supervisor) announceFinishAsking(ctx context.Context, row state.Agent, 
 		sentence = alias + " " + verb + ", and it's waiting at a prompt."
 	}
 	s.announce(ctx, announcement{row: row, kind: pushQuestion, event: brain.PromiseEventDone, alsoIdle: alsoIdle, alsoBlocked: true, owed: instructed,
-		sentence: sentence, asking: phrase, screen: screen, pending: p.ID, stopReason: stopReason, stopDetail: stopDetail})
+		sentence: sentence, asking: phrase, screen: screen, pending: p.ID, stopReason: stopReason, stopDetail: stopDetail, failed: stopErr != nil && stopErr.Kind != workerlog.StopAborted})
 }
 
 // runningShepherdTask reports whether row's current task is an

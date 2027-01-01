@@ -290,6 +290,35 @@ func TestNoticeWithoutAPhone(t *testing.T) {
 	}
 }
 
+// A plain finish goes only to the phones that asked, also after a restart, and
+// not to the web app. A registration without the choice takes it back.
+func TestPlainFinishGoesToPhonesThatAsked(t *testing.T) {
+	f := newFakeAPNs(t)
+	dir := t.TempDir()
+	s, _, _ := newTestSender(t, f, dir)
+	register := func(s *Sender, tok string, finishes bool) {
+		if _, err := s.RegisterDevice(Registration{Token: tok, Environment: EnvProduction, Finishes: finishes}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	register(s, tokA, false)
+	register(s, tokB, false)
+	register(s, tokB, true)
+	s, log, _ := newTestSender(t, f, dir)
+	s.Notify(Notification{EventID: "evt-1", Kind: KindDone, Finish: true, Text: "auth finished."})
+	s.Wait()
+	if got := f.requests(); len(got) != 1 || !strings.HasSuffix(got[0].path, tokB) || len(log.of("push.notice")) != 0 {
+		t.Fatalf("requests = %+v, notices = %v; want only the phone that asked", got, log.of("push.notice"))
+	}
+	register(s, tokB, false)
+	s.Notify(Notification{EventID: "evt-2", Kind: KindDone, Finish: true, Text: "auth finished."})
+	s.Notify(Notification{EventID: "evt-3", Kind: KindFailed, Text: "auth has exited while it was busy."})
+	s.Wait()
+	if got := f.requests(); len(got) != 3 {
+		t.Errorf("got %d requests, want the failure on both phones and no second finish", len(got))
+	}
+}
+
 func TestGoneAndBadTokenUnregister(t *testing.T) {
 	f := newFakeAPNs(t)
 	dir := t.TempDir()

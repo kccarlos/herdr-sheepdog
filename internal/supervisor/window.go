@@ -329,6 +329,9 @@ func (s *Supervisor) WindowKeys(ctx context.Context, paneID string, keys []strin
 		ps.Unlock()
 		return WindowResult{}, ErrNoSuchAgent
 	}
+	if slices.Contains(keys, "ctrl+c") || slices.Contains(keys, "esc") {
+		s.noteUserStop(paneID)
+	}
 	err := s.herdr.SendKeys(ctx, paneID, keys...)
 	ps.Unlock()
 	if err != nil {

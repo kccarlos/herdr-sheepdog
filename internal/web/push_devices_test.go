@@ -31,6 +31,34 @@ func (p *recPush) ForgetDevices(ids []string) error {
 	return p.Sender.ForgetDevices(ids)
 }
 
+// The app's choice reaches the sender, an old app's silence is a no, and the
+// status says that there is a choice: the app shows it only then.
+func TestPushRegistrationCarriesTheFinishChoice(t *testing.T) {
+	sender, err := push.New(push.Config{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := newHarness(t, harnessOpts{push: sender})
+	d := h.pairDevice()
+	h.asRemote()
+	for _, want := range []bool{true, false} {
+		body := map[string]any{"token": strings.Repeat("0a", 32), "environment": "sandbox"}
+		if want {
+			body["finishes"] = true
+		}
+		if code, b := h.do(h.authedRequest(http.MethodPost, "/api/push/register", d.ticket, nil, body), nil); code != http.StatusOK {
+			t.Fatalf("register = %d %s", code, b)
+		}
+		if got := sender.Devices(); len(got) != 1 || got[0].Finishes != want {
+			t.Errorf("registered = %+v, want finishes %v", got, want)
+		}
+	}
+	var st map[string]any
+	if code, _ := h.do(h.authedRequest(http.MethodGet, "/api/push/status", d.ticket, nil, nil), &st); code != http.StatusOK || st["finish_choice"] != true {
+		t.Errorf("status = %d %v, want finish_choice", code, st)
+	}
+}
+
 // A registration carries the device it came from; a new device's pairing
 // pushes every other device; revoking a device drops its registration.
 func TestPushIsTiedToPairedDevices(t *testing.T) {

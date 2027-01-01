@@ -3,10 +3,10 @@
 Reference · Current · Daemon, relay and app code claims checked 2026-12-23; APNs and iOS behaviour and the deployed relay not re-tried
 
 The daemon sends a system notification to the iOS companion app when an
-agent needs the user, even when the app is closed. This is the
-contract between the daemon, the push relay and the app; the code is
+agent needs the user, stops on an error or finishes, even when the app is
+closed. This is the contract between the daemon, the push relay and the app; the code is
 `internal/push` (sender, device registry, relay client, end-to-end
-sealing), the hook is `internal/supervisor/notify.go`, the HTTP routes
+sealing), the hooks are `notify.go` and `finishes.go` in `internal/supervisor`, the HTTP routes
 are `internal/web/push.go`, and the relay is `relay/` (a Cloudflare
 Worker, [`../../relay/README.md`](../../relay/README.md)).
 
@@ -87,13 +87,13 @@ ticket, [`ws-contract.md`](ws-contract.md) "Auth").
 
 | Route | Body | Answer |
 |---|---|---|
-| `POST /api/push/register` | `{"token":"<hex device token>","relay_token":"<optional>","environment":"production"\|"sandbox","device":"<optional name>"}` | `200 {"ok":true,"content_key":"<base64, 32 bytes>","encryption":"aes-256-gcm"}`. Idempotent: the same token again updates its environment, name and relay token and answers the **same** content key. The registration belongs to the paired device whose ticket sent it: a device has one registration (a new token replaces its old one), and revoking the device drops it. A new device's pairing pushes every other registered device (kind `device_paired`: "New device paired to <computer>. Not you? Open the computer's setup page to revoke."). `token` may be left out when `relay_token` is given (then `environment` is optional). `400` for a token that is not hex (64+ hex digits), a relay token that is not base64url, or an unknown environment; `503` when the daemon has no push service. |
+| `POST /api/push/register` | `{"token":"<hex device token>","relay_token":"<optional>","environment":"production"\|"sandbox","device":"<optional name>","finishes":true?}` | `200 {"ok":true,"content_key":"<base64, 32 bytes>","encryption":"aes-256-gcm"}`. Idempotent: the same token again updates its environment, name, relay token and `finishes` and answers the **same** content key. The registration belongs to the paired device whose ticket sent it: a device has one registration (a new token replaces its old one), and revoking the device drops it. A new device's pairing pushes every other registered device (kind `device_paired`: "New device paired to <computer>. Not you? Open the computer's setup page to revoke."). `finishes`: this phone also gets the [plain finishes](#plain-finishes); left out, as by an older app, it is no. `token` may be left out when `relay_token` is given (then `environment` is optional). `400` for a token that is not hex (64+ hex digits), a relay token that is not base64url, or an unknown environment; `503` when the daemon has no push service. |
 | `DELETE /api/push/register` | `{"token":"..."}` or `{"relay_token":"..."}` | `200 {"ok":true}`, also for an unknown token. |
 | `POST /api/push/activity` | `{"token":"<hex activity push token>","environment":"production"\|"sandbox","waiting_only":true?}` | `200 {"ok":true}`. With `waiting_only` (a banner the daemon started and no voice took over) the daemon ends it when nobody waits. The voice session's Live Activity push token, for the paired device whose ticket sent it (one per device; a new one replaces it; revoking the device ends the banner with one push, best effort, and drops it). Kept in `push_activities.json` under the data directory (mode 0600) so a restart keeps updating the banner, at most 8 hours. `400` from loopback (no paired device) or for a bad token or environment. See "Live Activity updates". |
 | `DELETE /api/push/activity` | — | `200 {"ok":true}`: the activity ended. |
 | `POST /api/push/activity-start` | `{"token":"<hex push-to-start token>","environment":"production"\|"sandbox"}` | `200 {"ok":true}`. Lets the daemon start the banner while the app is closed ("Starting the banner" below). One per paired device, in `push_activity_starts.json` (mode 0600) until APNs says it is gone (`410`), the device is revoked or the app deletes it. `400` as above. |
 | `DELETE /api/push/activity-start` | — | `200 {"ok":true}`: do not start banners on this device. |
-| `GET /api/push/status` | — | `{"enabled":bool,"reason":"<why not, when disabled>","devices":N,"mode":"relay"\|"apns"\|"off"}` |
+| `GET /api/push/status` | — | `{"enabled":bool,"reason":"<why not, when disabled>","devices":N,"mode":"relay"\|"apns"\|"off","finish_choice":true}`. `finish_choice`: this daemon knows `finishes`; the app shows the choice only then. |
 
 The app need not talk to the relay itself: in relay mode the daemon
 trades a registered device token for a relay token (`POST /v1/register`
@@ -135,8 +135,8 @@ cannot decrypt, the placeholder stays. The sealed JSON is kept under
 2400 bytes (the relay's 3500-character ciphertext cap keeps the APNs
 payload under 4 KiB): a longer sentence is cut with an ellipsis.
 
-In the clear, the relay gets `kind` (`approval`, `blocked`, `done`,
-`idle`, `device_paired`, `assistant_connected`, `plan`), because the category and interruption level an extension cannot
+In the clear, the relay gets `kind` (`approval`, `blocked`, `failed`,
+`done`, `idle`, `device_paired`, `assistant_connected`, `plan`), because the category and interruption level an extension cannot
 change follow from it (`approval` → `APPROVAL`, anything else → `AGENT`;
 `approval` and `blocked` are `time-sensitive`, others `active`), and
 `collapse_id` (the pending or event id: an opaque counter, or for a plan `plan:` and the plan's random id).
@@ -152,7 +152,7 @@ stored lowercased in `<data_dir>/push_devices.json` (mode 600).
 
 ## When a notification is sent
 
-Once per worker event that needs the user, at the place the
+Once per worker event that needs the user or is owed to them, at the place the
 supervisor decides an announcement's line (`codePath`, `applyResult`,
 `dropLate` in `announce.go`, plus the block whose screen could not be
 read):
@@ -160,6 +160,17 @@ read):
 - a **blocked** agent: an approval prompt (`kind: approval`, with the
   pending action's options) or a block with nothing answerable
   (`kind: blocked`);
+- an agent that **stopped on an error** or hit its usage limit (`kind: failed`): the daemon's own
+  sentence, which names the reason and, when the agent's transcript has it, when the limit resets
+  (`TurnError.Sentence`). It goes out at once, whatever the orchestrator or the chattiness level
+  says. With a question on its screen it is an `approval` with the same sentence;
+- an agent that **exited while it was busy** (`kind: failed`, `notifyExit`). Not when the user ended
+  it: a close or an interrupt through Sheepdog, Esc or Ctrl-C in the app's key bar, a turn that the
+  transcript calls aborted, or a pane or space closed in herdr (`pane_closed`, `workspace_closed`).
+  Not seen as the user's: Ctrl-C typed in a terminal when it ends the agent at once, and a terminal
+  killed in herdr-core (`pane_exited`, as for a crash);
+- the **finish of the user's own instruction** (`kind: done`), sent by voice or typed to the agent
+  in the app, unless the orchestrator leaves it unsaid: then it is a plain finish;
 - a **kept promise** the user asked for ("tell me when auth
   finishes"): `kind` is the promise's event (`done`, `idle`, …);
 - a **new connection of an assistant** on the web (`kind: assistant_connected`, no ids, from
@@ -183,17 +194,31 @@ read):
   `kind: done` (`NeedsYou: false`, `aps.category: "AGENT"`,
   `aps.interruption-level: "active"`, no card).
 
-Plain finishes, starts, status chatter and silent context are never
+Starts, status chatter and silent context are never
 sent. The notification goes out whether or not a voice client is
 attached and regardless of the chattiness level (a block is spoken at
 every level anyway); the app suppresses the banner itself while it is in
 the foreground and shows or says the same. Only a push with a `pane_id` can be
-suppressed: no screen shows the others, such as `device_paired`. When the orchestrator's line about an event is skipped as stale
+suppressed: no screen shows the others, such as `device_paired`. When the orchestrator's line about a question is skipped as stale
 (the prompt was answered meanwhile) or the orchestrator decides to say nothing,
 nothing is sent either: the phone hears exactly what the voice would.
 
+### Plain finishes
+
+A finish that nobody is owed goes only to the phones that asked for it (`finishes` in their
+registration), as `kind: done` and `active`. The app asks under **Settings ▸ Notifications**, once
+for all its computers. The text is the orchestrator's line when it wrote one, heard or not, else
+"<agent> finished."; no model is asked for it. `internal/supervisor/finishes.go` holds it back:
+
+- It waits 10 seconds, and is dropped when the agent works again, asks something or is gone.
+- Finishes that follow within 10 seconds of each other become one, "3 agents finished.", after
+  at most 30 seconds. Its `pane_id` is the last agent's, which a tap opens.
+- None for an agent that lived under 20 seconds, and no second one of an agent within a minute,
+  also after a finish that was sent as a promise or the user's own instruction.
+- It makes no `push.notice`: the web app has no such choice.
+
 A **muted space** ([Attention](ws-contract.md#attention)) sends nothing
-for its agents' blocks and finishes: the mute is checked in code where the
+for its agents' blocks, finishes, errors and exits: the mute is checked in code where the
 announcement is decided, so the phone hears what the voice would, and the
 voice is silent about that space too. A kept promise and the finish of the
 user's own instruction are exceptions: they still speak and still push. The
@@ -235,7 +260,7 @@ an event already notified is not sent again.
   otherwise `AGENT`. Factory asks (`fask-<ask_id>`) always use `AGENT` with
   no quick-reply options (O32 / AQ2).
 - `aps.interruption-level` is `time-sensitive` for needs-you events
-  (blocked, approval, factory ask) and `active` for a kept promise, a
+  (blocked, approval, factory ask) and `active` for a failure, a finish, a kept promise, a
   factory override result or a plan. On the direct path `device_paired` and
   `assistant_connected` are `time-sensitive` too (the relay sends them as
   `active`). Time-sensitive
@@ -272,7 +297,7 @@ device is sent to its own environment's host (`api.push.apple.com` or
 `400 BadDeviceToken` removes the device.
 
 Events (source `push`): `push.notice {id, kind, title, text, pending_id, needs_you}` with the
-`pane_id`, once per notification, also with no phone and with sending off (the
+`pane_id`, once per notification (not for a plain finish), also with no phone and with sending off (the
 web app shows it, [ws-contract.md](ws-contract.md#browser-notifications)); `push.enabled {mode, …}` / `push.disabled {mode, reason}` at
 startup, `push.registered`, `push.unregistered {reason}`, `push.sent`,
 `push.failed {status, reason}`, `push.forget_failed`,

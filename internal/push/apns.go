@@ -87,6 +87,8 @@ type Status struct {
 	Devices int    `json:"devices"`
 	// Mode is how notifications are sent: relay, apns or off.
 	Mode string `json:"mode,omitempty"`
+	// FinishChoice: a registration may ask for the plain finishes too.
+	FinishChoice bool `json:"finish_choice,omitempty"`
 }
 
 // Sender sends notifications to the registered devices. All methods are
@@ -258,7 +260,7 @@ func (s *Sender) Status() Status {
 	if s == nil {
 		return Status{Reason: "push not available"}
 	}
-	return Status{Enabled: s.on, Reason: s.reason, Devices: s.devs.count(), Mode: s.cfg.Mode}
+	return Status{Enabled: s.on, Reason: s.reason, Devices: s.devs.count(), Mode: s.cfg.Mode, FinishChoice: true}
 }
 
 // Registration is what POST /api/push/register carries: a device token,
@@ -269,6 +271,7 @@ type Registration struct {
 	Environment string // EnvProduction or EnvSandbox (required with Token)
 	Name        string // the phone's name, for the logs
 	DeviceID    string // the paired device it belongs to ("" for this computer)
+	Finishes    bool   // also send the plain finishes
 }
 
 // Register stores a device by its device token (see RegisterDevice).
@@ -286,7 +289,7 @@ func (s *Sender) RegisterDevice(r Registration) (Device, error) {
 	if s == nil {
 		return Device{}, errors.New("push not available")
 	}
-	dev := Device{Name: strings.TrimSpace(r.Name), DeviceID: r.DeviceID, RegisteredAt: s.cfg.Now().UTC()}
+	dev := Device{Name: strings.TrimSpace(r.Name), DeviceID: r.DeviceID, Finishes: r.Finishes, RegisteredAt: s.cfg.Now().UTC()}
 	if r.Token != "" || r.RelayToken == "" {
 		tok, err := NormalizeToken(r.Token)
 		if err != nil {
@@ -399,7 +402,10 @@ func (s *Sender) Notify(n Notification) {
 	}
 	// The id keeps two tabs from showing one notice twice. One made here stays
 	// here: the relay sees the collapse id, and has none for such a notice.
-	s.log.Log(logSource, "push.notice", n.PaneID, map[string]any{"id": cmp.Or(n.CollapseID(), rand.Text()), "kind": n.Kind, "title": n.title(), "text": n.Text, "pending_id": n.PendingID, "needs_you": n.NeedsYou})
+	// The browser has no such choice, so a plain finish is no notice there.
+	if !n.Finish {
+		s.log.Log(logSource, "push.notice", n.PaneID, map[string]any{"id": cmp.Or(n.CollapseID(), rand.Text()), "kind": n.Kind, "title": n.title(), "text": n.Text, "pending_id": n.PendingID, "needs_you": n.NeedsYou})
+	}
 	if !s.on {
 		return
 	}
@@ -407,6 +413,9 @@ func (s *Sender) Notify(n Notification) {
 		n.Computer = s.cfg.ComputerID
 	}
 	devs := s.devs.list()
+	if n.Finish {
+		devs = slices.DeleteFunc(devs, func(d Device) bool { return !d.Finishes })
+	}
 	if n.ExceptDevice != "" {
 		kept := devs[:0]
 		for _, d := range devs {

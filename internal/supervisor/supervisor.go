@@ -186,8 +186,8 @@ type Config struct {
 	// sends nothing. New attaches the Supervisor as its Host.
 	Brain *brain.Brain
 	// Notifier, when set, gets one phone notification per announced
-	// event that needs the user (a block, an approval prompt, a kept
-	// promise; notify.go), whether or not a voice client is attached.
+	// event that needs the user or is owed to them (notify.go), and the plain
+	// finishes (finishes.go), whether or not a voice client is attached.
 	Notifier Notifier
 	// Marker keeps the agents' seen and pinned marks (attention.go); nil
 	// leaves /api/state without an attention field and the seen and pin
@@ -337,6 +337,8 @@ type Supervisor struct {
 	// without repeating the RPC.
 	noProcessInfo atomic.Bool
 
+	finishes finishNews // finishes.go
+
 	// sendMu guards paneSends. Each pane's mutex serializes write RPCs
 	// (Prompt, SendKeys, Interrupt) on that pane without holding s.mu
 	// across socket I/O. Lock order: paneSend(paneID) before s.mu.
@@ -378,6 +380,7 @@ type Supervisor struct {
 	briefingAt    time.Time            // when the cached sentence was composed
 	seq           uint64               // pending action ids
 	leftPrompt    map[string]time.Time // pane -> when it left a prompt for an unknown state, still listed
+	userStops     map[string]time.Time // pane -> when the user closed it or pressed a stop key (finishes.go)
 	interrupted   map[string]time.Time // pane -> when cancel sent Ctrl-C (suppresses the next "finished")
 	lastSubject   string               // pane most recently spoken about (last push subject or tool target)
 	mentioned     map[string]time.Time // pane -> when a spoken briefing last named it
@@ -545,7 +548,7 @@ func New(store *state.Store, h Herdr, querier Querier, pusher Pusher, log loggin
 	}
 	cfg.chattiness = level
 	s := &Supervisor{store: store, herdr: h, querier: querier, pusher: pusher, log: log, cfg: cfg, brain: cfg.Brain, startedAt: cfg.Now(), conversationStartedAt: cfg.Now(),
-		leftPrompt: map[string]time.Time{}, interrupted: map[string]time.Time{}, mentioned: map[string]time.Time{}, lastPrompt: map[string]string{}, promptSeenAt: map[string]time.Time{}, inputWake: make(chan struct{}), investigating: map[string]*liveInvestigation{}}
+		leftPrompt: map[string]time.Time{}, interrupted: map[string]time.Time{}, userStops: map[string]time.Time{}, mentioned: map[string]time.Time{}, lastPrompt: map[string]string{}, promptSeenAt: map[string]time.Time{}, inputWake: make(chan struct{}), investigating: map[string]*liveInvestigation{}}
 	s.life, s.endLife = context.WithCancel(context.Background())
 	for _, q := range store.Questions() {
 		if q.Held {
@@ -621,6 +624,7 @@ func (s *Supervisor) Run(ctx context.Context) {
 			s.ExpirePromises()
 			s.remindBuriedPrompt()
 			s.sendDueHeld()
+			s.sendDueFinishes()
 		case <-reconcile.C:
 			s.reconcileReprompts(ctx)
 		}

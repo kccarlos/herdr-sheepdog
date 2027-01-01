@@ -178,7 +178,7 @@ narrow for that, the conversation makes room until you go back or press
 - **Notifications**, on a computer: open **Settings**, press **Turn on** under
   **Notifications in this browser**, then **Allow**. While you look at another
   tab or app, the browser tells you what the
-  [iPhone app](phone.md#notifications) would; press a notification to open its
+  [iPhone app](phone.md#notifications) would, but not of every finish; press a notification to open its
   agent (a [handed-over plan](commands.md#hand-over-a-plan) opens the first screen). Keep the page open: a closed page gets none. Phones and tablets get
   none, because their browser stops the page when you leave it.
 - **Settings**, the sliders at the top: the voice, the orchestrator's model, how
