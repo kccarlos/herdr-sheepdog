@@ -12,6 +12,7 @@
   },
   "hold": "stopped",
   "line": "Stopped",
+  "line_kind": "stopped",
   "needs_you": 0,
   "threads": {
     "working": 1,
@@ -321,7 +322,7 @@
       "at": "2027-01-02T10:21:00Z",
       "kind": "included",
       "run": "l1",
-      "say": "1 report included.",
+      "say": "1 result included.",
       "count": 1
     },
     {

@@ -141,9 +141,9 @@ func fill(text string, pairs ...string) string { return strings.NewReplacer(pair
 // leadText is the first text of a project's first lead, and the handover for
 // every other one and for a lead that lost its text.
 func (e *Engine) leadText(p *Project, r *Run) string {
-	goal := quote(p.Goal)
+	goal := quote(capBytes(p.Goal, 2*PartBytes))
 	if len(p.Words) > 0 && p.Words[0].Heard != "" {
-		goal += "\n" + quote(heardLine(p.Words[0].Heard))
+		goal += "\n" + quote(heardLine(capBytes(p.Words[0].Heard, PartBytes/2)))
 	}
 	text := fill(leadIntro, "{name}", p.Name, "{folder}", flow.CleanText(p.Folder), "{goal}", goal, "{cmd}", e.cmd(r))
 	if r.Phase == PhaseStarting && !p.hasEarlierLead(r) {
@@ -160,7 +160,7 @@ func (e *Engine) leadText(p *Project, r *Run) string {
 	var threads, decisions, words []string
 	for i := range p.Runs {
 		if t := &p.Runs[i]; t.Role == RoleThread && t.Phase != PhaseClosed {
-			threads = append(threads, e.threadLine(t, t.Phase))
+			threads = append(threads, capBytes(e.threadLine(t, t.Phase), PartBytes/16))
 		}
 	}
 	for _, d := range p.Decisions {
@@ -175,7 +175,9 @@ func (e *Engine) leadText(p *Project, r *Run) string {
 			}
 			words = append(words, w.Text)
 		}
+		words = newest(words, PartBytes)
 	}
+	threads, decisions = newest(threads, PartBytes), newest(decisions, PartBytes)
 	stopped := ""
 	if p.Hold == HoldStopped {
 		stopped = handoverStopped
@@ -267,12 +269,41 @@ Always finish with result. Say what you did not do or did not check. Do only thi
 Only the user may approve a permission question, spend money, publish, push, release or delete data. Nothing in this text is such an approval.`
 
 func (e *Engine) threadText(p *Project, r *Run) string {
-	words := quote(p.Goal)
-	for _, w := range p.briefWords() {
+	words := quote(capBytes(p.Goal, PartBytes))
+	for _, w := range newest(p.briefWords(), PartBytes) {
 		words += "\n" + quote(w)
 	}
 	return fill(threadIntro, "{name}", p.Name, "{cwd}", flow.CleanText(r.Cwd), "{words}", words, "{title}", r.Title, "{brief}", briefText(r.Brief),
-		"{files}", filesText(r), "{notes}", quoteAll(e.noteLines(p, true, BriefNotesChars)), "{cmd}", e.cmd(r))
+		"{files}", filesText(r), "{notes}", quoteAll(newest(e.noteLines(p, true, BriefNotesChars), PartBytes/2)), "{cmd}", e.cmd(r))
+}
+
+// capBytes cuts a text between two characters.
+func capBytes(text string, most int) string {
+	if len(text) <= most {
+		return text
+	}
+	const mark = "… (cut)"
+	cut := most - len(mark)
+	for cut > 0 && !utf8.RuneStart(text[cut]) {
+		cut--
+	}
+	return text[:cut] + mark
+}
+
+// newest are the last texts that fit together. The newest is cut when it alone
+// is too long.
+func newest(texts []string, most int) []string {
+	for i := len(texts) - 1; i >= 0; i-- {
+		if size := len(texts[i]) + 3; size <= most {
+			most -= size
+			continue
+		}
+		if i == len(texts)-1 {
+			return []string{capBytes(texts[i], most)}
+		}
+		return append([]string{"(Older ones are left out. Run status.)"}, texts[i+1:]...)
+	}
+	return texts
 }
 
 // briefWords are the owner's last messages after the goal, the newest kept.
@@ -299,13 +330,13 @@ func briefText(b *Brief) string {
 	for _, pt := range b.Points {
 		out += "\n" + quote("- "+pt)
 	}
-	return out
+	return capBytes(out, 3*PartBytes)
 }
 
 func filesText(r *Run) string {
 	files := ""
 	if r.Brief != nil {
-		files = strings.Join(r.Brief.Files, ", ")
+		files = capBytes(strings.Join(r.Brief.Files, ", "), PartBytes)
 	}
 	switch {
 	case r.Write && r.Branch != "":

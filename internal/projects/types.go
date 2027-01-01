@@ -36,14 +36,19 @@ type Host interface {
 	// these are the owner's words, so the end of the turn is announced as that
 	// of an instruction of theirs. The errors are below.
 	Deliver(ctx context.Context, r Run, text string, owner bool) error
-	// Interrupt returns stopped=true only when the turn was seen to end.
-	Interrupt(ctx context.Context, pane string) (stopped bool, err error)
+	// Interrupt returns stopped=true only when the turn was seen to end, or
+	// there was none. What the owner holds for the agent no longer goes by
+	// itself then. Interrupt, Close and Deliver act only on r's own agent
+	// (Run.FirstSeen), never on a later one in its terminal.
+	Interrupt(ctx context.Context, r Run) (stopped bool, err error)
 	// Close ends the agent's process and its terminal, and removes no file.
-	Close(ctx context.Context, pane string) error
+	Close(ctx context.Context, r Run) error
 	// Reopen opens r's own session again and returns its new terminal.
 	Reopen(ctx context.Context, r Run) (Started, error)
-	// Hold keeps the owner's words as the agent's held message.
-	Hold(ctx context.Context, pane, text string) error
+	// Hold keeps the owner's words as the agent's held message, behind what is
+	// held already, and returns the id of the whole. The error is a
+	// *factory.Refusal when a person can do something about it.
+	Hold(ctx context.Context, pane, text string) (id string, err error)
 	// Chat and Picture read r's own record, also when its agent is gone.
 	// Secrets are masked. Their errors are those of an agent's chat.
 	Chat(ctx context.Context, r Run, q workerlog.ChatQuery) (workerlog.ChatPage, error)
@@ -78,7 +83,14 @@ type AgentNow struct {
 	Session  string               // state.Agent.SessionValue
 	Question string               // id of its open question in /api/state, "" for none
 	Stop     *workerlog.TurnError // why its last turn stopped; nil: it did not
-	Held     bool                 // a held message of the owner waits
+	// FirstSeen is when this agent appeared in its terminal: a later one there
+	// has another. It outlives the daemon and /clear.
+	FirstSeen time.Time
+	// Held is the id of the owner's held message, "" for none. HeldStays: it no
+	// longer goes by itself. HeldSent is the id of the last one that went.
+	Held      string
+	HeldStays bool
+	HeldSent  string
 }
 
 // Notice is one thing the owner should hear. Event is the number of the
@@ -243,6 +255,7 @@ const (
 	CodeLeadAsks        = "lead_asks"
 	CodeLeadBusy        = "lead_busy"
 	CodeTyping          = "typing"
+	CodeMessageWaits    = "message_waits" // an unsent message of the owner is in the way
 	CodeUnsure          = "unsure"
 	CodeNotKind         = "not_kind"
 	CodeThreadOpen      = "thread_open"
@@ -283,6 +296,7 @@ var Status = map[string]int{
 	CodeLeadAsks:        http.StatusConflict,
 	CodeLeadBusy:        http.StatusConflict,
 	CodeTyping:          http.StatusConflict,
+	CodeMessageWaits:    http.StatusConflict,
 	CodeUnsure:          http.StatusConflict,
 	CodeNotKind:         http.StatusConflict,
 	CodeThreadOpen:      http.StatusConflict,
@@ -294,11 +308,14 @@ var Status = map[string]int{
 
 // What the record keeps (design 4). Lengths are in characters.
 const (
-	MaxProjects   = 10 // not archived
-	MaxName       = 40 // a project's name, and the name of an agent
-	MaxWords      = 20
-	MaxWordsText  = 4000 // the goal is refused above it, a later message is kept cut
-	MaxSayBytes   = 60 << 10
+	MaxProjects  = 10 // not archived
+	MaxName      = 40 // a project's name, and the name of an agent
+	MaxWords     = 20
+	MaxWordsText = 4000 // the goal is refused above it, a later message is kept cut
+	MaxSayBytes  = 60 << 10
+	// MaxTextBytes is the most Deliver types at once. It is in bytes: a
+	// character can have four.
+	MaxTextBytes  = 64 << 10
 	MaxRuns       = 200
 	MaxNotes      = 30
 	MaxNoteText   = 300
@@ -374,6 +391,9 @@ const (
 	BriefWordsChars = 3000 // together
 	BriefNotesChars = 2000 // together
 	HandoverWords   = 5
+	// PartBytes bounds each list and long text in a first text, so that the
+	// whole is below MaxTextBytes.
+	PartBytes = 8 << 10
 )
 
 // RecordVersion is Project.V. A record with a higher one is not written.
@@ -406,7 +426,10 @@ type Project struct {
 	Queue      []Item     `json:"queue"`
 	Deliveries []Delivery `json:"deliveries"`
 	Events     []Event    `json:"events"`
-	Replies    []Kept     `json:"replies"`
+	// Held are words of the owner in the lead's held message. They count as
+	// said once it went, and not at all when the owner took it back.
+	Held    []HeldWords `json:"held,omitempty"`
+	Replies []Kept      `json:"replies"`
 	// Starts are those of the last day, Tells and Wakes those of the last hour.
 	Starts []time.Time `json:"starts"`
 	Tells  []time.Time `json:"tells"`
@@ -445,6 +468,17 @@ type Message struct {
 	Heard string    `json:"heard"`
 }
 
+// HeldWords wait in the lead's held message ID. With Decision they answer it.
+type HeldWords struct {
+	ID       string    `json:"id"`
+	At       time.Time `json:"at"`
+	Text     string    `json:"text"`
+	Heard    string    `json:"heard"`
+	Decision int64     `json:"decision,omitempty"`
+	Answer   string    `json:"answer,omitempty"`
+	Say      string    `json:"say,omitempty"` // of the event, once it went
+}
+
 // StateNote is the lead's word on where the project stands.
 type StateNote struct {
 	At   time.Time `json:"at"`
@@ -463,6 +497,8 @@ type Run struct {
 	Key     string `json:"key"`
 	Pane    string `json:"pane"`
 	Session string `json:"session"`
+	// FirstSeen is AgentNow.FirstSeen of the run's own agent.
+	FirstSeen time.Time `json:"first_seen,omitzero"`
 	// Briefed is the session that has the first text.
 	Briefed string     `json:"briefed,omitempty"`
 	Cwd     string     `json:"cwd"`
@@ -632,11 +668,13 @@ type Head struct {
 	Lead       HeadLead `json:"lead"`
 	Hold       string   `json:"hold"`
 	Line       string   `json:"line"` // design 5.1
+	// LineKind is what Line is about, one of the constants: the sign beside it.
+	LineKind string `json:"line_kind"`
 	// NeedsYou counts the open questions on screens and the open decisions.
 	NeedsYou int         `json:"needs_you"`
 	Threads  HeadThreads `json:"threads"`
 	LastAt   time.Time   `json:"last_at"` // of the last event
-	// OpenDecision is the oldest open decision.
+	// OpenDecision is the oldest open decision without an answer.
 	OpenDecision *OpenDecision `json:"open_decision,omitempty"`
 	// Say is the first sentence of the state note, cut to MaxHeadSay.
 	Say string `json:"say,omitempty"`
@@ -648,6 +686,17 @@ type Head struct {
 	// when the program said it. Line has its own words.
 	HoldUntil *time.Time `json:"hold_until,omitempty"`
 }
+
+// The values of Head.LineKind. An unsent message of the owner is LineNeedsYou.
+const (
+	LineNeedsYou = "needs_you"
+	LineStopped  = "stopped" // Stop all, and the archive
+	LineHeld     = "held"    // it waits for the owner, or for a time
+	LineGone     = "gone"
+	LineFailed   = "failed"
+	LineWorking  = "working"
+	LineReady    = "ready"
+)
 
 // HeadLead is the present lead. PaneID is its last terminal, also when the
 // lead is gone.
@@ -724,6 +773,9 @@ type OpenDecision struct {
 	Text    string    `json:"text"`
 	Options []string  `json:"options"`
 	Reason  string    `json:"reason,omitempty"` // why the lead asks
+	// Answer is given and waits in the lead's held message. The question is
+	// open again when the owner takes that message back.
+	Answer string `json:"answer,omitempty"`
 }
 
 // Waiting is what has not reached the lead yet.
@@ -739,6 +791,7 @@ const (
 	WhyLeadGone = "lead_gone" // it waits for Open again or Fresh lead
 	WhyHour     = "hour"      // WakesPerHour
 	WhyOwner    = "owner"     // WakesAlone; Continue starts the count again
+	WhyMessage  = "message"   // an unsent message of the owner goes first
 )
 
 // StopResult is how Stop all went. Both lists name runs, the lead included.

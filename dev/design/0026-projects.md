@@ -169,6 +169,7 @@ A refusal is `{"code","error","fix"}`, the shape `writeFactoryRefusal` gives:
 | `lead_gone` | 409 | "The lead is not running. Open it again or start a fresh one." |
 | `lead_asks` | 409 | "The lead waits for your answer to its question first." |
 | `typing` | 409 | "Words that were not sent stand in the lead's terminal. Send or clear them there." |
+| `message_waits` | 409 | the held message's own sentence, such as "Another message waits that no longer goes by itself. Send, edit or delete it first." |
 | `unsure` | 409 | "This may have reached the lead. Look at its terminal before you send it again." |
 | `not_kind` | 409 | "Codex is not installed on this computer." |
 | `lead_busy` | 409 | "The lead is working. Stop it, or let it finish first." |
@@ -187,24 +188,28 @@ A refusal is `{"code","error","fix"}`, the shape `writeFactoryRefusal` gives:
 ```json
 {"id":"p3k9","name":"Garden site","folder":"/Users/me/garden","archived":false,
  "lead":{"run":"l1","pane_id":"w3:p1","kind":"claude","state":"working","number":1},
- "hold":"","line":"2 need you","needs_you":2,
+ "hold":"","line":"2 things need you · 2 working","line_kind":"needs_you","needs_you":2,
  "threads":{"working":2,"waiting":1,"returned":0},"last_at":"2027-01-02T10:21:00Z"}
 ```
 
 `needs_you` counts open questions on screens and open decisions. `threads` counts by status: `starting` and `working`; `waiting`, `asked` and `blocked`; `returned`. `pane_id` is the lead's last terminal, also when it is gone. A project whose record cannot be read has `"unreadable":true`, its id as its name, and nothing else but `line`.
 
-`line` is the status line, by code; the first that applies:
+`line` is the status line, by code; the first that applies. `line_kind` is one fixed word for the sign beside it, so that no client reads the sentence. The owner always reads "result", never "report".
 
-| When | `line` |
-|---|---|
-| a question or decision is open | "1 needs you" |
-| `hold` = `stopped` / `restart` | "Stopped" / "Waiting since a restart" |
-| `hold` = `quota` | "The lead is out of quota until 14:10", or the thread's title (without the time when it is not known) |
-| the lead is gone | "The lead is not running · 2 reports wait" |
-| a delivery is unsure | "A message may not have arrived" |
-| the hourly cap is reached | "2 reports wait until 11:05" |
-| 30 wakes without the owner | "Waits for you" |
-| otherwise | counts, or "Ready" |
+| When | `line` | `line_kind` |
+|---|---|---|
+| a question or decision is open | "New header needs you · 2 working", "The lead needs you"; from two on "2 things need you · 2 working" | `needs_you` |
+| `hold` = `stopped`, or archived | "Stopped", "Archived" | `stopped` |
+| `hold` = `restart` / `quota` | "Waiting since a restart" / "The lead is out of quota until 14:10", or the thread's title (without the time when it is not known) | `held` |
+| the lead is gone | "The lead is not running · 2 results wait" | `gone` |
+| a held message of the owner no longer goes by itself | "A message of yours was not sent"; after a hold: "Stopped · a message of yours was not sent" | `needs_you` |
+| a thread failed or went quiet since the owner last wrote | "New header stopped with an error · 1 working", "New header went quiet · 1 working", "2 threads did not finish" | `failed` |
+| a delivery is unsure, or a text could not be sent | "A message may not have arrived", or the reason | `held` |
+| the hourly cap is reached | "2 results wait until 11:05" | `held` |
+| 30 wakes without the owner | "Waits for you" | `held` |
+| nothing is open and the lead rests | "Ready · 4 results": the threads with a result | `ready` |
+| no thread is open | "The lead is working" | `working` |
+| otherwise | "2 working · 1 waiting · 2 returned" | `working` |
 
 Four more fields are left out when they say nothing. `open_decision` is the oldest open decision, `{n, at, text, options, reason}`, so that a list can take the answer. `say` is the first sentence of the state note, at most 120 characters. `ready_at` is when everything was done, the last thread and the lead's own turn; it is there only while nothing is open, nothing waits and there is no hold, and it is kept in the record, so that a note or a look at the terminal does not move it. `hold_until` is when the quota starts again, if the program gave a time that can be read; a clock without a date is the next one after the turn ended.
 
@@ -247,8 +252,8 @@ A delivery stands in the program's record as if the user had typed it. The daemo
 
 | Item | Shown as |
 |---|---|
-| begins with the line | `kind: "notice"`, text "Sheepdog gave the lead 2 reports."; for a lead's first text "Sheepdog told the lead about the project." |
-| has the line after other text | `kind: "user"`, text cut before the line; the event `included` says "2 reports included." |
+| begins with the line | `kind: "notice"`, text "Sheepdog gave the lead 2 results."; for a lead's first text "Sheepdog told the lead about the project." |
+| has the line after other text | `kind: "user"`, text cut before the line; the event `included` says "2 results included." |
 | a line with an unknown number | unchanged: somebody typed it |
 
 ## 6. The command
@@ -386,6 +391,8 @@ There is one `Deliver`, for the lead and the threads. It is `windowPrompt` taken
 
 The delivery is written to the record as `sending` before the text is typed. An error for which `nothingTyped(err)` is true puts its items back. Any other error is `ErrUnsure`: the state is `unsure`, the items are not sent again, and the next delivery begins with "Message #7 may not have reached you. Run status." A `sending` found at the daemon's start is `unsure` too. Only an unsure wake sets a hold. For the owner's message the page says it and keeps the words; for a thread, `status` tells the lead.
 
+A run is its terminal, its program and `FirstSeen`, when its agent appeared there. Another agent in that terminal is the owner's: the run counts as gone, and nothing is typed, stopped or closed there. A text has at most 64 KiB: the owner's words go whole, and reports or messages that do not fit beside them wait. A text that fails three times for no known reason is not tried again: the thread is `failed`, or the project gets the hold `unsure` with the reason.
+
 This is also where Claude Code's inbox socket can come later: another way for `Deliver` to send, with the same checks for questions and holds.
 
 ### 7.3 What wakes the lead
@@ -405,12 +412,12 @@ A turn that began with a wake has no more rights than another: `start` has the s
 `say` stores the words, lifts a hold (but not `stopped`) and sends:
 
 - **The lead is at rest:** the owner's text first, then the waiting items below it as one delivery. This is no wake. The answer says `included`.
-- **The lead is working:** `Host.Hold` keeps it as the lead's held message, which the app and web page already show, change and take back. Reports stay in the queue: the owner's message goes first and alone.
+- **The lead is working:** `Host.Hold` keeps it as the lead's held message, which the app and web page already show, change and take back. Reports stay in the queue: the owner's message goes first and alone. Its words count as said, lift a hold and close a decision only once it went: until then the decision shows its `answer`, and it is open again when the owner takes the message back.
 - **The lead waits at a question:** refused with `lead_asks`; the page shows the question.
 
 What `say` makes of an `ErrWait`: `busy` and `owner_first` hold the message, `asks` and `menu` are `lead_asks`, `typing` and `unreachable` keep their code.
 
-A slash command goes alone, without items. Words typed in the terminal reach the lead as today; they are not in `words` and lift no hold. Words said to the voice go through `say` (section 7.7).
+A slash command goes alone, without items. Words typed in the terminal reach the lead as today; they are not in `words` and lift no hold. Words said to the voice go through `say` (section 7.7). So does everything else the programs take for a command of their own, a text that begins with `!`, `#` or `&`: a report below `!` would be run in a shell.
 
 Answering a decision is `say` with the text `About "Keep the blog?": Keep`.
 
@@ -434,10 +441,11 @@ Answering a decision is `say` with the text `About "Keep the blog?": Keep`.
 | a decision | push at once, kind `project`: "Garden site asks: Keep the blog?" |
 | a thread finishes a turn, returns, or is reminded | nothing |
 | a thread fails or is silent | nothing by itself; the lead is woken |
-| the lead ends a turn that began with a wake, and no thread is open | one push: "Garden site: 3 threads returned." Sent once until a thread starts again |
+| the lead ends a turn that began with a wake, and no thread is open | one push: "Garden site is ready.", and where it applies "Two things were left out." (the not-done lines of these results) and "1 thread did not finish." Sent once until a thread starts again |
 | the lead ends another turn by itself | no "finished" push |
 | the lead ends a turn the owner began on the page | as the finish of the owner's own instruction today |
 | a hold by quota or an unsure message | push once |
+| the time of a quota hold has passed | push once: "Garden site can go on." Nothing goes on by itself |
 
 `push.KindProject = "project"` has the lead's pane id in the payload, so an old app opens the lead. New clients read `project` beside it. The engine sends these pushes with `Host.Notify`, each with the number of its event, so that none goes twice. `RoleOf` tells the supervisor which finishes are quiet. Questions are never quiet.
 
@@ -495,7 +503,7 @@ The role is read from the key's run in the record. A thread cannot name another 
 
 `<project>.<run>.<12 random characters>`, compared in constant time. It is written in the text the agent gets, because herdr's `worktree.create` takes no environment. It is not in the agent's own arguments. The last line of each delivery repeats the command with the key, so that it is there after a compaction.
 
-**What it does:** it keeps honest agents apart, so that a thread cannot be taken for the lead by mistake or because of words in a web page it read. **What it does not do:** it is no wall against a hostile program of the same user, which can read the record. Such a program gains little here. It can already start agents with `POST /api/agents` over loopback and type into any terminal with herdr's own command. With a stolen lead key it could start threads inside the limits and send the lead text. It could not act as the owner on these routes, and no verb answers a permission.
+**What it does:** it keeps honest agents apart, so that a thread cannot be taken for the lead by mistake or because of words in a web page it read. **What it does not do:** it is no wall against a hostile program of the same user, which can read the record. Such a program gains little here. It can already start agents with `POST /api/agents` over loopback and type into any terminal with herdr's own command. With a stolen lead key it could start threads inside the limits and send the lead text. It could not act as the owner on these routes, and no verb answers a permission. The key is also in the command line of `sheepdog project`, so every program of this user can see it in `ps`.
 
 ### 8.3 Arguments at the start
 
@@ -517,9 +525,9 @@ The first lets one command run without a question, and that command can approve 
 Codex's sandbox stops loopback connections. The command tries HTTP first. When the connection is refused or not permitted, and the folder exists, it uses a mailbox:
 
 1. Write `mail/<run>/in/<id>.json.tmp`, then rename it to `<id>.json`.
-2. The engine looks each second, only for open Codex runs. It opens through `os.Root` of that folder, takes only regular files of at most 64 KiB, and checks the key inside like any other command.
+2. The engine looks each second, only for open Codex runs. It opens through `os.Root` of that folder, takes only regular files of at most 64 KiB, and checks the key inside like any other command. A mailbox speaks only for its own run: another run's key in it is `bad_key`.
 3. It writes `mail/<run>/out/<id>.json` and removes the request.
-4. The command waits 30 seconds, then says: "Sheepdog did not answer. Is it running?" and exits 1.
+4. The command waits 30 seconds, then says: "Sheepdog did not answer. Is it running?" and exits 1. It adds "It may still be done. Run status before you send it again."
 
 The folder is removed when the run ends. Claude Code never needs this path.
 

@@ -212,12 +212,16 @@ func TestMailbox(t *testing.T) {
 	good, _ := json.Marshal(Command{ID: "ignored", Key: r.project().run(id).Key, Verb: VerbResult, Text: found})
 	outside := filepath.Join(t.TempDir(), "secret.json")
 	in := func(name string) string { return filepath.Join(box, mailIn, name) }
+	old := r.clock().Add(-2 * time.Minute)
 	err := errors.Join(
 		os.WriteFile(outside, good, 0o600),
 		os.Symlink(outside, in("link.json")),
 		syscall.Mkfifo(in("pipe.json"), 0o600),
 		os.WriteFile(in("large.json"), append(bytes.Repeat([]byte(" "), MailMaxBytes), good...), 0o600),
 		os.WriteFile(in("half.json.tmp"), good, 0o600),
+		os.WriteFile(in("old.txt"), nil, 0o600),
+		os.Chtimes(in("old.txt"), old, old),
+		os.Chtimes(in("half.json.tmp"), r.clock(), r.clock()),
 		os.Symlink(outside, filepath.Join(box, mailOut, "good.json.tmp")),
 	)
 	if err != nil {
@@ -243,6 +247,24 @@ func TestMailbox(t *testing.T) {
 			t.Errorf("%s is still there", name)
 		}
 	}
+	if exists(in("old.txt")) || !exists(in("half.json.tmp")) {
+		t.Error("a foreign file stays, or a request that is being written is gone")
+	}
+	// A thread that could read the record has the lead's key, but not its mailbox.
+	lead, _ := json.Marshal(Command{Key: r.project().run("l1").Key, Verb: VerbStatus})
+	var reply Reply
+	err = os.WriteFile(in("lead.json"), lead, 0o600)
+	r.e.readMail()
+	r.e.wg.Wait()
+	b, _ := os.ReadFile(filepath.Join(box, mailOut, "lead.json"))
+	if err != nil || json.Unmarshal(b, &reply) != nil || reply.Code != CodeBadKey {
+		t.Errorf("the lead's key in a thread's mailbox: %s", b)
+	}
+	if err := errors.Join(os.RemoveAll(filepath.Join(box, mailIn)), syscall.Mkfifo(filepath.Join(box, mailIn), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	r.e.readMail()
+	r.e.wg.Wait() // it does not wait for a writer
 	if b, _ := os.ReadFile(outside); !bytes.Equal(b, good) {
 		t.Errorf("a file outside was written: %s", b)
 	}
@@ -292,6 +314,16 @@ func TestFacts(t *testing.T) {
 	run("add", ".")
 	run("commit", "-qm", "b")
 	write("site/new")
+	// A filter of the repository's own settings would run a program of the agent's.
+	ran := filepath.Join(t.TempDir(), "ran")
+	run("config", "filter.a=b.clean", "touch "+ran+"; cat")
+	run("config", "filter.a=b.required", "true")
+	if err := os.WriteFile(filepath.Join(dir, ".git", "info", "attributes"), []byte("* filter=a=b\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "site", "theme", "b"), []byte("changed"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.Symlink("/", filepath.Join(dir, "site", "out")); err != nil {
 		t.Fatal(err)
 	}
@@ -302,6 +334,9 @@ func TestFacts(t *testing.T) {
 		Git: &GitFacts{Commits: 1, Uncommitted: true, Outside: []string{"config.toml", "site/new"}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("facts %+v %+v", got, got.Git)
+	}
+	if exists(ran) {
+		t.Error("a program of the repository ran")
 	}
 }
 

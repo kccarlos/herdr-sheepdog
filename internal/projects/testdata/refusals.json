@@ -108,6 +108,13 @@
     {
       "status": 409,
       "body": {
+        "code": "message_waits",
+        "error": "Another message waits that no longer goes by itself. Send, edit or delete it first."
+      }
+    },
+    {
+      "status": 409,
+      "body": {
         "code": "unsure",
         "error": "This may have reached the lead.",
         "fix": "Look at its terminal before you send it again."

@@ -177,8 +177,11 @@ func (e *Engine) work(ctx context.Context, id string) {
 	if err != nil || p.Archived {
 		return
 	}
+	e.mu.Lock()
+	looks := e.all[id].looks
+	e.mu.Unlock()
 	at := e.look(p)
-	e.observe(id, at)
+	e.observe(id, at, looks)
 	e.sendAll(ctx, id, at)
 	e.finished(id, at)
 	e.note(id, at)
@@ -209,7 +212,8 @@ func (e *Engine) RoleOf(pane string) (Tag, bool) {
 // another program is.
 type seen struct {
 	AgentNow
-	ok bool
+	ok    bool
+	other bool // somebody else's agent is there
 }
 
 // rests: no turn, and nothing on the screen that waits for a person.
@@ -221,8 +225,26 @@ func (e *Engine) agent(r *Run) seen {
 	if r.Pane == "" || r.Phase == PhaseClosed {
 		return seen{}
 	}
-	now, ok := e.host.Agent(r.Pane)
-	return seen{now, ok && now.Kind == r.Kind}
+	now, there := e.host.Agent(r.Pane)
+	ok := there && now.Kind == r.Kind && (r.FirstSeen.IsZero() || now.FirstSeen.Equal(r.FirstSeen))
+	return seen{now, ok, there && !ok}
+}
+
+// opened puts a run into its new terminal. The agent there now is the run's
+// own; a later one in that terminal is not.
+func (e *Engine) opened(en *entry, r *Run, got Started, first time.Time) {
+	r.Pane, r.Cwd, r.FirstSeen = got.Pane, got.Cwd, first
+	l := en.live(r.ID)
+	l.launched, l.seen, l.foreign, l.gone = e.clock(), false, false, time.Time{}
+}
+
+// firstSeen is when the agent that was just started appeared, zero while it
+// does not show yet: then the first look finds out.
+func (e *Engine) firstSeen(pane, kind string) time.Time {
+	if now, ok := e.host.Agent(pane); ok && now.Kind == kind {
+		return now.FirstSeen
+	}
+	return time.Time{}
 }
 
 func (e *Engine) look(p *Project) map[string]seen {
@@ -252,7 +274,7 @@ func (l *live) ended(s seen, now time.Time) bool {
 }
 
 // observe takes what the agents did into the record (design 7.1).
-func (e *Engine) observe(id string, at map[string]seen) {
+func (e *Engine) observe(id string, at map[string]seen, looks int) {
 	var ended []string
 	e.mu.Lock()
 	var tell []Notice
@@ -270,6 +292,12 @@ func (e *Engine) observe(id string, at map[string]seen) {
 				continue
 			}
 			l := en.live(r.ID)
+			if l.foreign != s.other { // the tags change with it
+				l.foreign, changed = s.other, true
+			}
+			if s.ok && r.FirstSeen.IsZero() && !s.FirstSeen.IsZero() {
+				r.FirstSeen, changed = s.FirstSeen, true
+			}
 			if s.ok && s.Session != "" && s.Session != r.Session {
 				r.Session = s.Session
 				if r.Briefed == briefedUnknown {
@@ -319,9 +347,21 @@ func (e *Engine) observe(id string, at map[string]seen) {
 				p.Events[len(p.Events)-1].Run = r.ID
 				p.HoldUntil = e.resets(s)
 				l.moved = false
-				tell = append(tell, p.notice(say+".", n, true))
+				tell = append(tell, p.notice(say+".", n))
 				changed = true
 			}
+		}
+		if lead := p.lead(); en.looks == looks && len(p.Held) > 0 {
+			s, l := at[lead.ID], en.live(lead.ID)
+			if p.settleHeld(en, s, !l.launching(now) && l.ended(s, now), e.now(), now) {
+				changed = true
+			}
+		}
+		if p.Hold == HoldQuota && p.HoldUntil != nil && !now.Before(*p.HoldUntil) && p.lastHold().Run != "" {
+			// The event names no agent, so that this is said once.
+			n := p.event(EventHold, "", "The quota is there again. You can let the project go on.", e.now())
+			tell = append(tell, Notice{Project: p.ID, Name: p.Name, Pane: p.lead().Pane, Text: p.Name + " can go on.", Event: n})
+			changed = true
 		}
 		if p.noteReady(en, at) {
 			changed = true
@@ -398,7 +438,7 @@ func (e *Engine) observeThread(p *Project, r *Run, l *live, s seen, now time.Tim
 		if l.sent.After(from) {
 			from = l.sent
 		}
-		if p.Hold != "" || s.Held || now.Sub(from) < RestWait || p.waits(r.ID) {
+		if p.Hold != "" || s.Held != "" || now.Sub(from) < RestWait || p.waits(r.ID) {
 			return false
 		}
 		if !r.Nudged {
@@ -406,7 +446,7 @@ func (e *Engine) observeThread(p *Project, r *Run, l *live, s seen, now time.Tim
 			return true
 		}
 		r.Phase = PhaseSilent
-		p.event(EventSilent, r.ID, r.Title+" ended its turn without a report.", e.now())
+		p.event(EventSilent, r.ID, r.Title+" ended its turn without a result.", e.now())
 		p.queue(p.lead().ID, ItemSilent, r.ID, threadName(r)+" ended its turn twice without a report. Look at what it did, then tell it what is missing or close it.", e.now())
 		return true
 	case PhaseReturned, PhaseSilent, PhaseStopped:
@@ -460,7 +500,9 @@ func (e *Engine) finished(id string, at map[string]seen) {
 		return
 	}
 	lead := en.p.lead().ID
-	over := en.wake && en.live(lead).over(at[lead])
+	s := at[lead]
+	// The owner's held message goes now, and its turn is the one to tell of.
+	over := en.wake && en.live(lead).over(s) && (s.Held == "" || s.HeldStays)
 	if over {
 		en.wake = false
 	}
@@ -478,7 +520,7 @@ func (e *Engine) finished(id string, at map[string]seen) {
 			return errSame
 		}
 		p.Told = n
-		tell = append(tell, p.notice(text, n, false))
+		tell = append(tell, Notice{Project: p.ID, Name: p.Name, Pane: p.lead().Pane, Text: p.Name + " " + text, Event: n})
 		return nil
 	})
 	if err == nil {
@@ -486,9 +528,10 @@ func (e *Engine) finished(id string, at map[string]seen) {
 	}
 }
 
-// outcome counts the threads that ended after an event.
+// outcome is what to say of the threads that ended after an event, "" when
+// none did.
 func (p *Project) outcome(after int64) (string, int64) {
-	how, n := map[string]string{}, int64(0)
+	how, n, left := map[string]string{}, int64(0), 0
 	for _, ev := range p.Events {
 		switch ev.Kind {
 		case EventReturned, EventFailed, EventSilent:
@@ -497,27 +540,32 @@ func (p *Project) outcome(after int64) (string, int64) {
 			}
 		}
 	}
-	returned := 0
-	for _, kind := range how {
-		if kind == EventReturned {
-			returned++
-		}
-	}
-	var parts []string
-	if returned > 0 {
-		parts = append(parts, count(returned, "thread", "threads")+" returned")
-	}
-	if left := len(how) - returned; left > 0 {
-		parts = append(parts, count(left, "thread", "threads")+" did not finish")
-	}
-	if len(parts) == 0 {
+	if len(how) == 0 {
 		return "", 0
 	}
-	return strings.Join(parts, ", ") + ".", n
+	unfinished := 0
+	for run, kind := range how {
+		if kind != EventReturned {
+			unfinished++
+		} else if r := p.run(run); r != nil && r.Result != nil {
+			left += len(r.Result.NotDone)
+		}
+	}
+	text := "is ready."
+	if left == 1 {
+		text += " 1 thing was left out."
+	} else if left > 1 {
+		text += " " + word(left) + " things were left out."
+	}
+	if unfinished > 0 {
+		text += " " + count(unfinished, "thread", "threads") + " did not finish."
+	}
+	return text, n
 }
 
-func (p *Project) notice(text string, event int64, needsYou bool) Notice {
-	return Notice{Project: p.ID, Name: p.Name, Pane: p.lead().Pane, Text: p.Name + ": " + text, Event: event, NeedsYou: needsYou}
+// notice is something the owner has to act on.
+func (p *Project) notice(text string, event int64) Notice {
+	return Notice{Project: p.ID, Name: p.Name, Pane: p.lead().Pane, Text: p.Name + ": " + text, Event: event, NeedsYou: true}
 }
 
 func (e *Engine) notify(all ...Notice) {
@@ -602,14 +650,14 @@ func (e *Engine) launch(id, run string, spec StartSpec) {
 		if err != nil && ctx.Err() != nil {
 			return // the daemon ends; the next one says so
 		}
+		first := e.firstSeen(got.Pane, spec.Kind)
 		_ = e.change(id, 0, func(en *entry, p *Project) error {
 			r := p.run(run)
 			switch {
 			case r == nil:
 				return errSame
 			case err == nil:
-				r.Pane, r.Cwd = got.Pane, got.Cwd
-				en.live(run).launched = e.clock()
+				e.opened(en, r, got, first)
 			case r.Phase == PhaseStarting:
 				p.fail(r, sentence(err), e.now())
 			default: // it was stopped meanwhile, and there is nothing to go on with

@@ -43,6 +43,7 @@ type projectSide struct {
 	ends      map[string]*workerlog.TurnError // pane -> why its last turn stopped
 	delivered map[string]time.Time            // pane -> when Deliver last typed there
 	told      map[string]bool                 // the notices that were given out
+	heldSent  map[string]string               // pane -> the last held message that went
 }
 
 // startedSeen is how long Start waits for the watcher to list an agent that
@@ -125,7 +126,7 @@ func (h projectHost) Agent(pane string) (projects.AgentNow, bool) {
 	}
 	now := projects.AgentNow{
 		Kind: row.Kind, State: row.State, Since: row.StateSince,
-		Session: plainSession(row.SessionKind, row.SessionValue), Stop: s.turnEnd(pane),
+		Session: plainSession(row.SessionKind, row.SessionValue), Stop: s.turnEnd(pane), FirstSeen: row.FirstSeen,
 	}
 	for _, q := range s.store.Questions() {
 		if q.PaneID == pane {
@@ -133,8 +134,39 @@ func (h projectHost) Agent(pane string) (projects.AgentNow, bool) {
 			break
 		}
 	}
-	_, now.Held = s.store.HeldMessages()[pane]
+	held := s.store.HeldMessages()[pane]
+	now.Held, now.HeldStays = held.ID, held.Manual
+	s.projects.mu.Lock()
+	now.HeldSent = s.projects.heldSent[pane]
+	s.projects.mu.Unlock()
 	return now, true
+}
+
+// isRun: the agent in the run's terminal is the run's own. The user may have
+// left it and started another there.
+func isRun(row state.Agent, r projects.Run) bool {
+	return row.Kind == r.Kind && (r.FirstSeen.IsZero() || row.FirstSeen.Equal(r.FirstSeen))
+}
+
+// runIsThere is isRun for the table as it is now.
+func (s *Supervisor) runIsThere(r projects.Run) bool {
+	row, ok := s.store.Get(r.Pane)
+	return ok && isRun(row, r)
+}
+
+// noteHeldSent keeps which held message went, for the engine.
+func (s *Supervisor) noteHeldSent(pane, id string) {
+	p := &s.projects
+	if p.engine == nil {
+		return
+	}
+	p.mu.Lock()
+	if p.heldSent == nil {
+		p.heldSent = map[string]string{}
+	}
+	p.heldSent[pane] = id
+	p.mu.Unlock()
+	s.poke(pane)
 }
 
 // Deliver implements projects.Host: the checks of design 7.2, then the send of
@@ -218,7 +250,7 @@ func (s *Supervisor) mayDeliver(ctx context.Context, r projects.Run) (state.Agen
 	i := slices.IndexFunc(agents, func(a herdr.AgentInfo) bool { return a.PaneID == r.Pane })
 	var live herdr.State
 	if down {
-		if !tracked || row.Kind != r.Kind {
+		if !tracked || !isRun(row, r) {
 			return state.Agent{}, projects.ErrGone
 		}
 		live = row.State
@@ -227,6 +259,9 @@ func (s *Supervisor) mayDeliver(ctx context.Context, r projects.Run) (state.Agen
 			return state.Agent{}, projects.ErrGone
 		}
 		live = agents[i].Status
+	}
+	if tracked && row.Kind == r.Kind && !isRun(row, r) {
+		return state.Agent{}, projects.ErrGone // another one, of the same program
 	}
 	if !tracked || row.Kind != r.Kind || i >= 0 && agents[i].Agent == "" {
 		return wait(projects.WaitBusy) // it starts, and the table will have it soon
@@ -310,8 +345,12 @@ func (s *Supervisor) inputNow(ctx context.Context, row state.Agent) (typed, line
 
 // Interrupt implements projects.Host. An agent at rest gets no key: there a
 // Ctrl-C is the first half of "exit".
-func (h projectHost) Interrupt(ctx context.Context, pane string) (bool, error) {
-	s := h.s
+func (h projectHost) Interrupt(ctx context.Context, r projects.Run) (bool, error) {
+	s, pane := h.s, r.Pane
+	if !s.runIsThere(r) {
+		return false, projects.ErrGone
+	}
+	s.keepHeld(ctx, pane)
 	// A text on its way goes first: its turn is the one to stop.
 	ps := s.paneSend(pane)
 	if err := ps.LockCtx(ctx); err != nil {
@@ -319,7 +358,7 @@ func (h projectHost) Interrupt(ctx context.Context, pane string) (bool, error) {
 	}
 	ps.Unlock()
 	row, ok := s.store.Get(pane)
-	if !ok {
+	if !ok || !isRun(row, r) {
 		return false, projects.ErrGone
 	}
 	over, err := s.waitTurnOver(ctx, pane, func(over bool) bool { return !over })
@@ -328,6 +367,9 @@ func (h projectHost) Interrupt(ctx context.Context, pane string) (bool, error) {
 	}
 	if resting, err := s.turnOver(ctx, pane); resting || err != nil {
 		return false, err // text went to it, and no turn was seen
+	}
+	if !s.runIsThere(r) {
+		return false, projects.ErrGone
 	}
 	echo, err := brainHost{s}.Interrupt(ctx, pane)
 	if err != nil {
@@ -391,11 +433,11 @@ func (s *Supervisor) turnOver(ctx context.Context, pane string) (bool, error) {
 
 // Close implements projects.Host. An agent that is gone is closed already; what
 // runs in its terminal since is not the project's.
-func (h projectHost) Close(ctx context.Context, pane string) error {
-	if _, ok := h.s.store.Get(pane); !ok {
+func (h projectHost) Close(ctx context.Context, r projects.Run) error {
+	if !h.s.runIsThere(r) {
 		return nil
 	}
-	name, err := h.s.closePane(ctx, pane, "project")
+	name, err := h.s.closePane(ctx, r.Pane, "project")
 	if errors.Is(err, herdr.ErrPaneNotFound) {
 		return nil
 	}
@@ -491,6 +533,7 @@ func (h projectHost) Reopen(ctx context.Context, r projects.Run) (projects.Start
 // the engine asks next.
 func (h projectHost) started(ctx context.Context, res NewAgentResult, err error) (projects.Started, error) {
 	if err != nil {
+		h.closeFailed(ctx, err)
 		return projects.Started{}, startError{err}
 	}
 	for deadline := time.Now().Add(startedSeen); ; {
@@ -505,9 +548,32 @@ func (h projectHost) started(ctx context.Context, res NewAgentResult, err error)
 	}
 }
 
+// closeFailed closes the terminal a failed start left open: an agent that comes
+// up there after all would work for no run and count against no limit.
+func (h projectHost) closeFailed(ctx context.Context, err error) {
+	var se *StartError
+	c, ok := h.s.herdr.(Closer)
+	if !ok || !errors.As(err, &se) || se.PaneID == "" {
+		return
+	}
+	if err := c.ClosePane(ctx, se.PaneID); err != nil && !errors.Is(err, herdr.ErrPaneNotFound) {
+		h.s.log.Log(logSource, "supervisor.close_error", se.PaneID, map[string]any{"via": "project", "error": err.Error()})
+	}
+}
+
 // Hold implements projects.Host.
-func (h projectHost) Hold(_ context.Context, pane, text string) error {
-	return h.s.HoldMessage(pane, text)
+func (h projectHost) Hold(_ context.Context, pane, text string) (string, error) {
+	id, err := h.s.hold(pane, text, false)
+	var held HeldError
+	switch {
+	case errors.As(err, &held):
+		err = &factory.Refusal{Code: projects.CodeMessageWaits, Why: held.Error()}
+	case errors.Is(err, ErrWindowInput):
+		err = &factory.Refusal{Code: projects.CodeBadInput, Why: "With what waits already the message is too long.", Fix: "Make it shorter."}
+	case errors.Is(err, ErrNoSuchAgent):
+		err = &factory.Refusal{Code: projects.CodeLeadGone, Why: "The lead is not running.", Fix: "Open it again or start a fresh one."}
+	}
+	return id, err
 }
 
 // Chat implements projects.Host.
@@ -532,7 +598,7 @@ func (h projectHost) Picture(ctx context.Context, r projects.Run, ref string) (w
 // run whose session is not known yet is looked for there.
 func (h projectHost) recordOf(ctx context.Context, r projects.Run) (workerlog.Session, error) {
 	if r.Session == "" {
-		if row, ok := h.s.store.Get(r.Pane); !ok || row.Kind != r.Kind {
+		if !h.s.runIsThere(r) {
 			return workerlog.Session{}, noMessage(reasonNoAgent)
 		}
 		return h.s.recordOf(ctx, r.Pane)

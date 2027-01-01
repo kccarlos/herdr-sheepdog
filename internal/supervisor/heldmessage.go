@@ -220,7 +220,36 @@ func (s *Supervisor) deliverHeld(ctx context.Context, to state.Agent, held state
 		}
 		return h, "kept"
 	})
+	if err == nil {
+		s.noteHeldSent(to.PaneID, held.ID)
+	}
 	return res, err
+}
+
+const heldStopped = "Not sent: you stopped the agent."
+
+// keepHeld makes the held message wait for the user. One that is on its way is
+// waited for: it arrives, or it waits too.
+func (s *Supervisor) keepHeld(ctx context.Context, paneID string) {
+	for deadline := time.Now().Add(s.cfg.interruptCheck); ; {
+		sending := false
+		_ = s.changeHeld(paneID, func(_ state.Agent, h *state.HeldMessage) (*state.HeldMessage, string) {
+			if h == nil || h.Manual || h.Sending {
+				sending = h != nil && h.Sending
+				return h, ""
+			}
+			h.Manual, h.Why = true, heldStopped
+			return h, "kept"
+		})
+		if !sending || time.Now().After(deadline) {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(interruptPoll):
+		}
+	}
 }
 
 const heldAsks = "Waits: the agent asks something. Answer that first."
@@ -252,7 +281,7 @@ func (s *Supervisor) heldAtRest(paneID string, stopErr *workerlog.TurnError) {
 		case h == nil || h.Manual || h.Sending:
 			return h, ""
 		case stopped:
-			h.Manual, h.Why = true, "Not sent: you stopped the agent."
+			h.Manual, h.Why = true, heldStopped
 		case stopErr != nil && (!h.AfterNo || stopErr.Kind != workerlog.StopAborted):
 			h.Manual, h.Why = true, "Not sent: the agent "+stopErr.Summary()+"."
 		default:

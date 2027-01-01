@@ -179,7 +179,7 @@ func TestProjectMailbox(t *testing.T) {
 
 	pauses, answerAt, waited = 0, -1, 0
 	code, _, errs := projectRun(t, "ask", "Which logo?")
-	if code != 1 || errs != "Sheepdog did not answer. Is it running?\n" || waited != projects.MailWait {
+	if code != 1 || errs != "Sheepdog did not answer. Is it running?\nIt may still be done. Run status before you send it again.\n" || waited != projects.MailWait {
 		t.Errorf("no answer = %d %q after %s", code, errs, waited)
 	}
 	if left, _ := filepath.Glob(filepath.Join(box, "*", "*")); len(left) != 0 {

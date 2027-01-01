@@ -12,6 +12,7 @@
   },
   "hold": "quota",
   "line": "The lead is out of quota until 3pm",
+  "line_kind": "held",
   "needs_you": 0,
   "threads": {
     "working": 0,

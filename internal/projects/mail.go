@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"strings"
 	"syscall"
+	"time"
 )
 
 // The mailbox of a Codex run (design 8.5): its sandbox stops loopback, so its
@@ -19,8 +20,11 @@ const (
 	mailDir = "mail"
 	mailIn  = "in"
 	mailOut = "out"
-	// mailMost bounds one look at a mailbox.
-	mailMost = 20
+	// mailMost and mailNames bound one look at a mailbox, and mailOld is when a
+	// name that is no mail is cleared away.
+	mailMost  = 20
+	mailNames = 1000
+	mailOld   = time.Minute
 )
 
 var reMail = regexp.MustCompile(`^[A-Za-z0-9-]{1,64}\.json$`)
@@ -48,13 +52,14 @@ func (e *Engine) readMail() {
 			continue
 		}
 		for _, r := range en.p.Runs {
+			run := r.ID
 			dir := e.path(id, mailDir, r.ID)
 			if r.Kind != KindCodex || r.Phase == PhaseClosed || e.mail[dir] {
 				continue
 			}
 			e.mail[dir] = true
 			e.spawn(func(ctx context.Context) {
-				e.readBox(ctx, dir)
+				e.readBox(ctx, id, run, dir)
 				e.mu.Lock()
 				delete(e.mail, dir)
 				e.mu.Unlock()
@@ -63,34 +68,47 @@ func (e *Engine) readMail() {
 	}
 }
 
-func (e *Engine) readBox(ctx context.Context, dir string) {
+func (e *Engine) readBox(ctx context.Context, id, run, dir string) {
 	root, err := os.OpenRoot(dir)
 	if err != nil {
 		return
 	}
 	defer func() { _ = root.Close() }()
-	in, err := root.Open(mailIn)
+	in, err := root.OpenFile(mailIn, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NONBLOCK|syscall.O_NOFOLLOW, 0)
 	if err != nil {
 		return
 	}
-	names, _ := in.Readdirnames(mailMost)
+	names, _ := in.Readdirnames(mailNames)
 	_ = in.Close()
+	done := 0
 	for _, name := range names {
 		if !reMail.MatchString(name) {
-			continue // it is being written
+			// It is being written, or it is no mail and would stand in the way.
+			if info, err := root.Lstat(filepath.Join(mailIn, name)); err == nil && e.clock().Sub(info.ModTime()) > mailOld {
+				_ = root.RemoveAll(filepath.Join(mailIn, name))
+			}
+			continue
 		}
-		id := strings.TrimSuffix(name, ".json")
+		if done++; done > mailMost {
+			break
+		}
 		c, err := readMailFile(root, filepath.Join(mailIn, name))
 		reply := replyOf(err)
 		if err == nil {
-			c.ID = id
-			if reply, err = e.Report(ctx, c); err != nil {
-				return // the daemon ends; the file waits
+			// A mailbox speaks for its own run only, whatever key is in the mail.
+			if project, from, ok := e.byKey(c.Key); !ok || project != id || from.ID != run {
+				e.logCommand(id, run, c.Verb, CodeBadKey)
+				reply = replyOf(errKey())
+			} else {
+				c.ID = strings.TrimSuffix(name, ".json")
+				if reply, err = e.Report(ctx, c); err != nil {
+					return // the daemon ends; the file waits
+				}
 			}
 		}
 		// The answer comes first: a request without one is asked again.
 		if writeMailFile(root, filepath.Join(mailOut, name), reply) == nil {
-			_ = root.Remove(filepath.Join(mailIn, name))
+			_ = root.RemoveAll(filepath.Join(mailIn, name))
 		}
 	}
 }

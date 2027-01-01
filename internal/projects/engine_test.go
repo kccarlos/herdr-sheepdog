@@ -301,7 +301,7 @@ func TestWakeLimits(t *testing.T) {
 	r.sent("l1")
 	r.tick(2 * time.Hour)
 	wakes(1)
-	if v := r.view(); len(r.sent("l1")) != 0 || v.Waiting.Why != WhyOwner || v.Line != "Waits for you" {
+	if v := r.view(); len(r.sent("l1")) != 0 || v.Waiting.Why != WhyOwner || v.Line != "Waits for you" || v.LineKind != LineHeld {
 		t.Fatalf("waiting %+v, line %q", v.Waiting, v.Line)
 	}
 	r.act(Act{Verb: ActContinue})
@@ -424,9 +424,15 @@ func TestQuotaHold(t *testing.T) {
 // Guards against a push for each thread, or the same one twice.
 func TestOnePushWhenAllIsDone(t *testing.T) {
 	r := newRig(t)
-	a, b := r.thread("Links"), r.thread("Pictures")
+	a, b, c := r.thread("Links"), r.thread("Pictures"), r.thread("Forms")
+	r.rest(c)
+	r.set(r.pane(c), func(a *AgentNow) { a.Stop = &workerlog.TurnError{Kind: workerlog.StopServerError} })
+	r.tick(0)
+	if v := r.view(); v.Line != "Forms stopped with an error · 2 working" || v.LineKind != LineFailed {
+		t.Fatalf("line %q, %s", v.Line, v.LineKind)
+	}
 	turn := func(id string) {
-		r.ok(id, VerbResult, "", found)
+		r.ok(id, VerbResult, "", found, "not-done", "The blog")
 		r.rest(id)
 		r.tick(WakeDelay)
 		r.rest("l1")
@@ -436,7 +442,7 @@ func TestOnePushWhenAllIsDone(t *testing.T) {
 	if len(r.notices) != 0 {
 		t.Fatalf("a thread is open: %+v", r.notices)
 	}
-	r.ok(b, VerbResult, "", found)
+	r.ok(b, VerbResult, "", found, "not-done", "The blog")
 	r.rest(b)
 	r.tick(WakeDelay)
 	r.restart() // while the lead is in that turn: the push is neither lost nor repeated
@@ -444,7 +450,7 @@ func TestOnePushWhenAllIsDone(t *testing.T) {
 	r.tick(0)
 	r.restart()
 	r.tick(time.Hour)
-	if len(r.notices) != 1 || r.notices[0].Text != "Garden site: 2 threads returned." {
+	if len(r.notices) != 1 || r.notices[0].Text != "Garden site is ready. Two things were left out. 1 thread did not finish." {
 		t.Fatalf("notices %+v", r.notices)
 	}
 }
@@ -581,9 +587,20 @@ func TestSay(t *testing.T) {
 	if err != nil || said != (Said{Kind: SaidHeld}) || !reflect.DeepEqual(r.holds, []string{"Wait."}) || len(r.project().Queue) != 1 {
 		t.Fatalf("held: %+v %v %q", said, err, r.holds)
 	}
+	kept := len(r.project().Words)
+	r.rest("l1")
+	r.tick(0)
+	if p := r.project(); len(p.Words) != kept || len(p.Held) != 1 {
+		t.Fatalf("held words count as said: %+v", p.Words)
+	}
+	r.heldGoes(r.pane("l1"))
+	r.tick(0)
+	if p := r.project(); len(p.Words) != kept+1 || p.Words[kept].Text != "Wait." || len(p.Held) != 0 {
+		t.Fatalf("held words that went: %+v, %+v", p.Words, p.Held)
+	}
+	kept++
 	r.rest("l1")
 	r.sent("l1")
-	kept := len(r.project().Words)
 	for code, refusal := range map[string]error{CodeLeadAsks: ErrWait{WaitMenu}, CodeTyping: ErrWait{WaitTyping}, CodeUnreachable: ErrWait{WaitUnreachable}, CodeLeadGone: ErrGone} {
 		r.onDeliver = func(Run, string) error { return refusal }
 		if _, err := r.e.Say(t.Context(), "phone", r.id, w); codeOf(err) != code {
@@ -594,11 +611,15 @@ func TestSay(t *testing.T) {
 		t.Fatalf("words that were refused are kept: %+v, queue %+v", p.Words, p.Queue)
 	}
 	r.onDeliver = nil
-	if _, err := r.e.Say(t.Context(), "phone", r.id, Words{Text: "/compact"}); err != nil {
-		t.Fatal(err)
-	}
-	if got := r.sent("l1"); len(got) != 1 || got[0] != "/compact" {
-		t.Fatalf("a slash command goes alone: %q", got)
+	// A command of the program, with a report and the key below it, would run them.
+	for _, text := range []string{"/compact", "!git status", "# remember this", "& fix it"} {
+		if _, err := r.e.Say(t.Context(), DevVoice, r.id, Words{Text: text, Heard: "x"}); err != nil {
+			t.Fatal(err)
+		}
+		if got := r.sent("l1"); len(got) != 1 || got[0] != text {
+			t.Fatalf("it goes alone: %q", got)
+		}
+		r.rest("l1")
 	}
 }
 
@@ -640,4 +661,258 @@ func TestDecision(t *testing.T) {
 	if last := v.Events[len(v.Events)-1]; len(v.Decisions) != 0 || last.Say != "You chose Keep." {
 		t.Fatalf("decisions %+v, last event %+v", v.Decisions, last)
 	}
+}
+
+// Guards against an answer that counts although it never went, and against a
+// question that is asked again while the answer is on its way.
+func TestAnswerInTheHeldMessage(t *testing.T) {
+	r := newRig(t)
+	r.ok("l1", VerbDecide, "", "Keep the blog?", "option", "Keep", "option", "Drop")
+	r.set(r.pane("l1"), func(a *AgentNow) { a.State = herdr.StateWorking })
+	option := 1
+	answer := Act{Verb: ActDecide, N: 1, Option: &option}
+	v := r.act(answer)
+	if len(v.Decisions) != 1 || v.Decisions[0].Answer != "Drop" || v.OpenDecision != nil || v.NeedsYou != 0 {
+		t.Fatalf("while it waits: %+v, needs %d", v.Decisions, v.NeedsYou)
+	}
+	if _, err := r.e.Act(t.Context(), "phone", r.id, answer); codeOf(err) != CodeUnknownItem {
+		t.Fatalf("answered twice: %v", err)
+	}
+	r.tick(0)
+	r.heldBack(r.pane("l1"))
+	r.tick(0)
+	if v := r.view(); v.OpenDecision == nil || v.OpenDecision.Answer != "" || v.NeedsYou != 1 || v.Line != "The lead needs you" {
+		t.Fatalf("taken back: %+v, line %q", v.OpenDecision, v.Line)
+	}
+	r.act(answer)
+	if _, err := r.e.Say(t.Context(), "phone", r.id, Words{Text: "And hurry."}); err != nil { // the whole has another id now
+		t.Fatal(err)
+	}
+	r.tick(0)
+	r.heldGoes(r.pane("l1"))
+	r.tick(0)
+	p := r.project()
+	if d := p.Decisions[0]; !d.Closed || d.Answer != "Drop" || len(p.Words) != 3 || p.Events[len(p.Events)-1].Say != "You chose Drop." {
+		t.Fatalf("gone: %+v, words %+v", d, p.Words)
+	}
+}
+
+// Guards against Stop all that a held message undoes, and against an unsent
+// message that blocks the project without a word.
+func TestUnsentMessage(t *testing.T) {
+	r := newRig(t)
+	r.ok(r.thread("Links"), VerbResult, "", found)
+	r.set(r.pane("l1"), func(a *AgentNow) { a.State = herdr.StateWorking })
+	if _, err := r.e.Say(t.Context(), "phone", r.id, Words{Text: "And lint."}); err != nil {
+		t.Fatal(err)
+	}
+	r.rest("l1") // the message would go in a moment
+	if v := r.act(Act{Verb: ActStop}); v.Line != "Stopped · a message of yours was not sent" {
+		t.Fatalf("line %q: the held message still goes", v.Line)
+	}
+	r.act(Act{Verb: ActContinue})
+	r.tick(time.Minute)
+	if v := r.view(); v.Line != "A message of yours was not sent" || v.LineKind != LineNeedsYou || v.Waiting != (Waiting{1, WhyMessage}) {
+		t.Fatalf("line %q %s, waiting %+v", v.Line, v.LineKind, v.Waiting)
+	}
+	_, err := r.e.Say(t.Context(), "phone", r.id, Words{Text: "More."})
+	if codeOf(err) != CodeMessageWaits || !strings.Contains(err.Error(), "Send, edit or delete it first.") {
+		t.Fatalf("say = %v", err)
+	}
+}
+
+// Guards against typing into, stopping or closing an agent that the owner
+// started in the terminal of one that is gone.
+func TestAnotherAgentInTheTerminal(t *testing.T) {
+	r := newRig(t)
+	id := r.thread("Links")
+	r.restart() // what is known of them has to outlive the daemon
+	r.act(Act{Verb: ActContinue})
+	r.tick(0)
+	r.sent("l1")
+	r.sent(id)
+	for _, run := range []string{"l1", id} {
+		r.set(r.pane(run), func(a *AgentNow) {
+			a.FirstSeen, a.Session, a.State, a.Since = r.now, "own", herdr.StateIdle, r.now
+		})
+	}
+	r.tick(0)
+	if _, ok := r.e.RoleOf(r.pane("l1")); ok {
+		t.Error("the owner's agent is marked as the project's")
+	}
+	if _, err := r.e.Say(t.Context(), "phone", r.id, Words{Text: "Go on."}); codeOf(err) != CodeLeadGone {
+		t.Errorf("say = %v", err)
+	}
+	r.act(Act{Verb: ActStop})
+	r.act(Act{Verb: ActContinue})
+	r.act(Act{Verb: ActThreadClose, Target: id})
+	r.tick(goneWait)
+	r.tick(time.Hour)
+	if got := append(r.sent("l1"), r.sent(id)...); len(got) != 0 {
+		t.Errorf("typed %q", got)
+	}
+	if v := r.view(); v.Lead.State != LeadGone {
+		t.Errorf("lead %s", v.Lead.State)
+	}
+	if len(r.closed) != 0 {
+		t.Errorf("closed %v", r.closed)
+	}
+	r.act(Act{Verb: ActLead, Target: HowReopen})
+	r.tick(0)
+	if v := r.view(); v.Lead.State != LeadIdle {
+		t.Errorf("after Open again: lead %s", v.Lead.State)
+	}
+}
+
+// Guards against a text that is over the limit in bytes, and so tried for ever:
+// a character can have four.
+func TestTextsFitInBytes(t *testing.T) {
+	r := newRig(t)
+	wide := func(n int) string { return strings.Repeat("🌱", n) }
+	r.onDeliver = func(_ Run, text string) error {
+		if len(text) > MaxTextBytes {
+			t.Errorf("%d bytes", len(text))
+			return errors.New("too long")
+		}
+		return nil
+	}
+	files := []string{"brief", wide(MaxBrief)}
+	for range MaxPoints {
+		files = append(files, "point", wide(MaxPart))
+	}
+	_ = r.e.change(r.id, 0, func(_ *entry, p *Project) error {
+		p.Goal = wide(MaxWordsText)
+		p.StateNote = &StateNote{Text: wide(MaxState)}
+		for i := range MaxWords - 1 {
+			p.Words = append(p.Words, Message{N: int64(i + 2), Text: wide(MaxWordsText), Heard: wide(MaxWordsText)})
+		}
+		for range MaxPinned {
+			p.Notes = append(p.Notes, Note{Text: wide(MaxNoteText), Pinned: true})
+		}
+		for range MaxDecisions {
+			p.Decisions = append(p.Decisions, Decision{Text: wide(MaxDecide), Reason: wide(MaxReason), Options: []string{wide(MaxOptionText)}})
+		}
+		for i := range 12 {
+			p.Runs = append(p.Runs, Run{ID: fmt.Sprintf("t%d", i+50), Role: RoleThread, Phase: PhaseReturned, Title: wide(MaxTitle), Result: &Result{Text: wide(MaxResult)}})
+		}
+		return nil
+	})
+	id := ""
+	r.ok("l1", VerbStart, "", wide(MaxTitle), files...)
+	r.e.wg.Wait()
+	r.tick(0)
+	id = r.project().Runs[len(r.project().Runs)-1].ID
+	if got := r.sent(id); len(got) != 1 {
+		t.Fatalf("%d texts for the thread", len(got))
+	}
+	const tells = 9 // together over the limit
+	for range tells {
+		r.ok("l1", VerbTell, id, wide(MaxTell))
+	}
+	told := 0
+	for range 3 {
+		r.rest(id)
+		r.tick(0)
+		for _, text := range r.sent(id) {
+			told += strings.Count(text, "\n> ")
+		}
+	}
+	if told != tells {
+		t.Errorf("%d of %d messages arrived", told, tells)
+	}
+	r.ok(id, VerbResult, "", found+" "+wide(1900), "point", wide(MaxPart))
+	r.rest("l1")
+	r.set(r.pane("l1"), func(a *AgentNow) { a.Session = "cleared" })
+	r.tick(WakeDelay)
+	r.rest("l1")
+	r.tick(time.Minute)
+	if got := r.sent("l1"); len(got) != 2 || !strings.Contains(got[0], "You take over") || !strings.Contains(got[1], found) {
+		t.Errorf("the lead got %d texts", len(got))
+	}
+	r.rest("l1")
+	r.ok(id, VerbResult, "", found+" "+wide(1900))
+	if said, err := r.e.Say(t.Context(), "phone", r.id, Words{Text: strings.Repeat("x", MaxSayBytes)}); err != nil || said.Included != 0 || len(r.project().Queue) != 1 {
+		t.Errorf("say = %+v %v, queue %d: what does not fit waits", said, err, len(r.project().Queue))
+	}
+}
+
+// Guards against a text that is tried every five seconds for ever, unseen.
+func TestTextThatNeverGoes(t *testing.T) {
+	r := newRig(t)
+	a, b := r.thread("Links"), r.thread("Pictures")
+	r.ok(a, VerbResult, "", found)
+	tries := map[string]int{}
+	r.onDeliver = func(to Run, _ string) error { tries[to.ID]++; return errors.New("no such thing") }
+	r.ok("l1", VerbTell, b, "Go on")
+	r.rest(b)
+	for range 20 {
+		r.tick(WakeDelay)
+	}
+	v := r.view()
+	if tries["l1"] != sendTries || tries[b] != sendTries || v.Hold != HoldUnsure || v.Runs[1].Status != PhaseFailed {
+		t.Fatalf("tries %v, hold %q, %s", tries, v.Hold, v.Runs[1].Status)
+	}
+	if len(r.notices) != 1 || !strings.Contains(r.notices[0].Text, "no such thing") || v.Waiting.Reports != 2 {
+		t.Fatalf("notices %+v, waiting %+v", r.notices, v.Waiting)
+	}
+	r.onDeliver = nil
+	r.act(Act{Verb: ActContinue})
+	r.tick(0)
+	if len(r.sent("l1")) != 1 {
+		t.Fatal("Continue tries again")
+	}
+}
+
+// Guards against an owner who is never told that the quota is there again, or
+// who is told at each look.
+func TestQuotaIsThereAgain(t *testing.T) {
+	r := newRig(t)
+	r.set(r.pane("l1"), func(a *AgentNow) { a.State = herdr.StateWorking })
+	r.tick(0)
+	r.rest("l1")
+	r.set(r.pane("l1"), func(a *AgentNow) { a.Stop = &workerlog.TurnError{Kind: workerlog.StopQuota, ResetsAt: "10am"} })
+	r.tick(0)
+	r.tick(50 * time.Minute)
+	if len(r.notices) != 1 {
+		t.Fatalf("too early: %+v", r.notices)
+	}
+	r.tick(time.Hour)
+	r.restart()
+	r.tick(time.Hour)
+	if v := r.view(); len(r.notices) != 2 || r.notices[1].Text != "Garden site can go on." || r.notices[1].NeedsYou || v.Hold != HoldQuota {
+		t.Fatalf("notices %+v, hold %q", r.notices, v.Hold)
+	}
+}
+
+// Guards against a line that says "Ready" while the lead works.
+func TestLineOfAProject(t *testing.T) {
+	r := newRig(t)
+	line := func(want, kind string) {
+		t.Helper()
+		if v := r.view(); v.Line != want || v.LineKind != kind {
+			t.Errorf("line %q (%s), want %q (%s)", v.Line, v.LineKind, want, kind)
+		}
+	}
+	line("Ready", LineReady)
+	a, b := r.thread("Links"), r.thread("New header")
+	line("2 working", LineWorking)
+	r.set(r.pane(b), func(a *AgentNow) { a.Question = "act-1" })
+	line("New header needs you · 1 working", LineNeedsYou)
+	r.ok("l1", VerbDecide, "", "Keep the blog?")
+	line("2 things need you · 1 working", LineNeedsYou)
+	r.act(Act{Verb: ActDecide, N: 1, On: true})
+	r.set(r.pane(b), func(a *AgentNow) { a.Question = "" })
+	_ = r.e.change(r.id, 0, func(_ *entry, p *Project) error {
+		p.run(b).Phase = PhaseSilent
+		p.event(EventSilent, b, "x", r.e.now())
+		return nil
+	})
+	line("New header went quiet · 1 working", LineFailed)
+	r.ok(b, VerbResult, "", found)
+	r.ok(a, VerbResult, "", found)
+	r.tick(WakeDelay)
+	line("The lead is working", LineWorking)
+	r.rest("l1")
+	r.tick(0)
+	line("Ready · 2 results", LineReady)
 }

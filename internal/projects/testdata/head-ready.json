@@ -11,7 +11,8 @@
     "number": 2
   },
   "hold": "",
-  "line": "4 returned",
+  "line": "Ready · 4 results",
+  "line_kind": "ready",
   "needs_you": 0,
   "threads": {
     "working": 0,
