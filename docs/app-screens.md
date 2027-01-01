@@ -224,13 +224,19 @@ its chat and what it changed.
 2. **Which agent:** the coding agents installed on your computer (Claude Code,
    Codex, agy and the others herdr knows), **New worktree** (off by default; it
    gives the agent its own branch and folder, and is hidden when the folder is
-   not a git repository), **Model**, and an optional first prompt.
+   not a git repository), **Model**, **Effort**, and an optional first prompt.
 
 **Model** starts at **Default**, the program's own choice. Claude Code and Codex
 also offer a few names, and **Another name** lets you type one for any agent. A
 name the program does not know makes the program say so in its window. Your last
 choice for each agent is kept on this device. The row shows only when the
 computer runs a Sheepdog that supports it.
+
+**Effort** is how hard the model thinks, for Claude Code and Codex. It starts at
+**As set on the computer**, which changes nothing. Pick a level to start the
+agent with it. Claude Code uses the next lower level when the model does not
+have the one you picked. The row shows only when the computer runs a Sheepdog
+that supports it.
 
 With Claude Code picked, a line below the agents says what is left of your Claude
 subscription and when it starts again: "5 hours: 62% left, resets 3:45 PM · Week:
@@ -334,6 +340,12 @@ to the background.
   other command works too: type it in full. In Claude Code, `/model` with a name also
   sets the model of new sessions. A command that opens a menu, such as `/usage`, shows
   it in the terminal. The list needs an up-to-date Sheepdog on the computer.
+- **⋯ ▸ Model** and **⋯ ▸ Effort**, for Claude Code: pick one and the app types
+  `/model` or `/effort` with it, as if you wrote it. It is not sent while the
+  agent asks something. The menu does not show what is set now, because Sheepdog
+  does not know it. A pick also becomes the setting for new sessions (the effort
+  level **max** is for this session only). **auto** goes back to the model's own
+  level. Claude Code may ask you to confirm a change; answer in its terminal.
 - **Attach** (the paper clip beside the prompt field) sends a photo, a camera
   shot, a file or a copied image to your computer, up to 20 MB (images, text and
   PDF). Its path on the computer goes into the prompt, and the agent reads it

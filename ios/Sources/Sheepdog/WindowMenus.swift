@@ -18,6 +18,8 @@ struct AgentWindowMenu: View, Equatable {
         case switchTo(String)
         case carrier(String)
         case view(AgentWindowMode)
+        /// A pick of Model or Effort: words to type to the agent.
+        case line(String)
         case extra
     }
 
@@ -59,6 +61,10 @@ struct AgentWindowMenu: View, Equatable {
     var viewOnly = false
     var terminal: String?
     var others: [Other]
+    /// The commands the computer marks for this menu (`AgentCommand.menu`).
+    var picks: [AgentCommand] = []
+    /// Words can be typed now.
+    var canType = true
     /// The pane's extra item (fixed for a pane's life).
     var extra: Extra?
     var perform: (Item) -> Void
@@ -67,7 +73,7 @@ struct AgentWindowMenu: View, Equatable {
         a.style == b.style && a.observing == b.observing && a.shellCwd == b.shellCwd
             && a.canResetTextSize == b.canResetTextSize && a.actionsAvailable == b.actionsAvailable
             && a.filesAvailable == b.filesAvailable && a.changesAvailable == b.changesAvailable
-            && a.working == b.working && a.showScreen == b.showScreen && a.showsChat == b.showsChat && a.viewOnly == b.viewOnly && a.terminal == b.terminal && a.others == b.others && a.extra == b.extra
+            && a.working == b.working && a.showScreen == b.showScreen && a.showsChat == b.showsChat && a.viewOnly == b.viewOnly && a.terminal == b.terminal && a.others == b.others && a.extra == b.extra && a.picks == b.picks && a.canType == b.canType
     }
 
     var body: some View {
@@ -110,6 +116,20 @@ struct AgentWindowMenu: View, Equatable {
         if overTerminal {
             entries.append(.button(.resetTextSize, title: "Reset text size", image: "textformat.size", id: "agentScreen.menu.textSize",
                                    enabled: canResetTextSize))
+        }
+        if !viewOnly {
+            for command in picks {
+                guard let heading = command.menu, let args = command.args else { continue }
+                var choices = args.map { arg in
+                    MenuEntry<Item>.button(.line("\(command.name) \(arg)"), title: arg, image: nil,
+                                           id: "agentScreen.menu\(command.name).\(arg)", enabled: canType)
+                }
+                // What a pick changes, said where it is picked.
+                if let about = command.about {
+                    choices.insert(.button(.line(""), title: about, image: nil, enabled: false), at: 0)
+                }
+                entries.append(.submenu(title: heading, image: command.name == "/model" ? "cpu" : "speedometer", choices))
+            }
         }
         if actionsAvailable, !viewOnly {
             entries += [

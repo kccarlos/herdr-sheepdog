@@ -95,6 +95,9 @@ type NewAgentRequest struct {
 	Name string
 	// Model is the model to start with ("" for the CLI's default).
 	Model string
+	// Effort is how hard the model thinks, one of the kind's effortChoices
+	// ("" for what is set on the computer).
+	Effort string
 	// session is the conversation to open again (UserReopen only).
 	session string
 }
@@ -129,6 +132,9 @@ func (s *Supervisor) UserNewAgent(ctx context.Context, req NewAgentRequest) (New
 	if req.Model != "" && !spawnModel.MatchString(req.Model) {
 		return refuse("bad model", fmt.Errorf("%w: %q is not a model name (letters, digits and . _ : / -)", ErrUserAction, req.Model))
 	}
+	if req.Effort != "" && !slices.Contains(effortChoices[req.Kind], req.Effort) {
+		return refuse("bad effort", fmt.Errorf("%w: %q is not an effort level of %s", ErrUserAction, req.Effort, state.KindWord(req.Kind)))
+	}
 	switch {
 	case (req.Space == "") == (strings.TrimSpace(req.Dir) == ""):
 		return refuse("no place", fmt.Errorf("%w: give a space or a new space's folder", ErrUserAction))
@@ -147,7 +153,7 @@ func (s *Supervisor) UserNewAgent(ctx context.Context, req NewAgentRequest) (New
 	// A folder joins the space that works in it (startAgent matches it
 	// as the orchestrator's new_agent_dir does), unless NewSpace; a fresh
 	// worktree is always a new space.
-	st, err := s.startAgent(ctx, spawnStart{Kind: req.Kind, Model: req.Model, Space: req.Space, Dir: req.Dir, NewSpace: req.NewSpace || req.Worktree != "", Worktree: req.Worktree, Text: req.Text, Name: req.Name, Session: req.session, Via: "user"})
+	st, err := s.startAgent(ctx, spawnStart{Kind: req.Kind, Model: req.Model, Effort: req.Effort, Space: req.Space, Dir: req.Dir, NewSpace: req.NewSpace || req.Worktree != "", Worktree: req.Worktree, Text: req.Text, Name: req.Name, Session: req.session, Via: "user"})
 	if err != nil {
 		return NewAgentResult{}, err
 	}

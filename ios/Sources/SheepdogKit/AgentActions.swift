@@ -53,6 +53,8 @@ public struct SpacesView: Codable, Equatable, Sendable {
         public var name: String
         /// The short model choices; nil when the daemon lists none.
         public var models: [String]?
+        /// How hard the model may think; nil when the daemon lists none.
+        public var efforts: [String]?
     }
 
     /// A saved wrap-up command of a space.
@@ -340,8 +342,8 @@ extension DaemonClient {
     /// in its folder (a fresh worktree always opens a new space). It
     /// answers once the agent is ready.
     public func newAgent(kind: String, project: NewAgentOptions.Project, worktree: String? = nil, text: String? = nil,
-                         model: String? = nil) async throws -> AgentActionReply {
-        try await startAgent(path: "/api/agents", body: Self.newAgentBody(kind: kind, project: project, worktree: worktree, text: text, model: model))
+                         model: String? = nil, effort: String? = nil) async throws -> AgentActionReply {
+        try await startAgent(path: "/api/agents", body: Self.newAgentBody(kind: kind, project: project, worktree: worktree, text: text, model: model, effort: effort))
     }
 
     /// `POST /api/agents/reopen`: an agent that ended starts again with its
@@ -359,7 +361,7 @@ extension DaemonClient {
     }
 
     static func newAgentBody(kind: String, project: NewAgentOptions.Project, worktree: String?, text: String?,
-                             model: String?) -> [String: Any] {
+                             model: String?, effort: String? = nil) -> [String: Any] {
         var body: [String: Any] = ["kind": kind]
         if let worktree, !worktree.isEmpty {
             body["dir"] = project.path
@@ -371,6 +373,7 @@ extension DaemonClient {
         }
         if let text, !text.isEmpty { body["text"] = text }
         if let model, !model.isEmpty { body["model"] = model }
+        if let effort, !effort.isEmpty { body["effort"] = effort }
         return body
     }
 

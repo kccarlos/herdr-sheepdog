@@ -200,6 +200,11 @@ final class DaemonModelTests: XCTestCase {
         XCTAssertEqual(sent("haiku"), "haiku")
         XCTAssertNil(sent(""), "Default")
         XCTAssertNil(sent(nil), "a daemon without agent-model")
+        func effort(_ effort: String) -> String? {
+            DaemonClient.newAgentBody(kind: "claude", project: project, worktree: nil, text: nil, model: nil, effort: effort)["effort"] as? String
+        }
+        XCTAssertEqual(effort("high"), "high")
+        XCTAssertNil(effort(""), "as set on the computer")
     }
 
     /// Catches: the last model of a kind not restored, a typed one included.

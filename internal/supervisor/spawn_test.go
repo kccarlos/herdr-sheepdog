@@ -469,7 +469,7 @@ func TestSpawnRefusesModelThatIsNotAName(t *testing.T) {
 	if _, err := w.spawn(brain.SpawnRequest{Dir: "bench", Kind: "claude", Model: "haiku; rm -rf ~"}); err == nil {
 		t.Fatal("spawned with a shell command for a model")
 	}
-	if got := spawnArgs("codex", "gpt-5.5-mini"); len(got) != 2 || got[0] != "-m" || got[1] != "gpt-5.5-mini" {
+	if got := spawnArgs("codex", "gpt-5.5-mini", ""); len(got) != 2 || got[0] != "-m" || got[1] != "gpt-5.5-mini" {
 		t.Errorf("codex args = %q", got)
 	}
 }

@@ -81,7 +81,7 @@ export function spacePage(s, trees, spaces = [], core = false) {
 
 // What the dialog asks: its fields, and where they go. done: what is said after it.
 const ASKS = {
-  agent: { title: () => 'New agent', rows: ['where', 'kind', 'model', 'branch', 'words'], yes: 'Start', doing: 'Starting', to: (f) => ['/api/agents', { kind: f.kind, ...(f.model && { model: f.model }), [f.space && !f.branch ? 'space' : 'dir']: f.branch ? f.path || f.dir : f.space || f.dir, ...(f.branch && { worktree: { branch: f.branch } }), ...(f.words && { text: f.words }) }] },
+  agent: { title: () => 'New agent', rows: ['where', 'kind', 'model', 'effort', 'branch', 'words'], yes: 'Start', doing: 'Starting', to: (f) => ['/api/agents', { kind: f.kind, ...(f.model && { model: f.model }), ...(f.effort && { effort: f.effort }), [f.space && !f.branch ? 'space' : 'dir']: f.branch ? f.path || f.dir : f.space || f.dir, ...(f.branch && { worktree: { branch: f.branch } }), ...(f.words && { text: f.words }) }] },
   space: { title: () => 'New space', text: () => 'It opens the folder, without an agent yet.', rows: ['where'], yes: 'Open', doing: 'Opening', to: (f) => ['/api/spaces', { dir: f.dir }] },
   rename: { title: (s) => 'Rename ' + s.name, rows: ['name'], yes: 'Rename', to: (f, at) => [at + '/rename', { name: f.name }] },
   close: { title: (s) => 'Close ' + s.name + '?', text: closeText, yes: 'Close it', to: (f, at) => [at + '/close', {}], leaves: true },
@@ -140,11 +140,14 @@ export function createSpaces({ state, read, act, authedFetch, go, note, fail, te
   const hasModels = () => Boolean(state.features?.includes('agent-model')); // an older computer takes no model
   const model = () => (!hasModels() ? '' : $('space-model').value === TYPED ? $('space-model-name').value.trim() : $('space-model').value);
   const option = (value, text) => '<option value="' + esc(value) + '">' + esc(text) + '</option>';
-  /** The choices of the picked kind, at what was last started with it. */
+  const effort = () => ($('space-effort-row').hidden ? '' : $('space-effort').value);
+  /** The choices of the picked kind: the model at what was last started with it, the effort as set on the computer. */
   function models() {
-    const kind = $('space-kind').value, names = got?.kinds.find((k) => k.kind === kind)?.models || [];
-    if (modelFor === kind + ' ' + names) return;
-    modelFor = kind + ' ' + names;
+    const kind = $('space-kind').value, { models: names = [], efforts = [] } = got?.kinds.find((k) => k.kind === kind) || {};
+    $('space-effort-row').hidden = ask?.what !== 'agent' || !efforts.length; // an older computer lists none
+    if (modelFor === kind + ' ' + names + ' ' + efforts) return;
+    modelFor = kind + ' ' + names + ' ' + efforts;
+    $('space-effort').innerHTML = option('', 'As set on the computer') + efforts.map((x) => option(x, x)).join('');
     const last = localStorage.getItem(remembered(kind)) || '';
     $('space-model').innerHTML = option('', 'Default') + names.map((m) => option(m, m)).join('') + option(TYPED, 'Another name');
     $('space-model').value = !last || names.includes(last) ? last : TYPED;
@@ -166,7 +169,7 @@ export function createSpaces({ state, read, act, authedFetch, go, note, fail, te
   }
   const fields = () => {
     const where = $('space-where').value, typed = where === '/';
-    return { space: where.startsWith('s:') ? where.slice(2) : '', path: where.startsWith('s:') ? space(where.slice(2))?.path : '', dir: typed ? $('space-path').value.trim() : where.startsWith('d:') ? where.slice(2) : '', kind: $('space-kind').value, model: model(), branch: $('space-branch-row').hidden ? '' : $('space-branch').value.trim(), name: $('space-name').value.trim(), line: $('space-line').value.trim(), words: $('space-words').value.trim() };
+    return { space: where.startsWith('s:') ? where.slice(2) : '', path: where.startsWith('s:') ? space(where.slice(2))?.path : '', dir: typed ? $('space-path').value.trim() : where.startsWith('d:') ? where.slice(2) : '', kind: $('space-kind').value, model: model(), effort: effort(), branch: $('space-branch-row').hidden ? '' : $('space-branch').value.trim(), name: $('space-name').value.trim(), line: $('space-line').value.trim(), words: $('space-words').value.trim() };
   };
   /** The fields that go with the folder that is picked: its path, and a branch only of a git one. */
   function picked() {
@@ -201,7 +204,7 @@ export function createSpaces({ state, read, act, authedFetch, go, note, fail, te
     $('space-ask-title').textContent = q.title(s, command);
     $('space-ask-text').textContent = q.text?.(s) || '';
     $('space-yes').textContent = q.yes;
-    for (const r of ['where', 'kind', 'model', 'branch', 'name', 'line', 'words']) $('space-' + r + '-row').hidden = !q.rows?.includes(r) || (r === 'model' && !hasModels());
+    for (const r of ['where', 'kind', 'model', 'effort', 'branch', 'name', 'line', 'words']) $('space-' + r + '-row').hidden = !q.rows?.includes(r) || (r === 'model' && !hasModels()) || r === 'effort'; // models() shows it
     $('space-name').value = what === 'rename' ? s.name : '';
     $('space-name').maxLength = what === 'save' ? 40 : 60; // as the computer takes them
     $('space-line').value = '';

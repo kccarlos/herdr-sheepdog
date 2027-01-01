@@ -45,6 +45,22 @@ func commandsWorld(t *testing.T, kind string) (h *harness, put func(path, text s
 	return h, put, list
 }
 
+// Catches: Codex given a menu entry that would only open a picker, and a menu
+// pick for Claude Code without its words.
+func TestOnlyClaudeCodeHasMenuPicks(t *testing.T) {
+	var got []string
+	for kind, list := range builtinCommands {
+		for _, c := range list {
+			if c.Menu != "" && len(c.Args) > 0 {
+				got = append(got, kind+" "+c.Name)
+			}
+		}
+	}
+	if want := []string{"claude /model", "claude /effort"}; !slices.Equal(got, want) {
+		t.Errorf("menu picks = %v, want %v", got, want)
+	}
+}
+
 // Catches: a command that ends or wipes the conversation in the fixed list, a
 // kind without its models, and another kind given the commands of these.
 func TestBuiltinCommands(t *testing.T) {

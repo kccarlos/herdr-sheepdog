@@ -1521,7 +1521,7 @@ client shows nothing.
 ```
 {
   "commands": [
-    {"name": "/model", "about": "Switch the model, for new sessions too", "args": ["opus", "sonnet"]},
+    {"name": "/model", "about": "Switch the model, for new sessions too", "args": ["opus", "sonnet"], "menu": "Model"},
     {"name": "/web:deploy", "about": "Ship the shop to staging"}
   ]
 }
@@ -1529,7 +1529,13 @@ client shows nothing.
 
 - `args` are words to offer after the name and a space: for `/model` the
   `models` of the kind in `GET /api/spaces`. A client filters by what is typed,
-  puts the choice in the field and sends nothing by itself.
+  puts the choice in the field and sends nothing by itself. For `/effort` of
+  Claude Code they are its effort levels and `auto`.
+- `menu` marks a command whose words a client may also offer in the open
+  agent's menu, under that title. A pick sends `<name> <word>` with
+  `POST /api/agents/{pane_id}/input`, as typed words, so it is refused at a
+  question. Only Claude Code's `/model` and `/effort` have it: they take the
+  word on the command itself. A daemon without it offers nothing in the menu.
 - First a short fixed list for Claude Code and Codex, from their documentation
   (`builtinCommands`). A command that ends or wipes the conversation is not in it.
   Another kind of agent has an empty list.
@@ -1599,7 +1605,7 @@ phone").
 
 | Route | Body | Answer |
 |---|---|---|
-| `POST /api/agents` | `{"kind", "space"}` or `{"kind", "dir", "worktree"?: {"branch"}}`, plus `"text"?`, `"name"?`, `"model"?` | `{"ok": true, "pane_id", "spoken", "blocked"}` once the agent is ready |
+| `POST /api/agents` | `{"kind", "space"}` or `{"kind", "dir", "worktree"?: {"branch"}}`, plus `"text"?`, `"name"?`, `"model"?`, `"effort"?` | `{"ok": true, "pane_id", "spoken", "blocked"}` once the agent is ready |
 | `POST /api/agents/{pane_id}/rename` | `{"name"}` | `{"ok": true, "spoken"}` |
 | `POST /api/agents/{pane_id}/interrupt` | | `{"ok": true, "spoken"}` |
 | `POST /api/agents/{pane_id}/close` | | `{"ok": true, "spoken"}` |
@@ -1608,7 +1614,10 @@ phone").
   ([Spaces](#spaces)). `model` (feature `agent-model`) is the model the
   agent starts with, the CLI's model flag: a letter or digit, then up to 63
   letters, digits and `. _ : / -`, as by voice (`400` otherwise); without it
-  the CLI picks its default. With `space` (a space's `id`) the agent joins that
+  the CLI picks its default. `effort` is one of the kind's `efforts` in
+  `GET /api/spaces` (`400` otherwise): Claude Code gets `--effort <level>`,
+  Codex `-c model_reasoning_effort=<level>`. Without it nothing is added. The
+  voice, the orchestrator and reopening an agent do not set it. With `space` (a space's `id`) the agent joins that
   space: its pane is split from the space's first pane, in the space's
   folder. With `dir` a folder's name or full path is resolved as for the
   orchestrator (inside a project root, or an open space's own folder, a
@@ -1734,7 +1743,7 @@ System Settings, Privacy & Security, Files and Folders" instead of
 
 | Route | Body | Answer |
 |---|---|---|
-| `GET /api/spaces` | | `{"spaces": [Space], "folders": [{"name", "path", "git"}], "kinds": [{"kind", "name", "models"?}], "worktrees": true, "needs_access": [{"path", "reason"}]}` |
+| `GET /api/spaces` | | `{"spaces": [Space], "folders": [{"name", "path", "git"}], "kinds": [{"kind", "name", "models"?, "efforts"?}], "worktrees": true, "needs_access": [{"path", "reason"}]}` |
 | `POST /api/spaces` | `{"dir", "name"?, "worktree"?: {"branch"}}` | `{"ok": true, "space", "pane_id"}` |
 | `POST /api/spaces/{id}/rename` | `{"name"}` | `{"ok": true, "spoken"}` |
 | `POST /api/spaces/{id}/close` | | `{"ok": true, "spoken"}` |

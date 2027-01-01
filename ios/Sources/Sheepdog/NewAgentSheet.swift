@@ -10,6 +10,7 @@ import SwiftUI
 ///    (off; hidden when the folder is not a git repository; a hint when
 ///    agents already work in that space); Model (a daemon with
 ///    `agent-model`: Default, the kind's short choices, or a typed name);
+///    Effort (when the kind lists `efforts`: as set on the computer, or a level);
 ///    under Claude Code and Codex what is left of the subscription (`plan-usage`);
 ///    an optional first prompt.
 /// 3. **Start:** "Starting Claude in webapp…" until the agent is ready
@@ -227,6 +228,8 @@ private struct NewAgentKindStep: View {
     @AppStorage("newAgent.lastKind") private var lastKind = "claude"
     @State private var kind = ""
     @State private var modelChoice = AgentModelChoice()
+    /// "" for what is set on the computer; each sheet and each kind start there.
+    @State private var effort = ""
     /// What is left of the subscription, by kind, once it is known.
     @State private var usage: [String: PlanUsage] = [:]
     @State private var inWorktree = false
@@ -250,6 +253,8 @@ private struct NewAgentKindStep: View {
     private var space: SpacesView.Space? { spaces.spaces.first { $0.id == project.space } }
     private var worktreePossible: Bool { options.worktreePossible(project) }
     private var listedModels: [String] { spaces.kinds.first { $0.kind == kind }?.models ?? [] }
+    /// None from a daemon that takes no effort.
+    private var listedEfforts: [String] { spaces.kinds.first { $0.kind == kind }?.efforts ?? [] }
     /// The model to send; nil on a daemon that takes none.
     private var pickedModel: String? { model.agentModelAvailable ? modelChoice.model : nil }
 
@@ -326,6 +331,17 @@ private struct NewAgentKindStep: View {
             if model.agentModelAvailable {
                 modelSection
             }
+            if !listedEfforts.isEmpty {
+                Section {
+                    Picker("Effort", selection: $effort) {
+                        Text("As set on the computer").tag("")
+                        ForEach(listedEfforts, id: \.self) { Text($0).tag($0) }
+                    }
+                    .accessibilityIdentifier("newAgent.effort")
+                } footer: {
+                    Text("How hard the model thinks.")
+                }
+            }
             Section {
                 TextField("Optional. Sent once the agent is ready.", text: $prompt, axis: .vertical)
                     .lineLimit(3 ... 8)
@@ -353,6 +369,7 @@ private struct NewAgentKindStep: View {
         .onChange(of: kind) { _, kind in
             let last = UserDefaults.standard.string(forKey: AgentAction.lastModelKey(kind)) ?? ""
             modelChoice = AgentModelChoice(last: last, listed: listedModels)
+            effort = ""
         }
         .onChange(of: prompt) { _, text in
             if inWorktree, branch.isEmpty { branch = AgentAction.suggestedBranch(from: text) }
@@ -506,10 +523,11 @@ private struct NewAgentKindStep: View {
         let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
         let worktree = inWorktree ? branch : nil
         let picked = pickedModel
+        let pickedEffort = effort
         if let picked { UserDefaults.standard.set(picked, forKey: AgentAction.lastModelKey(kind)) }
         // The same choices again after no reply keep the key; any change
         // is a new start.
-        let choices = [kind, project.path, worktree ?? "", text, picked ?? ""].joined(separator: "\u{1F}")
+        let choices = [kind, project.path, worktree ?? "", text, picked ?? "", pickedEffort].joined(separator: "\u{1F}")
         if attempt?.choices != choices { attempt = (choices, UUID().uuidString) }
         let attemptKey = attempt?.key
         Task {
@@ -518,7 +536,7 @@ private struct NewAgentKindStep: View {
                 // timeout keeps the key, so the daemon does not start a
                 // second one if the first did start.
                 let reply = try await model.action({ ActionRunner.Key.newAgent($0, sheetID) }, .newAgent, idempotencyKey: attemptKey) {
-                    try await $0.newAgent(kind: kind, project: project, worktree: worktree, text: text, model: picked)
+                    try await $0.newAgent(kind: kind, project: project, worktree: worktree, text: text, model: picked, effort: pickedEffort)
                 }
                 attempt = nil
                 phase = .started(reply.spoken ?? "Started.")

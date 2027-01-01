@@ -53,6 +53,13 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 .menu { position: relative; }
 .menu > div { max-height: calc(100cqh - 72px); overflow-y: auto; position: absolute; right: 0; top: 100%; z-index: 3; min-width: 230px; padding: 6px; border-radius: 18px; background: var(--card); border: 1px solid var(--line); }
 .menu > div > * { display: flex; align-items: center; width: 100%; min-height: 48px; padding: 6px 14px; border-radius: 12px; color: var(--fg); text-decoration: none; font-weight: 500; }
+.menu > div > .picks { display: block; min-height: 0; padding: 0; }
+.picks :is(summary, button) { width: 100%; min-height: 48px; padding: 6px 14px; border-radius: 12px; text-align: left; color: var(--fg); font-weight: 500; }
+.picks summary { display: flex; align-items: center; justify-content: space-between; cursor: pointer; }
+.picks summary::after { content: '›' / ''; color: var(--muted, inherit); }
+.picks [open] summary::after { transform: rotate(90deg); }
+.picks p { padding: 0 14px 6px; max-width: 230px; }
+.picks button { padding-left: 28px; }
 
 .st:not(:empty)::before { background: currentColor; }
 .st.needs_you { color: var(--blocked-text); } .st.working { color: var(--working); } .st.done { color: var(--done); }
@@ -429,7 +436,7 @@ form.ask { display: grid; gap: 12px; padding: 16px; }
 }
 /* A phone keeps the hover look on what was tapped, or on what comes in its place. */
 @media (hover: hover) {
-  .ib:hover, .menu > div > :hover { background: var(--soft); }
+  .ib:hover, .menu > div > :not(.picks):hover, .picks :is(summary, button):hover { background: var(--soft); }
   .o:hover:not(:disabled, .rec) { background: color-mix(in srgb, var(--fg) 15%, var(--card)); }
 }
 /* Typing on a phone: the newest words keep half of what is left above the keyboard. */
