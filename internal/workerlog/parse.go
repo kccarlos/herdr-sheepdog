@@ -205,7 +205,7 @@ func (a *accumulator) claude(b []byte) {
 			a.stopErr = &TurnError{Kind: StopAborted, Message: u}
 			return
 		}
-		a.instruction(text)
+		a.instruction(withoutPaste(text))
 	case "assistant":
 		if l.IsAPIErrorMessage {
 			errText, _, _ := claudeContentText(l.Message.Content)
