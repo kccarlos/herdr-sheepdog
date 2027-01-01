@@ -198,12 +198,14 @@ details.quiet { display: block; }
 /* A card that has just come rises, and takes no tap until it has stood still. */
 .came > * { animation: rise16 var(--move); }
 .came :is(.opts, .foot) { opacity: .45; }
+.came .opts :disabled { opacity: 1; }
 /* A browser that is not paired: the question and the way to answer it are one card. */
 #asks.locked { gap: 0; }
 #asks.locked > :has(> *:not([hidden])) { border-inline: 1px solid var(--line); background: var(--card); }
 #asks.locked > :nth-child(1 of :has(> *:not([hidden]))) { border-top: 1px solid var(--line); border-radius: 22px 22px 0 0; }
 #asks.locked > :nth-last-child(1 of :has(> *:not([hidden]))) { border-bottom: 1px solid var(--line); border-bottom-left-radius: 22px; border-bottom-right-radius: 22px; }
 #asks.locked :is(.ask, .note, .q) { border: 0; box-shadow: none; background: none; padding-bottom: 0; }
+#asks.locked .note > :not(.h) { display: none; } /* it cannot be pressed from here yet */
 .pair { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; }
 #pair-words { font-size: .9375rem; line-height: 1.25rem; }
 #pair-words code { font-size: .875rem; }
@@ -408,6 +410,7 @@ details.quiet { display: block; }
   #aside .part { margin-top: 26px; gap: 4px; }
   #aside .part:first-child { margin-top: 0; }
   #aside .trow { margin: 0 -4px; }
+  #aside .trow .cut:not(b) { white-space: normal; }
   #aside .nt small { display: none; }
   #aside .nt[open] small { display: block; }
   #aside .nt > summary { gap: 10px; padding: 4px 0; }

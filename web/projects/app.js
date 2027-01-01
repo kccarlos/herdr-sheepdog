@@ -74,7 +74,7 @@ async function act(path, body, { key = newIdempotencyKey(), method = 'POST', ms 
     return { error: `${host()} does not answer.`, lost: true };
   }
 }
-const why = (r) => [r.error, r.fix].filter(Boolean).map((s) => (/[.!?]$/.test(s) ? s : s + '.')).join(' ');
+const why = (r) => [r.error, r.fix].filter(Boolean).map(html.sentence).join(' ');
 
 /** Asks whether this browser is paired: on the computer itself it can look without. */
 async function look() {
