@@ -37,6 +37,7 @@ const (
 type codeState struct {
 	root string // the repository's top level
 	line string
+	pr   prSeen // pull_request.go
 }
 
 // codeStates holds the last look at each folder, and the folders that wait
@@ -48,10 +49,12 @@ type codeStates struct {
 	now   string   // the folder git looks at
 	moved []string // where agents stopped during that look
 	wake  chan struct{}
+	clock func() time.Time
+	asked map[string]time.Time // when gh was asked last; only lookAtCode's
 }
 
-func newCodeStates() *codeStates {
-	return &codeStates{seen: map[string]codeState{}, wake: make(chan struct{}, 1)}
+func newCodeStates(clock func() time.Time) *codeStates {
+	return &codeStates{seen: map[string]codeState{}, wake: make(chan struct{}, 1), clock: clock, asked: map[string]time.Time{}}
 }
 
 // covers reports whether what was seen from dir also tells of cwd ("": of
@@ -68,23 +71,23 @@ func within(dir, path string) bool {
 
 func atRest(s herdr.State) bool { return s == herdr.StateDone || s == herdr.StateIdle }
 
-// line is the line of agent a; none while any of agents works in the same
-// repository.
-func (c *codeStates) line(a state.Agent, agents []state.Agent) string {
+// of is what was seen for agent a; nothing while any of agents works in the
+// same repository.
+func (c *codeStates) of(a state.Agent, agents []state.Agent) codeState {
 	cwd := hc.LocalCwd(a.PaneID, a.Cwd)
 	if cwd == "" || !atRest(a.State) {
-		return ""
+		return codeState{}
 	}
 	c.mu.Lock()
 	st := c.seen[cwd]
 	c.mu.Unlock()
-	if st.line == "" || slices.ContainsFunc(agents, func(b state.Agent) bool {
+	if slices.ContainsFunc(agents, func(b state.Agent) bool {
 		other := hc.LocalCwd(b.PaneID, b.Cwd)
 		return b.State == herdr.StateWorking && other != "" && st.covers(cwd, other)
 	}) {
-		return ""
+		return codeState{}
 	}
-	return st.line
+	return st
 }
 
 // forget drops what is known of the repository that cwd is in: an agent
@@ -123,7 +126,7 @@ func (c *codeStates) next() (cwd string, ok bool) {
 	return c.now, true
 }
 
-// keep stores a look and reports whether the line of cwd changed. When an
+// keep stores a look and reports whether what cwd shows changed. When an
 // agent stopped in that repository meanwhile, the look may be older than its
 // work and is not kept; the stop has asked for its own.
 func (c *codeStates) keep(cwd string, st codeState) (changed bool) {
@@ -132,9 +135,20 @@ func (c *codeStates) keep(cwd string, st codeState) (changed bool) {
 	if slices.ContainsFunc(c.moved, func(dir string) bool { return st.covers(cwd, dir) }) {
 		return false
 	}
-	changed = c.seen[cwd].line != st.line
+	now, old := c.clock(), c.seen[cwd]
+	changed = old.line != st.line || old.pr.shown(now) != st.pr.shown(now)
 	c.seen[cwd] = st
 	return changed
+}
+
+// known is what is still known of the pull request at at.
+func (c *codeStates) known(cwd string, at prAt) prSeen {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if old := c.seen[cwd].pr; old.prAt == at {
+		return old
+	}
+	return prSeen{}
 }
 
 // watchCode looks at the folder of each agent that stops, until ctx ends.
@@ -191,12 +205,37 @@ func (s *Server) lookAtCode(ctx context.Context) {
 			if !ok {
 				break
 			}
-			start := s.deps.Now()
-			if s.code.keep(cwd, s.codeAt(ctx, cwd)) {
-				// Clients read /api/state again. No path and no line here.
-				s.log.Log(logSource, "agent.code_state", "", map[string]any{"dur_ms": s.deps.Now().Sub(start).Milliseconds()})
-			}
+			s.lookAt(ctx, cwd)
 		}
+	}
+}
+
+// lookAt is one look: git's line first, then GitHub's answer, which may take
+// longer.
+func (s *Server) lookAt(ctx context.Context, cwd string) {
+	start := s.deps.Now()
+	keep := func(st codeState) {
+		if s.code.keep(cwd, st) {
+			// Clients read /api/state again. No path and no line here.
+			s.log.Log(logSource, "agent.code_state", "", map[string]any{"dur_ms": s.deps.Now().Sub(start).Milliseconds()})
+		}
+	}
+	st := s.codeAt(ctx, cwd)
+	at := st.pr.prAt
+	known := s.code.known(cwd, at)
+	st.pr = known
+	keep(st)
+	if at == (prAt{}) {
+		return
+	}
+	seen, wait := s.code.lookAtPR(ctx, at)
+	switch {
+	case wait == 0:
+		st.pr = seen
+		keep(st)
+	case known == (prSeen{}):
+		// An agent worked since GitHub was asked: one more look when it may be.
+		time.AfterFunc(wait, func() { s.code.ask(cwd, false) })
 	}
 }
 
@@ -225,7 +264,17 @@ func (s *Server) codeAt(ctx context.Context, cwd string) codeState {
 	if err != nil || none != nil {
 		return codeState{}
 	}
-	return codeState{root: g.dir, line: codeLine(ctx, g)}
+	st := codeState{root: g.dir, line: codeLine(ctx, g)}
+	st.pr.prAt = g.prAt(ctx)
+	return st
+}
+
+// strict is g with more than the changes view's rules: no hooks, and no fetch
+// of the objects a partial clone lacks.
+func (g gitRunner) strict() gitRunner {
+	g.conf = []string{"core.hooksPath=/dev/null"}
+	g.env = []string{"GIT_NO_LAZY_FETCH=1", "GIT_ALLOW_PROTOCOL=none"}
+	return g
 }
 
 // plainName is a filter or branch name that can stand in an argument and on
@@ -235,10 +284,7 @@ var plainName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._/-]{0,39}$`)
 // codeLine says where the work in g's repository stands, "" when that is not
 // certain.
 func codeLine(ctx context.Context, g gitRunner) string {
-	// Beyond the changes view's rules: no hooks, and no fetch of the
-	// objects a partial clone lacks.
-	g.conf = []string{"core.hooksPath=/dev/null"}
-	g.env = []string{"GIT_NO_LAZY_FETCH=1", "GIT_ALLOW_PROTOCOL=none"}
+	g = g.strict()
 	filters, remotes, ok := g.configured(ctx)
 	if !ok {
 		return ""

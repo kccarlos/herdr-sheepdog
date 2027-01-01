@@ -45,6 +45,7 @@ test('a screen that breaks says so and throws nothing, so the call goes on', (t)
 test('the card of a stopped agent says where its code stands, and nothing when that is not certain', () => {
   const agent = (more) => nowList({ app: { agents: [{ pane_id: 'p', alias: 'billing', state: 'done', last_task: 'Fix it', attention: { group: 'done' }, ...more }] } });
   assert.match(agent({ code_state: '3 files <b>not committed' }), /Fix it<\/span><span class="mu sm cut">3 files &lt;b&gt;not committed<\/span>/);
+  assert.match(agent({ code_state: 'all on main', pull_request: { line: 'PR #12: <b>merged' } }), /<span class="mu sm cut">all on main<\/span><span class="mu sm cut">PR #12: &lt;b&gt;merged<\/span>/);
   assert.doesNotMatch(agent({}), /class="mu sm cut"/);
 });
 

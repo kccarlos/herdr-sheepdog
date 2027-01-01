@@ -133,7 +133,8 @@ narrow for that, the conversation makes room until you go back or press
   With herdr-core you can start agents and open spaces; the rest of this, and a
   new branch for an agent, needs herdr-tui.
 - **See where the code of a stopped agent stands**, in its row and on its page: files not
-  committed, commits not on main yet, or all on main. [When it says nothing](app-screens.md#agents).
+  committed, commits not on main yet, or all on main. With GitHub's `gh` signed in on that computer, also
+  how its pull request is doing; on its page, press that to open it. [When it says nothing](app-screens.md#agents).
 - **See what an agent changed:** **Changes** lists the files that are not
   committed in the whole repository its folder is in, also those another agent
   changed. Press one to see its lines. **Files** has everything in that folder,
