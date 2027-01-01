@@ -73,6 +73,7 @@ func (s *Supervisor) closeAgent(ctx context.Context, req brain.CloseRequest) (st
 	if reason != "" {
 		return refuse(reason, fmt.Errorf("%w: %s", brain.ErrNotPermitted, reason))
 	}
+	s.noteUserStop(req.PaneID)
 	if err := c.ClosePane(ctx, req.PaneID); err != nil {
 		s.log.Log(logSource, "supervisor.close_error", req.PaneID, map[string]any{"agent": aliasOr(row.Alias), "error": err.Error()})
 		if errors.Is(err, herdr.ErrPaneNotFound) {

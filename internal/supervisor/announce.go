@@ -1,6 +1,7 @@
 package supervisor
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"strings"
@@ -75,6 +76,11 @@ type announcement struct {
 	// shows the turn ended on an error or abort rather than finishing.
 	stopReason string
 	stopDetail string
+	// failed: it ended on an error. userStop: the user stopped it, set by
+	// announce.
+	failed, userStop bool
+	// notified: the phones were told already, in the code sentence.
+	notified bool
 	// screen is the pane read taken for the event, when one was.
 	screen string
 	// pending is the id of the answer_prompt this block created, when it
@@ -133,6 +139,7 @@ func (s *Supervisor) announce(ctx context.Context, a announcement) {
 		events = append(events, brain.PromiseEventBlocked)
 	}
 	kept := s.keepMatching(a.row.PaneID, events...)
+	a.userStop = !a.failed && (a.stopReason != "" || s.stoppedByUser(a.row.PaneID))
 	level := s.chattiness()
 	if s.mutedQuiet(ctx, a, kept) {
 		// The user muted this space's notifications and nothing here is owed
@@ -147,6 +154,11 @@ func (s *Supervisor) announce(ctx context.Context, a announcement) {
 		s.logMutedQuiet(a, level)
 		return
 	}
+	if a.failed {
+		// Whatever the voice makes of an error, the phone hears of it.
+		s.notify(a, kept, a.sentence)
+		a.notified = true
+	}
 	if s.brain == nil {
 		s.codePath(a, kept, level, "no_brain")
 		return
@@ -158,6 +170,7 @@ func (s *Supervisor) announce(ctx context.Context, a announcement) {
 		if a.kind != pushPromiseOnly {
 			s.log.Log(logSource, "supervisor.push_quiet", a.row.PaneID, map[string]any{"text": a.sentence, "chattiness": string(level)})
 		}
+		s.noteFinish(a, a.sentence)
 		return
 	}
 	infos := make([]brain.PromiseInfo, 0, len(kept))
@@ -270,12 +283,16 @@ func (s *Supervisor) applyResult(a announcement, kept []state.Promise, level Cha
 		if d.reason == "ceiling" {
 			s.log.Log(logSource, "supervisor.push_quiet", a.row.PaneID, map[string]any{"text": spoken, "chattiness": string(level)})
 		}
+		s.noteFinish(a, cmp.Or(spoken, a.sentence))
 		return
 	}
 	u := voiceUrgency(d.applied)
 	s.logKept(kept, a.event, spoken, u, "brain")
 	if u != voice.UrgencySilent {
 		s.promoteHeld(a)
+	}
+	if u == voice.UrgencySilent {
+		a.owed = false // not worth saying, so for the phones that asked for every finish
 	}
 	s.notify(a, kept, spoken)
 	// A queued announcement (the second of the held questions unmuting

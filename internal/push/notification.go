@@ -6,7 +6,8 @@ import "cmp"
 const (
 	KindApproval     = "approval"      // a pending answer-prompt action the app can answer
 	KindBlocked      = "blocked"       // an agent waiting at something with no answerable options
-	KindDone         = "done"          // a finish the user asked to hear about
+	KindDone         = "done"          // a finish
+	KindFailed       = "failed"        // an agent that stopped on an error or exited while busy
 	KindIdle         = "idle"          // an idle the user asked to hear about
 	KindDevicePaired = "device_paired" // a new device paired with this computer
 	// KindAssistantConnected: an assistant on the web may ask this computer now.
@@ -49,6 +50,9 @@ type Notification struct {
 	// active. Both go at priority 10: a kept promise is something the
 	// user asked to hear about, so it must not wait for power batching.
 	NeedsYou bool
+	// Finish marks a plain finish, which only the phones that asked for
+	// every finish get (Registration.Finishes).
+	Finish bool
 	// ExceptDevice skips the registrations of this paired device (the new
 	// one, for KindDevicePaired).
 	ExceptDevice string

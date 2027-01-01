@@ -42,6 +42,8 @@ final class PushTests: XCTestCase {
         XCTAssertEqual(request.url?.path, "/api/push/register")
         XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "application/json")
         XCTAssertEqual(String(decoding: request.httpBody ?? Data(), as: UTF8.self), #"{"device":"iPhone","environment":"sandbox","token":"abcd"}"#)
+        let finishes = try client.pushRegisterRequest(PushRegistration(token: "abcd", environment: .sandbox, finishes: true))
+        XCTAssertEqual(String(decoding: finishes.httpBody ?? Data(), as: UTF8.self), #"{"environment":"sandbox","finishes":true,"token":"abcd"}"#)
     }
 
     func testBannerRequestsMatchTheDaemonContract() async throws {
@@ -118,6 +120,10 @@ final class PushTests: XCTestCase {
         let relay = try await client.pushStatus()
         XCTAssertEqual(relay, PushStatus(enabled: true, devices: 1, mode: .relay))
         XCTAssertEqual(relay.canSend, true)
+        XCTAssertFalse(relay.finishChoice, "an older daemon has no choice to show")
+        StubProtocol.handler = { _ in (200, Data(#"{"enabled":true,"devices":1,"mode":"relay","finish_choice":true}"#.utf8)) }
+        let choice = try await client.pushStatus()
+        XCTAssertTrue(choice.finishChoice)
         XCTAssertEqual(relay.summary, "On · shared relay · 1 device")
         XCTAssertEqual(PushStatus(enabled: true, devices: 2, mode: .apns).summary, "On · your push key · 2 devices")
         XCTAssertFalse(PushStatus(enabled: true, mode: .off).canSend)

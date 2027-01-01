@@ -233,8 +233,8 @@ func TestSpaceMuteDecisions(t *testing.T) {
 		{name: "finish muted", event: "finish", level: Chatty, muted: true, wantVoice: 0, wantNote: 0, wantQuiet: true},
 		{name: "finish muted but a promise is kept", event: "finish", exception: "promise", level: Chatty, muted: true, wantVoice: 1, wantNote: 1},
 		{name: "finish unmuted promise", event: "finish", exception: "promise", level: Chatty, wantVoice: 1, wantNote: 1},
-		{name: "finish muted but the user's own instruction ended", event: "finish", exception: "owed", level: Quiet, muted: true, wantVoice: 1, wantNote: 0},
-		{name: "finish unmuted own instruction", event: "finish", exception: "owed", level: Quiet, wantVoice: 1, wantNote: 0},
+		{name: "finish muted but the user's own instruction ended", event: "finish", exception: "owed", level: Quiet, muted: true, wantVoice: 1, wantNote: 1},
+		{name: "finish unmuted own instruction", event: "finish", exception: "owed", level: Quiet, wantVoice: 1, wantNote: 1},
 	}
 	for _, withBrain := range []bool{false, true} {
 		for _, tc := range tests {

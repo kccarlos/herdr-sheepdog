@@ -64,7 +64,9 @@ Every screen and button: [App screens](app-screens.md). On a wide iPad you get
 ## Notifications
 
 When an agent needs you, your computer notifies the phone, even with the app
-closed. It also tells you when a [plan is handed over](commands.md#hand-over-a-plan);
+closed. It does the same when an agent fails: it stopped on an error, hit its usage
+limit or exited while it was busy. To hear of every finish too, open **⋯ ▸ Settings ▸
+Notifications** and choose **Also when an agent finishes**. It also tells you when a [plan is handed over](commands.md#hand-over-a-plan);
 tap that notification and the plan opens, also on a computer you are not talking to.
 **Approve** and **Decline** work from the notification, with your passcode. To silence a
 project, [mute its space](app-screens.md#notifications).

@@ -240,6 +240,18 @@ final class PushCoordinator: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
+    /// Settings ▸ Notifications: also when an agent finishes. Every computer is
+    /// told at once; one that is away is told when it is back, as it no
+    /// longer counts as registered.
+    var notifiesFinishes: Bool {
+        get { makeSettings().notifiesFinishes }
+        set {
+            makeSettings().notifiesFinishes = newValue
+            registrationState.reset()
+            Task { await register() }
+        }
+    }
+
     var mayShowWaiting: Bool { showsWaitingBanner && makeSettings().endpoint != nil }
 
     private func tell(_ id: String, _ call: BannerCall) async throws {
@@ -401,7 +413,7 @@ final class PushCoordinator: NSObject, UNUserNotificationCenterDelegate {
         let key = epochKey(for: id)
         let epoch = targetEpochs[key, default: 0]
         do {
-            let registration = PushRegistration(token: token, environment: Self.environment, device: UIDevice.current.name)
+            let registration = PushRegistration(token: token, environment: Self.environment, device: UIDevice.current.name, finishes: makeSettings().notifiesFinishes)
             let answer = try await onComputer(id, endpoint: endpoint) { try await $0.registerPushDevice(registration) }
             guard deviceToken == token,
                   targetEpochs[key, default: 0] == epoch,
@@ -701,6 +713,7 @@ final class PushCoordinator: NSObject, UNUserNotificationCenterDelegate {
 struct NotificationsSection: View {
     let push: PushCoordinator
     @State private var waitingBanner = true
+    @State private var finishes = false
 
     var body: some View {
         Section {
@@ -721,6 +734,23 @@ struct NotificationsSection: View {
             Text(PushPolicy.explanation(daemon: push.daemonStatus))
         }
         .task { await push.loadDaemonStatus() }
+        if push.daemonStatus?.finishChoice == true {
+            Section {
+                Picker("Notify me", selection: $finishes) {
+                    Text("When an agent needs me or fails").tag(false)
+                    Text("Also when an agent finishes").tag(true)
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+                .accessibilityIdentifier("push.finishes")
+                .onAppear { finishes = push.notifiesFinishes }
+                .onChange(of: finishes) { _, on in if on != push.notifiesFinishes { push.notifiesFinishes = on } }
+            } header: {
+                Text("Notify me")
+            } footer: {
+                Text("An agent fails when it stops on an error, hits its usage limit or exits while it was busy. A finish comes after a few quiet seconds, and several together come as one. You always hear about the work you asked for yourself. This goes for all your computers.")
+            }
+        }
         Section {
             Toggle("Show on the Lock Screen when an agent waits", isOn: $waitingBanner)
                 .accessibilityIdentifier("push.waitingBanner")

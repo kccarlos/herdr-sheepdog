@@ -37,11 +37,14 @@ public struct PushRegistration: Codable, Equatable, Sendable {
     public var token: String
     public var environment: PushEnvironment
     public var device: String?
+    /// Also notify when an agent finishes. Nil is no, as from an older app.
+    public var finishes: Bool?
 
-    public init(token: String, environment: PushEnvironment, device: String? = nil) {
+    public init(token: String, environment: PushEnvironment, device: String? = nil, finishes: Bool? = nil) {
         self.token = token
         self.environment = environment
         self.device = device
+        self.finishes = finishes
     }
 }
 
@@ -82,12 +85,20 @@ public struct PushStatus: Codable, Equatable, Sendable {
     public var devices: Int
     /// Nil for a mode this app does not know.
     public var mode: PushMode?
+    /// The daemon knows `PushRegistration.finishes`; an older one does not.
+    public var finishChoice: Bool
 
-    public init(enabled: Bool, reason: String? = nil, devices: Int = 0, mode: PushMode? = nil) {
+    enum CodingKeys: String, CodingKey {
+        case enabled, reason, devices, mode
+        case finishChoice = "finish_choice"
+    }
+
+    public init(enabled: Bool, reason: String? = nil, devices: Int = 0, mode: PushMode? = nil, finishChoice: Bool = false) {
         self.enabled = enabled
         self.reason = reason
         self.devices = devices
         self.mode = mode
+        self.finishChoice = finishChoice
     }
 
     public init(from decoder: Decoder) throws {
@@ -96,6 +107,7 @@ public struct PushStatus: Codable, Equatable, Sendable {
         reason = try c.decodeIfPresent(String.self, forKey: .reason)
         devices = try c.decodeIfPresent(Int.self, forKey: .devices) ?? 0
         mode = (try? c.decodeIfPresent(String.self, forKey: .mode)).flatMap { $0.flatMap(PushMode.init(rawValue:)) }
+        finishChoice = try c.decodeIfPresent(Bool.self, forKey: .finishChoice) ?? false
     }
 
     /// Sending works: enabled, and not in mode `off`.
@@ -119,7 +131,7 @@ public struct PushStatus: Codable, Equatable, Sendable {
 
 /// What a notification from the daemon carries (`aps` and `sheepdog`).
 public struct PushPayload: Equatable, Sendable {
-    /// `approval`, `blocked`, `done`, `idle`, …
+    /// `approval`, `blocked`, `failed`, `done`, `idle`, …
     public var kind: String
     public var paneID: String
     public var agent: String?
@@ -538,14 +550,14 @@ public enum PushPolicy {
     /// The footer under Settings ▸ Notifications.
     public static func explanation(daemon: PushStatus?) -> String {
         let always = "While the app is open and connected, approvals appear as cards and the voice tells you; during a voice session the Live Activity shows it on the Lock Screen and in the Dynamic Island."
-        let options = "Two ways to get notifications with the app closed: the shared relay (the daemon's default, no account needed) carries them end-to-end encrypted, so it sees this phone's push token, when a notification is sent, its size and whether it is an approval, never what it says; or build the app yourself and give your daemon your own push key, so it talks to Apple directly."
+        let options = "Two ways to get notifications with the app closed: the shared relay (the daemon's default, no account needed) carries them end-to-end encrypted, so it sees this phone's push token, when a notification is sent, its size and its kind (a question, a failure, a finish), never what it says; or build the app yourself and give your daemon your own push key, so it talks to Apple directly."
         guard let daemon, daemon.canSend else {
             return always + " Your daemon is not sending notifications now. " + options
         }
         let lead: String
         switch daemon.mode {
         case .relay:
-            lead = "Your daemon sends a notification when an agent needs you, even with the app closed, through the shared relay, end-to-end encrypted: the relay sees this phone's push token, when a notification is sent, its size and whether it is an approval, never what it says. Approvals can be answered from the notification."
+            lead = "Your daemon sends a notification when an agent needs you, even with the app closed, through the shared relay, end-to-end encrypted: the relay sees this phone's push token, when a notification is sent, its size and its kind (a question, a failure, a finish), never what it says. Approvals can be answered from the notification."
         case .apns:
             lead = "Your daemon sends a notification when an agent needs you, even with the app closed, straight to Apple with your own push key. Approvals can be answered from the notification."
         default:

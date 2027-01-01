@@ -9,6 +9,7 @@ public final class SettingsStore {
         static let hasBeenConfigured = "daemon.configured"
         static let talkMode = "voice.talkMode"
         static let waitingBanner = "push.waitingBanner"
+        static let notifiesFinishes = "push.finishes"
         /// Not "agentWindow.mode", of the time when the terminal was the default: who only looked at the
         /// chat and went back had "terminal" there.
         static let agentWindowMode = "agentWindow.view"
@@ -58,6 +59,14 @@ public final class SettingsStore {
     public var waitingBanner: Bool {
         get { defaults.object(forKey: Key.waitingBanner) as? Bool ?? true }
         set { defaults.set(newValue, forKey: Key.waitingBanner) }
+    }
+
+    /// A notification for every finish too, not only when an agent needs the
+    /// user or fails (off by default). Every computer gets it with the push
+    /// registration.
+    public var notifiesFinishes: Bool {
+        get { defaults.bool(forKey: Key.notifiesFinishes) }
+        set { defaults.set(newValue, forKey: Key.notifiesFinishes) }
     }
 
     /// Open mic (the default) or hold-to-talk.
