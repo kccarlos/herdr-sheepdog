@@ -198,6 +198,36 @@ func TestChatOfCodex(t *testing.T) {
 	)
 }
 
+// Catches: the whole session's tokens, or tokens without the 12,000 that Codex
+// leaves out, taken for the context; a count that says nothing, or an older page's,
+// taken for the newest; and news that do not bring the new one.
+func TestChatOfCodexSaysHowFullTheContextIs(t *testing.T) {
+	count := func(info string) string {
+		return `{"type":"event_msg","payload":{"type":"token_count","info":` + info + `,"rate_limits":null}}`
+	}
+	tokens := func(last, window string) string {
+		return count(`{"total_token_usage":{"total_tokens":900000},"last_token_usage":{"total_tokens":` + last + `},"model_context_window":` + window + `}`)
+	}
+	w := newChat(t, FormatCodex, `{"type":"event_msg","payload":{"type":"user_message","message":"Fix it"}}`, tokens("162000", "252000"))
+	check := func(p ChatPage, want string) {
+		t.Helper()
+		got, _ := json.Marshal(p.ContextUsed)
+		if string(got) != want {
+			t.Errorf("context used = %s, want %s", got, want)
+		}
+	}
+	p := w.get(ChatQuery{})
+	check(p, "62")
+	w.write(tokens("252001", "252000"), count("null"), tokens("0", "252000"), tokens("5", "null"))
+	from := p.Items[0].Line
+	p = w.get(ChatQuery{Rev: p.Rev, From: &from})
+	check(p, "100")
+	w.write(`{"type":"event_msg","payload":{"type":"agent_message","message":"Done"}}`, tokens("9000", "252000"))
+	p = w.get(ChatQuery{Rev: p.Rev, From: &from})
+	check(p, "0")
+	check(w.get(ChatQuery{Rev: p.Rev, Before: &p.Items[1].Line}), "null")
+}
+
 // Going back in Codex takes the turns away; when they are older than what the
 // client asked for, it gets the whole page anew.
 func TestChatGoesBack(t *testing.T) {

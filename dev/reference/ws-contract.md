@@ -1412,6 +1412,7 @@ and the terminal takes its place where this route has none to give.
 {
   "rev": "a1b2c3.18233",
   "more": true,
+  "context_used": 62,
   "items": [
     {"id": "17020.0", "line": 17020, "kind": "user", "at": "2026-12-26T09:00:00Z", "text": "Fix the total.",
      "images": [{"ref": "a1b2c3.17020.0", "name": "total.png"}]},
@@ -1429,6 +1430,12 @@ and the terminal takes its place where this route has none to give.
   items behind. `more`: there are older items. `from`, in an answer to
   `from=L`: these items take the place of the client's from this line on, not
   from `L`, because `L` is more than 16 MiB back.
+- `context_used`, optional, is how full the agent's context is, in percent, as
+  Codex shows it itself (without the 12,000 tokens that are always in it). Only
+  Codex has it: Claude Code's record does not have the size of the window. In an
+  answer to `from` its absence says nothing new, and the client keeps the last one;
+  the newest page or a `reset` without it means that it is not known. A page
+  before a line never has it.
 - Items are oldest first. `id` is unique and stays; `line` grows downwards,
   and several items can share one. `kind` is `user`, `assistant` (its `text`
   is Markdown), `thinking`, `tool` or `notice` (interrupted, compacted, an
@@ -1671,23 +1678,31 @@ No voice tool, orchestrator tool or assistant can open one or gets the list.
 ### Subscription left
 
 Feature `plan-usage`, for the line on New agent. `POST /api/usage/{kind}`
-(device-authenticated, no body; a POST because it starts a program) answers `{"windows": [{"minutes": 300, "left": 62,
+(device-authenticated, no body; a POST because it can start a program) answers `{"windows": [{"minutes": 300, "left": 62,
 "resets_at": "2026-12-31T14:10:00Z"}, {"minutes": 10080, "model": "Fable", …}]}`:
 what is left, in percent, of each limit of the user's own subscription with that
 kind, and when it starts again. `minutes` is the limit's length (300 is 5 hours,
 10080 a week); a client leaves out a length it has no word for. `model` is there
-when the limit is for one model only. A client writes the words, in its own time
-zone, and never makes anything wait for the answer.
+when the limit is for one model only. `as_of`, the same on every window, is there
+when the numbers are not of now but of that time: from an hour on a client says how
+old they are. A client writes the words, in its own time zone, and never makes
+anything wait for the answer.
 
-Only `claude` has windows today. `windows` is `[]`, never an error, for another
+`claude` and `codex` have windows today. `windows` is `[]`, never an error, for another
 kind and when it is not known: no Claude Code, no sign-in with a plan, an older
-Claude Code, a failed run. A window whose `resets_at` has passed is left out.
+Claude Code, a failed run, no Codex record with limits. A window whose
+`resets_at` has passed is left out.
 
-The daemon runs `claude -p /usage` (`internal/cli/usage.go`) and reads only the
-structured [`usage_report`](https://code.claude.com/docs/en/agent-sdk/typescript#sdkusagereport)
+For `claude` the daemon runs `claude -p /usage` (`internal/cli/usage.go`) and
+reads only the structured [`usage_report`](https://code.claude.com/docs/en/agent-sdk/typescript#sdkusagereport)
 of its answer, which Anthropic calls experimental. It does so only when asked, one
 run at a time, for at most 15 seconds, and uses the answer, also "not known", for 5
 minutes. `cli.usage` in the log says how the run ended, without the numbers.
+
+For `codex` it runs nothing (`internal/cli/codexusage.go`): Codex writes the limits
+into its session record with every answer, and the daemon reads the last 1 MiB of at
+most the five records written last, for the newest limits of the plan itself. `as_of`
+is when Codex wrote them. A record without limits, as with an API key, gives `[]`.
 
 ## Spaces
 

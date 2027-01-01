@@ -522,6 +522,18 @@ test('pictures that come meanwhile leave the one looked at, and lost ones are pa
   assert.equal(p.img.src, undefined);
 });
 
+// Catches: a line for an agent whose record does not say it, one that goes away with news that do not, and the last conversation's under another one.
+test('how full the context is stays until the record says another, and goes with its conversation', async (t) => {
+  const p = page(t, () => [200, { rev: 'a', items: [item(1, 'user')], context_used: 0 }]);
+  const shown = async (got) => { p.answer = () => [200, got]; await p.wait(4000); const el = p.els['agent-chat-context']; return el.hidden ? '' : el.textContent; };
+  await p.wait(0);
+  assert.equal(p.els['agent-chat-context'].textContent, 'Context 0% used');
+  assert.equal(await shown({ rev: 'b', items: [item(1, 'user'), item(2, 'assistant')], context_used: 62 }), 'Context 62% used');
+  assert.equal(await shown({ rev: 'c', items: [item(2, 'assistant')] }), 'Context 62% used');
+  assert.equal(await shown({ rev: 'c', unchanged: true }), 'Context 62% used');
+  assert.equal(await shown({ rev: 'd', reset: true, items: [item(1, 'user')] }), '');
+});
+
 test('one picture alone has no arrows', async (t) => {
   const p = await large(t, [item(1, 'assistant', { images: [{ ref: '2.0', name: '2.0.png' }] })]);
   assert.deepEqual([p.prev.hidden, p.next.hidden], [true, true]);

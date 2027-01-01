@@ -84,6 +84,7 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 .add { color: var(--done); } .del { color: var(--danger); }
 /* The chat of an agent. The rows are its children, so that one can change alone. */
 #agent-chat { position: relative; flex: 1; display: flex; flex-direction: column; min-height: 0; }
+#agent-chat-context { margin: 0; padding: 6px 16px 0; text-align: center; }
 #agent-chat-rows { display: flex; flex-direction: column; gap: 12px; padding: 14px max(16px, (100% - 46rem) / 2) 20px; }
 #agent-chat-rows:focus-visible { outline-offset: -3px; }
 #agent-chat-rows > * { flex: none; }

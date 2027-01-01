@@ -24,6 +24,14 @@ struct AgentChatView: View {
     var body: some View {
         VStack(spacing: 0) {
             if let stale = chat.stale { line(stale, id: "agentChat.stale", button: false) }
+            if let used = chat.contextUsed {
+                Text(verbatim: "Context \(used)% used")
+                    .font(.caption)
+                    .foregroundStyle(Theme.muted)
+                    .padding(.horizontal, 14)
+                    .padding(.top, 6)
+                    .accessibilityIdentifier("agentChat.context")
+            }
             ZStack(alignment: .bottomTrailing) {
                 if chat.isEmpty {
                     nothing

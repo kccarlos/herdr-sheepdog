@@ -42,11 +42,12 @@ export function fromLine(items) {
 /** The conversation after an answer. asked: what was asked for, { from } or { before }. */
 export function fold(chat, got, { from, before } = {}) {
   const items = got.items || [], more = Boolean(got.more);
-  if (got.reset || (from === undefined && before === undefined)) return { rev: got.rev, items, more };
+  const context = got.context_used === undefined ? {} : { context: got.context_used }; // without one the last stays
+  if (got.reset || (from === undefined && before === undefined)) return { rev: got.rev, items, more, ...context };
   // The rev stays: what is new since then was not in this answer.
   if (before !== undefined) return { ...chat, items: [...items.filter((it) => it.line < before), ...chat.items], more };
   if (got.unchanged) return { ...chat, rev: got.rev };
-  return { ...chat, rev: got.rev, items: [...chat.items.filter((it) => it.line < (got.from ?? from)), ...items] };
+  return { ...chat, ...context, rev: got.rev, items: [...chat.items.filter((it) => it.line < (got.from ?? from)), ...items] };
 }
 
 /** The conversation without its oldest items when there are many. A line stays whole: before names lines. */
@@ -299,6 +300,8 @@ export function createChat({ state, authedFetch, tell, changed }) {
       if (above) box.scrollTop = box.scrollHeight - below; // what is being read stays where it is
       if (box.scrollHeight <= box.clientHeight) end = true; // all of it shows
     }
+    $('agent-chat-context').textContent = chat.context === undefined ? '' : 'Context ' + chat.context + '% used';
+    $('agent-chat-context').hidden = chat.context === undefined;
     if (end) toEnd();
     else if (back) box.scrollTop = top; // Safari forgets it when it hides it
     $('agent-chat-end').hidden = end;

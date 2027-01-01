@@ -18,7 +18,7 @@ import (
 // usageFresh is how long an answer, also "not known", is used again.
 const usageFresh = 5 * time.Minute
 
-// planUsage keeps the last answer. mu is held while Claude Code runs, so that
+// planUsage keeps Claude Code's last answer. mu is held while it runs, so that
 // only one does: who asks meanwhile waits for the same answer.
 type planUsage struct {
 	mu      sync.Mutex
@@ -44,10 +44,15 @@ func (s *Server) handleUsage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	windows := []cli.UsageWindow{}
-	if r.PathValue("kind") == string(cli.Claude) && s.deps.PlanUsage != nil {
-		// The run goes on when the sheet closes: its answer is kept.
-		ctx := context.WithoutCancel(r.Context())
-		windows = append(windows, s.usage.get(s.deps.Now, func() []cli.UsageWindow { return s.deps.PlanUsage(ctx, cli.Claude) })...)
+	if s.deps.PlanUsage != nil {
+		switch kind := cli.Backend(r.PathValue("kind")); kind {
+		case cli.Claude:
+			// The run goes on when the sheet closes: its answer is kept.
+			ctx := context.WithoutCancel(r.Context())
+			windows = append(windows, s.usage.get(s.deps.Now, func() []cli.UsageWindow { return s.deps.PlanUsage(ctx, kind) })...)
+		case cli.Codex: // a look at some files, so nothing is kept
+			windows = append(windows, s.deps.PlanUsage(r.Context(), kind)...)
+		}
 		now := s.deps.Now()
 		windows = slices.DeleteFunc(windows, func(u cli.UsageWindow) bool { return !u.ResetsAt.After(now) })
 	}
