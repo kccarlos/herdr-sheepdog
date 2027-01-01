@@ -38,6 +38,9 @@ public enum ProjectRow: Equatable, Identifiable, Sendable {
     case leadWorks
     /// The end of a project that is ready.
     case foot(results: Int, notes: Int)
+    /// With the largest text, the line under the title and what waits for the owner scroll with the
+    /// conversation: every answer can be reached.
+    case line, ask
 
     public var id: String {
         switch self {
@@ -48,13 +51,15 @@ public enum ProjectRow: Equatable, Identifiable, Sendable {
         case .youCanLeave: "leave"
         case .leadWorks: "works"
         case .foot: "foot"
+        case .line: "line"
+        case .ask: "ask"
         }
     }
 
     /// Something happened, not a label around it.
     var isContent: Bool {
         switch self {
-        case .youCanLeave, .leadWorks, .foot, .held: false
+        case .youCanLeave, .leadWorks, .foot, .held, .line, .ask: false
         default: true
         }
     }
@@ -82,6 +87,7 @@ public enum ProjectRow: Equatable, Identifiable, Sendable {
         case .youCanLeave: "You can leave."
         case .leadWorks: "The lead is working"
         case let .foot(results, notes): Self.footWords(results: results, notes: notes)
+        case .line, .ask: ""
         }
     }
 
@@ -109,8 +115,11 @@ public struct ProjectStory: Equatable, Sendable {
     public var detail: ProjectDetail
     public var held: HeldMessage?
     public var unsent: [ProjectUnsent]
+    /// The largest text: the line and the question are rows.
+    public var hasAllInText: Bool
 
-    public init(detail: ProjectDetail, held: HeldMessage? = nil, unsent: [ProjectUnsent] = []) {
+    public init(detail: ProjectDetail, held: HeldMessage? = nil, unsent: [ProjectUnsent] = [], hasAllInText: Bool = false) {
+        self.hasAllInText = hasAllInText
         self.detail = detail
         self.held = held
         self.unsent = unsent
@@ -150,7 +159,32 @@ public struct ProjectStory: Equatable, Sendable {
         /// The steps behind each folded line: it is open by any of them.
         var folds: [String: Set<String>] = [:]
 
+        /// The space over each row: more where another one begins to speak.
+        var gaps: [String: Double] = [:]
+
         public init() {}
+
+        public func gap(over row: String) -> Double? { gaps[row] }
+
+        fileprivate mutating func measure() {
+            var before: AgentChatRow?
+            for row in rows {
+                gaps[row.id] = before.map { Self.gap(row, after: $0) } ?? 8
+                before = row
+            }
+        }
+
+        /// 28 over the owner's words, 20 over a result, 12 inside what one of them says, 16 otherwise.
+        private static func gap(_ row: AgentChatRow, after before: AgentChatRow) -> Double {
+            switch row {
+            case .user, .sent, .project(.unsent), .project(.held): return 28
+            case .project(.result): return 20
+            case .project(.included): return 4
+            case .prose: if case .prose = before { return 12 } else { return 16 }
+            case .pictures: return 8
+            default: return 16
+            }
+        }
 
         /// `open` after a tap on `row`.
         public func toggled(_ row: String, open: Set<String>) -> Set<String> {
@@ -245,6 +279,12 @@ public struct ProjectStory: Equatable, Sendable {
         if head.isReady, head.results > 0 || !detail.notes.isEmpty {
             page.rows.append(.project(.foot(results: head.results, notes: detail.notes.count)))
         }
+        if hasAllInText {
+            // Right over the last message, where the page opens.
+            page.rows.insert(.project(.line), at: page.lastMessage.flatMap { id in page.rows.firstIndex { $0.id == id } } ?? page.rows.endIndex)
+            page.rows.append(.project(.ask))
+        }
+        page.measure()
         return page
     }
 }

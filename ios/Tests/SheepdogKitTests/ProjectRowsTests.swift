@@ -142,6 +142,18 @@ final class ProjectRowsTests: XCTestCase {
         XCTAssertEqual(projectRows(page.rows).last?.words, "4 results, 2 notes")
     }
 
+    /// Catches a question that cannot be reached with the largest text, where the page opens at the last message.
+    func testWithTheLargestTextTheLineAndTheQuestionAreRows() {
+        let made = rows([said(1, "Working.", 1), said(2, "And?", 2, by: .user), said(3, "Keep the blog?", 3)]) { $0.hasAllInText = true }
+        XCTAssertEqual(made.map(\.id), ["prose.1.0", "item.2", "project.line", "prose.3.0", "project.ask"])
+    }
+
+    func testMoreSpaceWhereAnotherOneSpeaks() {
+        let story = ProjectStory(detail: ProjectDetail(head: ProjectHead(id: "p", name: "P", lead: .init(state: .idle))))
+        let page = story.page(ProjectSamples.log(AgentChatPage(rev: "r", items: [said(1, "One.", 1), said(2, "Two.", 2), said(3, "And?", 3, by: .user)])))
+        XCTAssertEqual(page.rows.map { page.gap(over: $0.id) }, [8, 12, 28])
+    }
+
     /// Catches a fold that opens with a tap and does not close again.
     func testAFoldOpensAndCloses() {
         let story = ProjectStory(detail: ProjectDetail(head: ProjectHead(id: "p", name: "P", lead: .init(state: .idle))))

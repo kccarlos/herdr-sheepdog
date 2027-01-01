@@ -104,7 +104,7 @@ public struct FolderFailure: Error, Equatable, Sendable {
 public enum FolderPicker {
     /// What the chosen folder is for.
     public enum Purpose: String, Sendable, Hashable {
-        case space, agent, shell
+        case space, agent, shell, project
 
         public var title: String { "New \(rawValue)" }
     }
