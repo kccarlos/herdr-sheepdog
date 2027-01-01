@@ -24,3 +24,15 @@ export function onlySteadyTouches(root) {
     e.preventDefault();
   }, true);
 }
+
+/** After `rest()` no click by a finger or a mouse does anything for `ms`: the page has changed
+ *  under it. Keys go on. */
+export function createRest(root, ms) {
+  let until = -Infinity;
+  root.addEventListener('click', (e) => {
+    if (e.detail === 0 || e.timeStamp >= until) return; // detail 0: a key
+    e.stopPropagation();
+    e.preventDefault();
+  }, true);
+  return (now = performance.now()) => { until = now + ms; };
+}

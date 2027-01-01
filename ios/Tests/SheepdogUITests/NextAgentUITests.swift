@@ -36,12 +36,16 @@ final class NextAgentUITests: UITestCase {
         XCTAssertEqual(app.descendants(matching: .any)["approval.answered"].label, "You chose No")
         XCTAssertFalse(app.buttons["question.blog.option.1"].exists, "nothing opens by itself")
 
-        // Three taps on the line: the first opens the next agent, the others land on its card.
+        // Three taps on the line: the first opens the next agent, the others land on its page, where
+        // the keys of its terminal come (regression: one opened More keys).
         tapSettled(line, "Next", times: 3)
         XCTAssertTrue(app.buttons["question.blog.option.1"].waitForExistence(timeout: 15), "blog's page with its question")
         XCTAssertFalse(line.exists)
         XCTAssertEqual(work.answerBodies().count, 1, "only the first tap answered")
         XCTAssertEqual(home.answerBodies().count, 0, "no tap answered the next agent")
+
+        XCTAssertFalse(app.navigationBars["More keys"].exists, "no tap pressed a key of the next agent")
+        XCTAssertEqual(home.agentInputBodies().count, 0, "nothing was sent to the next agent")
 
         // Back goes to the list, not through pay.
         tapWhenTappable(app.navigationBars.buttons.element(boundBy: 0), "Back")

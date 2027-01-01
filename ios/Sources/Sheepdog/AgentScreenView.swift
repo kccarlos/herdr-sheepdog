@@ -250,6 +250,8 @@ private struct AgentWindowContent: View, Equatable {
     /// The window's height above the keyboard (`FloatingQuestions.area`).
     @State private var questionArea: CGFloat = 0
     @FocusState private var promptFocused: Bool
+    /// Opened by the line after an answer: a second tap on that line must press no key here.
+    @State private var arrives: Bool
 
     init(agent: Agent, computer: String? = nil, pane: PaneChrome?, onSwitch: @escaping (String) -> Void, model: SessionViewModel,
          inputs: AgentWindowInputs, coordinatorPage: FactoryCoordinatorPage?, draft: PromptDraft) {
@@ -263,6 +265,7 @@ private struct AgentWindowContent: View, Equatable {
         self.draft = draft
         let paneID = agent.paneID
         _box = State(initialValue: LazyWindow { AgentWindowController(paneID: paneID, computer: computer) })
+        _arrives = State(initialValue: model.navigation.opensNext == AgentWindowRoute(paneID: paneID, computer: computer))
         _choice = State(initialValue: AgentWindowChoice(remembered: model.settings.agentWindowMode, needsTerminal: Self.needsTerminal(inputs), viewOnly: inputs.live.isViewOnly))
     }
 
@@ -368,6 +371,13 @@ private struct AgentWindowContent: View, Equatable {
             } else {
                 controls
             }
+        }
+        .allowsHitTesting(!arrives)
+        .task {
+            guard arrives else { return }
+            model.navigation.opensNext = nil
+            try? await Task.sleep(for: .milliseconds(Settling.milliseconds))
+            arrives = false
         }
         // The whole window, which the card's own size cannot change.
         .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded() } action: { questionArea = $0 }

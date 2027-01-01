@@ -9,7 +9,7 @@ import { createEditFull, fitEdit } from './edit.js';
 import { createHeld } from './held.js';
 import { createLater, movable, movedFoot, movedPage } from './later.js';
 import { createNext } from './next.js';
-import { onlySteadyTouches } from './steady.js';
+import { createRest, onlySteadyTouches } from './steady.js';
 import { callView, clock, conversationRows, nameOf, nextSteps, nobodyAnswers, WAITS_SAYS, waitsElsewhere } from './model.js';
 import { onThisComputer } from './pairing.js';
 import { conversationList, demoNote, nowList, otherQuestions, put, questionCard, searchList } from './screens.js';
@@ -230,6 +230,7 @@ export function createUI({ calls, state, approvals, openCard, misread, say, load
     const pane = next.pane();
     if (!pane) return;
     next.end();
+    rest(); // a second click on the line was not meant for what stands there now
     go('agent/' + encodeURIComponent(pane), { focus: true });
   }
 
@@ -441,6 +442,7 @@ export function createUI({ calls, state, approvals, openCard, misread, say, load
   window.addEventListener('resize', () => { fitCommand($('approvals')); fitEdit($('approvals')); });
   followKeyboard();
   onlySteadyTouches(document);
+  const rest = createRest(document, SETTLE_MS);
   // A question card or the keyboard makes it shorter: that is not the reader scrolling up.
   let tall = 0;
   $('chat').addEventListener('scroll', () => { const c = $('chat'); if (c.clientHeight === tall) atEnd = c.scrollHeight - c.scrollTop - c.clientHeight < 60; });

@@ -68,7 +68,9 @@ struct NextLine: View {
         willOpen()
         model.afterAnswer.end(place)
         let computer = next.key.computerID == model.currentComputerID ? nil : next.key.computerID
-        openWindow(.next(AgentWindowRoute(paneID: next.paneID, computer: computer)))
+        let route = AgentWindowRoute(paneID: next.paneID, computer: computer)
+        model.navigation.opensNext = route
+        openWindow(.next(route))
     }
 
     /// The look of a voice call's line about the others (`CallOthersLine`).
