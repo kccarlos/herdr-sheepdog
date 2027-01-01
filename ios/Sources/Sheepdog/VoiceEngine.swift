@@ -395,7 +395,7 @@ final class VoiceEngine {
             send(.flush)
         case .error:
             if let text = message.displayErrorMessage { send(.daemonError(text)) }
-        case .transcript, .screen, .screenError, .card:
+        case .transcript, .screen, .screenError, .card, .call:
             host?.voiceEngine(self, control: message)
         case .voiceCommand:
             switch VoiceCommandAction.resolve(message) {

@@ -975,6 +975,8 @@ final class SessionViewModel: ObservableObject {
                 voice.stop()
             case .disconnect:
                 disconnect()
+            case .endCall:
+                break // no calls yet
             case let .openAgent(id):
                 // What a tap on an agent's notification does.
                 PushCoordinator.shared.focus(paneID: id)

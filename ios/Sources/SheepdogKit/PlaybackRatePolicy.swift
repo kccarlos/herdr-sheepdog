@@ -22,6 +22,10 @@ public struct PlaybackProfile: Equatable, Sendable {
     public static let gemini = PlaybackProfile(floorMilliseconds: 150, ceilingMilliseconds: 500)
     public static let openAI = PlaybackProfile(floorMilliseconds: 400, ceilingMilliseconds: 2_000)
 
+    /// While a voice call is on: an agent's sound comes at real time, about
+    /// 180 ms in each piece (dev/reference/ws-contract.md "Voice calls").
+    public static let call = PlaybackProfile(floorMilliseconds: 250, ceilingMilliseconds: 800)
+
     /// The profile for a `/ws` `status.provider` value. Unknown or absent
     /// providers get Gemini's.
     public static func forProvider(_ provider: String?) -> PlaybackProfile {

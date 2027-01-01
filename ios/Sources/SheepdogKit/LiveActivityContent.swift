@@ -100,6 +100,44 @@ public struct LiveActivityContent: Codable, Hashable, Sendable {
     /// False from a daemon that does not say.
     public var waitingOnly = false
 
+    /// The voice call that is on: the agent is heard, not Sheepdog, so it has
+    /// the banner. Local only; no daemon pushes it.
+    public var call: Call?
+
+    /// A voice call to an agent, as the banner shows it. No ring: the banner
+    /// cannot follow a voice.
+    public struct Call: Codable, Hashable, Sendable {
+        public var name: String
+        public var program: String
+        public var since: Date
+        /// Nobody hears the person: muted, paused, or no connection.
+        public var micOff: Bool
+
+        public init(name: String, program: String, since: Date, micOff: Bool) {
+            self.name = LiveActivityContent.clip(name, to: LiveActivityContent.nameLimit) ?? name
+            self.program = program
+            self.since = since
+            self.micOff = micOff
+        }
+
+        public var letter: String { VoiceCallWords.letter(name) }
+        /// "Paused. blog can’t hear you": the same for muted, since only the
+        /// app opens the microphone again.
+        public var pausedLine: String { "Paused. \(VoiceCallWords.subject(name)) can’t hear you" }
+        public static let pausedHint = "Open Sheepdog to go on"
+        public var islandTitle: String { "On a call with \(name)" }
+        public var accessibilityLabel: String {
+            micOff ? "\(pausedLine). \(Self.pausedHint)" : VoiceCallWords.onCall(name: name, program: program)
+        }
+    }
+
+    /// The same banner while `call` is on.
+    public func during(_ call: Call?) -> LiveActivityContent {
+        var out = self
+        out.call = call
+        return out
+    }
+
     /// AES-256-GCM output as the daemon seals notifications: `c` is the
     /// ciphertext with the tag appended, `n` the nonce, standard base64.
     public struct Sealed: Codable, Hashable, Sendable {
@@ -421,7 +459,7 @@ extension LiveActivityContent {
 
 extension LiveActivityContent {
     enum CodingKeys: String, CodingKey {
-        case phase, muted, holdToTalk = "hold", talking, computer, rows, waiting, working, done, sealed, waitingOnly = "waiting_only"
+        case phase, muted, holdToTalk = "hold", talking, computer, rows, waiting, working, done, sealed, waitingOnly = "waiting_only", call
     }
 
     /// Lenient where it costs nothing: ActivityKit drops a whole update
@@ -443,5 +481,6 @@ extension LiveActivityContent {
             sealed: try? c.decodeIfPresent(Sealed.self, forKey: .sealed)
         )
         waitingOnly = try c.decodeIfPresent(Bool.self, forKey: .waitingOnly) ?? false
+        call = (try? c.decodeIfPresent(Call.self, forKey: .call)) ?? nil
     }
 }

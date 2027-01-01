@@ -80,6 +80,18 @@ public struct SessionCore: Equatable, Sendable {
         /// A desktop hold-to-talk unmuted the microphone; its release
         /// returns to mute unless the user explicitly changed mute.
         public var remotePTTUnmuted = false
+        /// A voice call is on. It is always open mic: hold-to-talk holds the
+        /// orb, which is Sheepdog's and not there (`VoiceCallCore`).
+        public var inCall = false
+        /// The call keeps the microphone shut, whatever the user's mute says:
+        /// another agent's question is open, or the call's state is not known
+        /// yet. The user's mute is not touched, so it is as before afterwards.
+        public var held = false
+
+        /// Nothing leaves the microphone.
+        public var off: Bool { muted || held }
+        /// How the microphone works now.
+        var mode: TalkMode { inCall ? .openMic : talkMode }
     }
 
     /// What the player is doing.
@@ -130,7 +142,7 @@ public struct SessionCore: Equatable, Sendable {
 
     /// What the daemon should believe about mute right now.
     public var daemonMute: Bool {
-        MuteSync.daemonMute(intent: mic.muted, suspended: suspension.backgroundSuspended)
+        MuteSync.daemonMute(intent: mic.off, suspended: suspension.backgroundSuspended)
     }
 
     /// The audio engine should be capturing (muted or not: mute only drops
@@ -352,6 +364,8 @@ public struct SessionCore: Equatable, Sendable {
             }
             mic.talkMode = mode
             mic.holding = false
+            // In a call it counts from its end on (`callChanged`).
+            if mic.inCall { break }
             if mode == .holdToTalk {
                 // Not holding *is* muted in this mode; a real mute on top
                 // would make the orb do nothing.
@@ -366,13 +380,33 @@ public struct SessionCore: Equatable, Sendable {
             // A muted client sends no silence transitions (the contract's
             // "mute and silence are independent"): muting resets the gate,
             // and the unmute tells the daemon where it stands.
-            guard !mic.muted else { break }
+            guard !mic.off else { break }
             connection.socketGateClosed = closed
             effects.append(.send(.silence(closed, speechEndMs: speechEndMs)))
             // The gate is the app's speech detector: open on speech (or a
             // hold), closed after the hangover. Muting reports the gate
             // open without any speech, hence the mute check.
-            setShepherdSpeaking(!closed && !mic.muted, &effects)
+            setShepherdSpeaking(!closed && !mic.off, &effects)
+
+        case let .callChanged(on, micHeld):
+            guard on != mic.inCall || micHeld != mic.held else {
+                derive = false
+                break
+            }
+            let wasOff = mic.off
+            if on != mic.inCall, mic.talkMode == .holdToTalk {
+                mic.holding = false
+                // Mute is hidden in hold-to-talk: one from the call would stay.
+                if !on { mic.muted = false }
+                effects.append(.setManualGate(on ? nil : false))
+            }
+            mic.inCall = on
+            mic.held = micHeld
+            connection.socketMuted = daemonMute
+            if mic.off != wasOff {
+                if mic.off { closeMicrophone(&effects) } else { openMicrophone(&effects) }
+                mic.gateClosed = false
+            }
 
         case let .simulatedGate(closed):
             mic.gateClosed = closed
@@ -567,38 +601,50 @@ public struct SessionCore: Equatable, Sendable {
 
     private mutating func setMuted(_ requested: Bool, _ effects: inout [SessionEffect]) {
         // Hold-to-talk hides Mute: a mute there could never be undone.
-        let muted = MuteSync.intent(requested: requested, talkMode: mic.talkMode)
+        let muted = MuteSync.intent(requested: requested, talkMode: mic.mode)
         guard muted != mic.muted else { return }
         mic.muted = muted
         connection.socketMuted = daemonMute
-        if muted {
-            // Stop the source first, so no frame can follow the message.
-            effects.append(.setCaptureMuted(true))
-            effects.append(.send(.mute(true)))
-            setShepherdSpeaking(false, &effects)
-        } else {
-            // Tell the daemon first, so it does not drop the first frames.
-            effects.append(.send(.mute(daemonMute)))
-            // Muting reset the gate to open without telling the daemon; if
-            // it last heard "closed", say "open" now, so the two agree.
-            if connection.socketGateClosed {
-                connection.socketGateClosed = false
-                effects.append(.send(.silence(false)))
+        // Held by a call, the microphone is shut either way: this is what it
+        // comes back to.
+        if !mic.held {
+            if muted {
+                closeMicrophone(&effects)
+            } else {
+                // The user asking is as good as iOS giving the audio back.
+                suspension.engineStopped = false
+                openMicrophone(&effects)
             }
-            effects.append(.setCaptureMuted(false))
-            // The user asking is as good as iOS giving the audio back.
-            suspension.engineStopped = false
-            // Capture starts on the running engine now, not on the
-            // daemon's status echo; start the engine if it is not up.
-            startAudioIfNeeded(&effects)
+            mic.gateClosed = false
         }
-        mic.gateClosed = false
         effects.append(.haptic(.tap))
+    }
+
+    private mutating func closeMicrophone(_ effects: inout [SessionEffect]) {
+        // Stop the source first, so no frame can follow the message.
+        effects.append(.setCaptureMuted(true))
+        effects.append(.send(.mute(true)))
+        setShepherdSpeaking(false, &effects)
+    }
+
+    private mutating func openMicrophone(_ effects: inout [SessionEffect]) {
+        // Tell the daemon first, so it does not drop the first frames.
+        effects.append(.send(.mute(daemonMute)))
+        // Muting reset the gate to open without telling the daemon; if
+        // it last heard "closed", say "open" now, so the two agree.
+        if connection.socketGateClosed {
+            connection.socketGateClosed = false
+            effects.append(.send(.silence(false)))
+        }
+        effects.append(.setCaptureMuted(false))
+        // Capture starts on the running engine now, not on the
+        // daemon's status echo; start the engine if it is not up.
+        startAudioIfNeeded(&effects)
     }
 
     /// Starts a hold-to-talk, whether the orb or the daemon asked.
     private mutating func beginHold(_ effects: inout [SessionEffect]) -> Bool {
-        guard mic.talkMode == .holdToTalk, !mic.holding, voiceBar.orbAction == .holdToTalk else {
+        guard mic.mode == .holdToTalk, !mic.holding, voiceBar.orbAction == .holdToTalk else {
             return false
         }
         // Talking over the voice stops it.
@@ -710,6 +756,8 @@ public enum SessionEvent: Equatable, Sendable {
     case status(WSMessage)
     /// The daemon's `flush`.
     case flush
+    /// What a voice call does to the microphone (`VoiceCallCore.micHeld`).
+    case callChanged(on: Bool, micHeld: Bool)
     /// The daemon's `error`.
     case daemonError(String)
     /// The `/ws` protocol handshake moved.
