@@ -1,0 +1,61 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { projectRows, story, weave } from './rows.js';
+
+const sample = (name) => JSON.parse(readFileSync(new URL(`../../internal/projects/testdata/${name}.json`, import.meta.url), 'utf8'));
+const view = sample('view');
+const ev = (n, kind, run, say, more) => ({ n, at: `2027-01-02T10:00:${String(n).padStart(2, '0')}Z`, kind, run, say, ...more });
+const html = (events, items = [], more = {}) => story({ ...view, events, ...more }, items, false).map((it) => it.html || it.text);
+
+for (const c of sample('rows')) {
+  test('the chat and the events in one order, as the app has them: ' + c.name, () => {
+    assert.deepEqual(weave(c.chat, c.events, c.more).map((r) => (r.item ? { chat: r.item.id } : { event: r.event.n })), c.rows);
+  });
+}
+
+test('starts in a row are one row, also when the lead’s own commands stand between; words begin another', () => {
+  const command = { id: 'c', line: 1, kind: 'tool', at: '2027-01-02T10:00:02Z', tool: { title: "'/opt/bin/sheepdog' project start", state: 'done' } };
+  const words = { id: 'w', line: 2, kind: 'assistant', at: '2027-01-02T10:00:04Z', text: 'Words' };
+  const got = html([ev(1, 'started', 't1', ''), ev(3, 'started', 't2', ''), ev(5, 'started', 't3', '')], [command, words]);
+  assert.equal(got.length, 3);
+  assert.match(got[0], /Started 2 threads/);
+  assert.match(got[2], /Started New header/);
+  // A command of the lead that failed is not hidden.
+  assert.equal(html([], [{ ...command, tool: { ...command.tool, state: 'failed' } }]).length, 1);
+});
+
+test('a question of a thread and the lead’s answer are one row; an answer without one stays', () => {
+  const asked = ev(1, 'asked', 't5', 'Try the contact form asked the lead: May I?');
+  const got = html([asked, ev(2, 'told', 't5', 'The lead answered.'), ev(3, 'told', 't5', 'The lead wrote to it.')]);
+  assert.equal(got.length, 2);
+  assert.match(got[0], /asked, the lead answered[^]*<p>May I\?<\/p>/);
+  assert.match(got[1], /The lead wrote to/);
+  assert.doesNotMatch(html([asked])[0], /the lead answered/);
+});
+
+test('a thread that returned twice has one card, and the lead’s check changes it in place', () => {
+  const events = [ev(1, 'returned', 't1', ''), ev(2, 'returned', 't1', ''), ev(3, 'checked', 't1', 'Checked by the lead: opened both pages.')];
+  const got = html(events);
+  assert.equal(got.length, 2);
+  assert.doesNotMatch(got[0], /class="result"/);
+  assert.match(got[1], /class="result"[^]*Checked by the lead: opened both pages/);
+});
+
+test('"2 results went with it" stands under your words, also when the record has them a moment later', () => {
+  const mine = { id: 'u', line: 1, kind: 'user', at: '2027-01-02T10:00:05Z', text: 'How far?' };
+  for (const n of [4, 5, 6]) assert.deepEqual(html([ev(n, 'included', 'l1', '', { count: 2 })], [mine]).map((h) => h.replace(/<[^>]+>/g, '')), ['How far?', '2 results went with it']);
+});
+
+test('an unknown kind shows its own sentence, and the first lead draws no line', () => {
+  const got = html([ev(1, 'lead', 'l1', 'The lead started.'), ev(2, 'lead', 'l2', 'New lead from here.'), ev(3, 'later', '', 'Something else.')]);
+  assert.equal(got.length, 2);
+  assert.match(got[0], /A fresh lead from here/);
+  assert.match(got[1], /Something else/);
+});
+
+test('your goal is the first bubble only where the conversation begins', () => {
+  const keys = (more) => projectRows({ items: [{ id: 'a', line: 1, kind: 'assistant', text: 'x' }], more, known: true, sent: [] }, { view }).map((r) => r.key);
+  assert.ok(keys(false).includes('igoal'));
+  assert.ok(!keys(true).includes('igoal'));
+});

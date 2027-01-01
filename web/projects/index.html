@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Projects · Sheepdog</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="format-detection" content="telephone=no">
+<meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="/static/tokens.css">
+<link rel="stylesheet" href="/static/fonts.css">
+<link rel="stylesheet" href="/static/shared.css">
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+<link rel="icon" type="image/png" sizes="32x32" href="/static/favicon-32.png">
+<link rel="stylesheet" href="/voice/dialog.css">
+<link rel="stylesheet" href="/voice/scan.css">
+<link rel="stylesheet" href="/voice/app.css">
+<link rel="stylesheet" href="/projects/style.css">
+<script type="module" src="/projects/app.js"></script>
+</head>
+<body>
+<p id="news" class="sr" role="status"></p>
+<header class="site">
+  <span class="logo" aria-hidden="true"></span><span class="wordmark">sheepdog</span><span class="page-name">projects</span>
+  <nav aria-label="Pages"><a href="/voice">Voice</a><a href="/factory">Factory</a></nav>
+</header>
+<p id="offline" class="lost" role="status" hidden></p>
+
+<section id="gate" class="gate" aria-live="polite" hidden>
+  <h1 id="gate-title"></h1>
+  <p id="gate-text" class="mu"></p>
+  <button type="button" id="gate-reload" class="pill pri" hidden>Reload the page</button>
+  <div id="gate-scan"></div>
+  <p id="gate-paste" class="mu" hidden>Without the camera, <a href="/voice">open the app</a> and paste a pairing link there.</p>
+</section>
+
+<div id="main" class="pj" data-v="wait">
+  <nav id="list" class="list-col" aria-label="Projects">
+    <h1 id="list-title" tabindex="-1">Projects</h1>
+    <a id="new-link" class="pill" href="#new"><svg class="g" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>New project</a>
+    <div id="heads"></div>
+    <a id="archived-link" class="trow more" href="#archived" hidden><svg class="g" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v4H3zM5 9v10h14V9M10 13h4"/></svg><span id="archived-words" class="grow"></span><svg class="g g-right" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>
+  </nav>
+
+  <main class="middle">
+    <form id="new" class="new" hidden>
+      <div class="newbar"><a id="new-cancel" class="act" href="#">Cancel</a><p class="cut">New project</p></div>
+      <div class="new-in">
+        <h1><label for="goal" id="new-title">What should be done?</label></h1>
+        <p class="lede mu">Give a goal to one agent. It splits the work and brings the results back here.</p>
+        <div class="goalbox" id="goalbox">
+          <textarea id="goal" rows="3" maxlength="4000" placeholder="For example: Move the garden site to the new theme and check every page." aria-describedby="goal-error"></textarea>
+          <div class="where">
+            <span class="where-label" aria-hidden="true">Where</span>
+            <div class="folder" id="folderbox"><svg class="g" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><select id="folder" aria-label="Where: the folder" aria-describedby="folder-error"></select><svg class="g g-down" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></div>
+            <button id="start" class="pill pri">Start</button>
+          </div>
+        </div>
+        <input id="folder-path" aria-label="The path of the folder" placeholder="/Users/you/code/garden" autocomplete="off" autocapitalize="off" spellcheck="false" hidden>
+        <div id="folder-error" class="refused" role="alert"></div>
+        <div id="goal-error" class="refused" role="alert"></div>
+        <div id="new-pair"></div>
+        <p id="new-note" class="small-note mu"></p>
+        <details id="more"><summary class="act" id="more-words">Change agent or name</summary>
+          <div class="fields">
+            <label>Agent<select id="kind"></select></label>
+            <label>Name<input id="name" maxlength="40" autocomplete="off"></label>
+            <label id="model-row" hidden>Model<select id="model"></select></label>
+          </div>
+          <div id="more-error" class="refused" role="alert"></div>
+        </details>
+      </div>
+    </form>
+
+    <section id="page" class="page" aria-labelledby="title" hidden>
+      <div class="phead">
+        <a id="to-list" class="ib" href="/projects" aria-label="All projects"><svg class="g" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
+        <h1 id="title" tabindex="-1"></h1>
+        <div id="line" class="line"><span id="line-sign"></span><span id="line-words" class="cut"></span><button type="button" id="line-open" aria-expanded="false" aria-controls="drop" aria-label="Threads and results"><svg class="g g-down" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></div>
+        <details id="menu" class="menu"><summary class="ib" aria-label="More"><svg class="g" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01"/></svg></summary><div id="menu-body"></div></details>
+      </div>
+      <div class="talkbox">
+        <div id="drop" class="drop" hidden></div>
+        <div id="agent-chat"><p id="agent-chat-context" hidden></p><div id="agent-chat-rows" role="log" aria-live="off" aria-label="Conversation with the lead" tabindex="0"></div><button type="button" id="agent-chat-end" class="pill" data-chat="end" hidden>Jump to latest<svg class="g g-down" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></div>
+      </div>
+      <div class="dockcol">
+        <div id="asks">
+          <div id="cards"></div>
+          <div id="notice"></div>
+          <div id="dock-pair"></div>
+        </div>
+        <div id="tray" aria-label="Files that go with your message" hidden></div>
+        <form id="composer" class="composer">
+          <button type="button" id="attach" class="ib" aria-label="Add a picture or a file"><svg class="g" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+          <input type="file" id="file" multiple hidden>
+          <div class="field"><textarea id="words" rows="1" aria-label="Message the lead" enterkeyhint="send"></textarea><button id="send" aria-label="Send"><span><svg class="g" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></span></button></div>
+        </form>
+        <p id="shut" class="shut" hidden></p>
+      </div>
+    </section>
+    <section id="none" class="nothing" hidden></section>
+  </main>
+
+  <aside id="aside" aria-label="Threads, results and notes"></aside>
+
+  <dialog id="sheet" aria-labelledby="sheet-title">
+    <div class="shead"><h1 id="sheet-title" tabindex="-1" autofocus></h1><button type="button" id="sheet-close" class="ib" aria-label="Close this view"><span><svg class="g" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></span></button></div>
+    <div id="sheet-scroll">
+      <div id="sheet-body"></div>
+      <form id="note-form" class="fields" hidden><label>A fact that every thread gets<textarea id="note-words" rows="3" maxlength="300"></textarea></label><label class="tick"><input type="checkbox" id="note-pin">Pin it, so that it comes first</label><button class="pill pri">Add the note</button></form>
+      <form id="set-form" class="fields" hidden><label>Name<input id="set-name" maxlength="40" autocomplete="off"></label><label>Threads at once<select id="set-atonce"></select></label><p id="set-note" class="mu sm"></p><button class="pill pri">Save</button></form>
+      <p id="sheet-error" class="bad" role="alert"></p>
+    </div>
+    <div id="sheet-foot"></div>
+  </dialog>
+</div>
+
+<form id="pair" class="pair" hidden>
+  <p id="pair-words"></p>
+  <div class="pairrow"><input id="pair-code" aria-label="Pairing code" placeholder="Pairing code" autocomplete="one-time-code" autocapitalize="off" spellcheck="false"><button id="pair-go" class="pill pri">Pair</button></div>
+  <p id="pair-error" class="bad" role="alert"></p>
+  <button type="button" id="pair-other" class="act" hidden>No Sheepdog menu-bar app?</button>
+</form>
+
+<div id="toast" class="toast-row" role="status" hidden><span id="toast-words" class="grow"></span><button type="button" id="toast-act"></button></div>
+
+<dialog id="chat-picture" class="card-dialog" aria-labelledby="chat-picture-title">
+  <form method="dialog" class="card-head">
+    <div><h2 id="chat-picture-title" aria-live="polite"></h2></div>
+    <button type="button" id="chat-picture-prev" class="turn" aria-label="Previous picture" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button type="button" id="chat-picture-next" class="turn" aria-label="Next picture" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+    <button value="close">Done</button>
+  </form>
+  <img id="chat-picture-img" alt="">
+</dialog>
+</body>
+</html>
