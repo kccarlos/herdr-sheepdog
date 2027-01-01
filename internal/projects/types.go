@@ -471,6 +471,10 @@ type Run struct {
 	Why     string   `json:"why,omitempty"`
 	Result  *Result  `json:"result,omitempty"`
 	Checked *Checked `json:"checked,omitempty"`
+
+	// Args are the StartSpec.Args for Host.Reopen. The engine fills them for
+	// that call only; they are not in the record.
+	Args []string `json:"-"`
 }
 
 // Brief is a thread's task.
