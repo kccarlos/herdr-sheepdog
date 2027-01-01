@@ -20,7 +20,7 @@ final class AgentChatControllerTests: XCTestCase {
             .init(page: { ask in
                 self.asked.append(ask)
                 return try self.answers.isEmpty ? AgentChatPage(rev: "same", unchanged: true) : self.answers.removeFirst().get()
-            }, picture: { _ in throw URLError(.badURL) }, describe: { _ in "It did not answer." })
+            }, picture: { _ in throw URLError(.badURL) }, files: { _ in [:] }, describe: { _ in "It did not answer." })
         }
     }
 

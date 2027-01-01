@@ -282,6 +282,15 @@ extension DaemonClient {
         return try decodeFilesReply(FileListing.self, data: data, response: response)
     }
 
+    /// `GET …/files?check=`: which of `paths`, as an agent wrote them, are files this folder shows,
+    /// each with its path from the folder. An older daemon answers with a list: none.
+    public func checkFiles(_ scope: FileScope, paths: [String]) async throws -> [String: String] {
+        struct Reply: Decodable { let found: [String: String]? }
+        let request = try filesRequest(encodedPath: scope.basePath, query: paths.map { ("check", $0) })
+        let (data, response) = try await perform(request)
+        return try decodeFilesReply(Reply.self, data: data, response: response).found ?? [:]
+    }
+
     /// `GET …/files/{path}`: a text's characters, or an image's or binary
     /// file's kind and size.
     public func file(_ scope: FileScope, path: String) async throws -> FileContent {

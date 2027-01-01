@@ -2239,6 +2239,21 @@ never names a folder, only a path relative to the daemon's: clean, with
   counts the ones that would have matched), and stops at 20,000 entries
   seen, 200 matches or 2 s with `truncated: true`.
 
+**Check.** With one or more `check=<path>`, the list route answers instead which of
+those paths are files that a read would open, so that a client links only to those
+(the file names in an agent's chat):
+
+```jsonc
+// ?check=docs/report.md&check=%2FUsers%2Fme%2Fshop%2Fa.go&check=.env&check=gone.md
+{"found": {"docs/report.md": "docs/report.md", "/Users/me/shop/a.go": "a.go"}}
+```
+
+A path is relative to the folder, absolute, or `~/…`; the value is the path to
+read it with. Only a regular file under the rails below is in `found`: no folder,
+nothing outside, nothing sensitive. At most 50 paths are looked at. A client
+sends a path without its `:line`. Nothing is logged. An older daemon ignores
+`check` and answers a list, which has no `found`.
+
 **One file.** `path` is the file's `path` from a list, slashes unescaped.
 JSON unless `?raw=1`:
 

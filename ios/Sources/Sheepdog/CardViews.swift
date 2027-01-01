@@ -316,6 +316,9 @@ struct MarkdownBlocksView: View {
         self.image = image
     }
 
+    /// In an agent's chat: the paths that are files (`ChatFiles.linked`).
+    @Environment(\.chatFiles) private var chatFiles
+
     var body: some View {
         Group {
             if lazy {
@@ -334,7 +337,8 @@ struct MarkdownBlocksView: View {
     }
 
     private func inline(_ text: String) -> AttributedString {
-        MarkdownRenderer.inline(text, keepingPaths: keepsPathsWhole)
+        let out = MarkdownRenderer.inline(text, keepingPaths: keepsPathsWhole)
+        return chatFiles.map { ChatFiles.linked(out, found: $0) } ?? out
     }
 
     @ViewBuilder
@@ -405,12 +409,23 @@ struct CodeBlockView: View {
     }
 }
 
+extension EnvironmentValues {
+    /// The files an agent's chat links to, as written → from its folder; nil outside a chat.
+    @Entry var chatFiles: [String: String]? = nil
+}
+
 /// A table that never truncates: a grid when it fits the width, else one
 /// small card per row with each value under its column's name (a narrow
 /// phone, a wide table, or the accessibility text sizes).
 struct MarkdownTableView: View {
     let table: MarkdownRenderer.Table
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.chatFiles) private var chatFiles
+
+    private func inline(_ text: String) -> AttributedString {
+        let out = MarkdownRenderer.inline(text)
+        return chatFiles.map { ChatFiles.linked(out, found: $0) } ?? out
+    }
 
     var body: some View {
         Group {
@@ -447,7 +462,7 @@ struct MarkdownTableView: View {
         Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
             GridRow {
                 ForEach(Array(table.header.enumerated()), id: \.offset) { column, title in
-                    Text(MarkdownRenderer.inline(title))
+                    Text(inline(title))
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(Theme.muted)
                         .fixedSize()
@@ -465,7 +480,7 @@ struct MarkdownTableView: View {
                 }
                 GridRow {
                     ForEach(Array(row.enumerated()), id: \.offset) { column, value in
-                        Text(MarkdownRenderer.inline(value))
+                        Text(inline(value))
                             .font(.subheadline)
                             .fontWeight(column == 0 ? .medium : .regular)
                             .fixedSize()
@@ -491,15 +506,15 @@ struct MarkdownTableView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(Array(row.enumerated()), id: \.offset) { column, value in
                         if column == 0 {
-                            Text(MarkdownRenderer.inline(value.isEmpty ? "—" : value))
+                            Text(inline(value.isEmpty ? "—" : value))
                                 .font(.subheadline.weight(.semibold))
                                 .fixedSize(horizontal: false, vertical: true)
                         } else if !value.isEmpty {
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(MarkdownRenderer.inline(column < table.header.count ? table.header[column] : ""))
+                                Text(inline(column < table.header.count ? table.header[column] : ""))
                                     .font(.caption.weight(.medium))
                                     .foregroundStyle(Theme.muted)
-                                Text(MarkdownRenderer.inline(value))
+                                Text(inline(value))
                                     .font(.subheadline)
                                     .fixedSize(horizontal: false, vertical: true)
                             }

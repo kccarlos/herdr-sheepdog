@@ -347,7 +347,10 @@ to the background.
   the last 300 lines again, and so does coming back to the app.
   Page Up on a hardware keyboard and VoiceOver's three-finger scroll move
   through the same lines. **Long-press** selects
-  text to copy; ⋯ ▸ Copy screen copies what is on screen.
+  text to copy; ⋯ ▸ Copy screen copies what is on screen. A **tap on a web
+  address** (http or https) shows all of it, with **Open** and **Copy link**.
+  Nothing opens before that. An address such as `localhost` is on the computer,
+  not on your phone, and the app says so.
 - **The keys** under the terminal send esc, tab, the arrows and return straight
   to the agent. Control-C is at the top of **···** (More keys), under Interrupt,
   and goes at once; esc already stops Claude and Codex. In a shell window
@@ -435,6 +438,14 @@ read, or when the agent waits for something that only its terminal can answer.
 - **Pictures** show under the message: those in the conversation, and picture
   files on your computer that the agent names by their path. Tap one to see it
   full screen, and swipe sideways for the one before or after it.
+- **Files.** A file the agent names in a reply, as `code` or a link, is a link when
+  it is in the agent's folder. Tap it to read it, as in [Files](#files); with a line
+  number (`src/app.go:42`) it opens at that line. A name stays plain text when there
+  is no such file, when Files does not show it (outside the folder, or hidden for
+  safety), or when Files is off.
+- **Quote.** Long-press a message and tap **Quote**. It goes into the prompt field
+  as `>` lines, after what you already typed, and you write under it. A long
+  message is cut to its first 12 lines or 600 characters.
 - The prompt field, attachments, approvals and **Stop** work as in the terminal.
   When the agent waits for something that only its terminal can answer, a line
   above the field opens it. What you send a busy agent shows as sent until the

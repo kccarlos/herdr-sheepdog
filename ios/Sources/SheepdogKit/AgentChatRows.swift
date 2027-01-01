@@ -56,6 +56,8 @@ public struct AgentChatWords: Equatable, Sendable {
     public let head: String?
     /// What the assistant wrote.
     public let pieces: [[MarkdownRenderer.Block]]
+    /// What in the assistant's words could be a file's path.
+    public let paths: [String]
 
     static let headLines = 12, headCharacters = 520
     static let pieceBlocks = 8, pieceCharacters = 1_600
@@ -64,7 +66,9 @@ public struct AgentChatWords: Equatable, Sendable {
         self.item = item
         text = Self.withoutPictureLines(item.text ?? "", item.images)
         head = item.kind == .user ? Self.head(of: text) : nil
-        pieces = item.kind == .assistant ? Self.pieces(of: MarkdownRenderer.blocks(text)) : []
+        let blocks = item.kind == .assistant ? MarkdownRenderer.blocks(text) : []
+        pieces = Self.pieces(of: blocks)
+        paths = ChatFiles.candidates(in: blocks)
     }
 
     /// Nil for a text that is shown whole: a little over the limit is no reason to fold.

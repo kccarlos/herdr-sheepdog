@@ -110,8 +110,24 @@ func filesError(w http.ResponseWriter, err error) {
 // filesListTimeout bounds one list or search, as changesTimeout bounds git.
 const filesListTimeout = changesTimeout
 
+// filesCheckMax bounds the paths one check looks at.
+const filesCheckMax = 50
+
+// checkFiles answers which of the asked paths are files a read would open,
+// each with its path from the folder: what a client may show as a link.
+func checkFiles(root *files.Root, asked []string) map[string]string {
+	found := map[string]string{}
+	for _, p := range asked[:min(len(asked), filesCheckMax)] {
+		if rel, ok := root.Find(p); ok {
+			found[p] = rel
+		}
+	}
+	return found
+}
+
 // handleFilesList is GET …/files?path=&q=: a folder's list, or with q a
-// search of the names under it.
+// search of the names under it, or with check= which of those paths are
+// files.
 func (s *Server) handleFilesList(w http.ResponseWriter, r *http.Request) {
 	if !s.deps.Files {
 		writeJSON(w, http.StatusForbidden, map[string]string{"reason": "files_off", "error": "file browsing is disabled on this computer"})
@@ -123,6 +139,10 @@ func (s *Server) handleFilesList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = root.Close() }()
+	if asked := r.URL.Query()["check"]; len(asked) > 0 {
+		writeJSON(w, http.StatusOK, map[string]any{"found": checkFiles(root, asked)})
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), filesListTimeout)
 	defer cancel()
 	rel := r.URL.Query().Get("path")

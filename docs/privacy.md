@@ -335,7 +335,9 @@ them: its event log records only that a window or shell opened and closed
 shown. The **Chat** of an agent and its last message are read from the agent's own
 session record when you look, masked for secrets, and sent only to your paired
 device; so are the pictures it holds or names by their path, unmasked, and how full the agent's
-context is. Nothing of it is kept or logged. What you type in **Search agents** is looked for on
+context is. Nothing of it is kept or logged. To make links of the files that a reply
+names, the app and the web page send those names back to that computer, which says which
+are files in the agent's folder; nothing of this is kept or logged. What you type in **Search agents** is looked for on
 your device and in the same records on your paired computers, never by an AI
 service; a line of each chat that has the words comes back, masked, and neither
 is kept or logged. When you type **/** to a Claude Code agent, your computer reads the names and

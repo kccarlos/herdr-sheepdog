@@ -103,7 +103,7 @@ final class SwiftTermGrid: TerminalGrid, TerminalDelegate {
 ///   view is disabled, and `scroll(lines:)` moves it on herdr-core);
 /// - tap → `onTap` with the cell (`term-mouse`); SwiftTerm's single, double
 ///   and triple taps are disabled, so a tap never pops the keyboard or a
-///   menu;
+///   menu; a tap on a web address goes to `onLink` instead;
 /// - pinch → a new font size, applied when the pinch ends (the view scales
 ///   as a preview meanwhile), so a pinch costs one `term-resize`;
 /// - long-press stays SwiftTerm's: Select or Select All, drag to extend,
@@ -143,6 +143,8 @@ public final class SwiftTermSurface: NSObject, TerminalSurface {
     public var onFontSizeChange: ((CGFloat) -> Void)?
     public var onScroll: ((_ lines: Int) -> Void)?
     public var onTap: ((_ col: Int, _ row: Int) -> Void)?
+    /// A tap on a web address: it goes here, not to the program. Unset, it is a tap like any other.
+    public var onLink: ((URL) -> Void)?
     /// The history moved, also by SwiftTerm itself (Page Up on a keyboard): look at `readsBack`.
     public var onMove: (() -> Void)?
     /// VoiceOver's three-finger scroll, one screen. False: there is nothing further that way.
@@ -364,7 +366,20 @@ public final class SwiftTermSurface: NSObject, TerminalSurface {
             return
         }
         let cell = self.cell(at: recognizer.location(in: terminalView))
+        if let onLink, let url = link(col: cell.col, row: cell.row) {
+            onLink(url)
+            return
+        }
         onTap?(cell.col, cell.row)
+    }
+
+    /// The web address drawn at a cell of the screen. SwiftTerm's own lookup is not public, so it is
+    /// read from the rows; an address hidden under other words (OSC 8) is not found.
+    func link(col: Int, row: Int) -> URL? {
+        let rows = terminalView.terminalStateSnapshot().visibleRows.map {
+            TerminalLink.Row(text: $0.text, widths: $0.cellWidths, wrapped: $0.isWrapped)
+        }
+        return TerminalLink.url(col: col, row: row, in: rows)
     }
 
     /// The screen's cell at a point of the terminal view, whose own

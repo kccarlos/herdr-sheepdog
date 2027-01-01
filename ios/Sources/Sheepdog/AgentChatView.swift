@@ -17,6 +17,11 @@ struct AgentChatView: View {
     let noChat: () -> Void
     /// A session without a terminal of its own, that takes no words here.
     var viewOnly = false
+    /// Reads the files the replies name, from the agent's folder, and that folder's name.
+    let files: BrowserServices
+    let folderName: String
+    /// Puts a message's words into the field.
+    let quote: (String) -> Void
 
     @Environment(\.scenePhase) private var scenePhase
     @State private var viewed: AgentChatItem.Picture?
@@ -49,6 +54,16 @@ struct AgentChatView: View {
             await chat.run(source)
         }
         .onChange(of: isWorking, initial: true) { chat.agentWorks(isWorking) }
+        .onChange(of: viewOnly, initial: true) { chat.canQuote = !viewOnly }
+        .onChange(of: chat.quoted) {
+            guard let words = chat.quoted else { return }
+            chat.quoted = nil
+            quote(words)
+        }
+        .sheet(item: Bindable(chat).openedFile) { file in
+            AgentChatFileSheet(file: file, folderName: folderName, services: files)
+                .presentationSizing(.page)
+        }
         .onChange(of: chat.phase) { if chat.phase.isWithoutChat(terminalShows: terminalShows) { noChat() } }
         // The computer answers again: the chat gets its chance before the terminal takes its place.
         .onChange(of: terminalShows) { if terminalShows, case .failed = chat.phase { chat.retry() } }
@@ -147,5 +162,35 @@ struct AgentChatView: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("agentChat.needsTerminal.open")
+    }
+}
+
+/// A file a reply names, in the file browser's viewer. A link in a document opens its file here too.
+private struct AgentChatFileSheet: View {
+    let file: ChatFile
+    let folderName: String
+    let services: BrowserServices
+
+    /// The file a document's link led to; nil for the one the reply names.
+    @State private var linked: String?
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let path = linked ?? file.path
+        NavigationStack {
+            FileViewer(
+                path: path, rootName: folderName, services: services, change: nil, openDiff: { _ in },
+                openPath: { linked = $0 }, onBack: linked == nil ? nil : { linked = nil }, showChanges: nil,
+                line: linked == nil ? file.line : nil
+            )
+            .id(path)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Done") { dismiss() }
+                        .accessibilityIdentifier("agentChat.file.done")
+                }
+            }
+        }
+        .tint(Theme.primaryText)
     }
 }

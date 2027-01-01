@@ -1690,6 +1690,7 @@ final class SessionViewModel: ObservableObject {
         return AgentChatController.Source(
             page: { ask in try await daemon { try await $0.agentChat(paneID: paneID, ask) } },
             picture: { ref in try await daemon { try await $0.agentChatImage(paneID: paneID, ref: ref) } },
+            files: { paths in try await daemon { try await $0.checkFiles(.agent(paneID: paneID), paths: paths) } },
             describe: { self.requestFailure($0, for: id).message }
         )
     }
