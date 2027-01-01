@@ -322,6 +322,7 @@ const (
 	MaxDecide     = 300
 	MaxOptions    = 4
 	MaxOptionText = 80
+	MaxReason     = 400
 	MaxState      = 1000
 	MaxAsk        = 500
 	MaxBlocked    = 500
@@ -346,6 +347,9 @@ const (
 	WakeItems      = 10
 	WakeChars      = 12000
 )
+
+// MaxHeadSay is the most characters of Head.Say.
+const MaxHeadSay = 120
 
 // Times.
 const (
@@ -386,6 +390,8 @@ type Project struct {
 	Archived  bool       `json:"archived"`
 	Hold      string     `json:"hold"`
 	HoldSince *time.Time `json:"hold_since"`
+	// HoldUntil is when the quota of HoldQuota starts again, nil: not known.
+	HoldUntil *time.Time `json:"hold_until,omitempty"`
 	// Stop is how the last Stop all went, until Continue.
 	Stop   *StopResult `json:"stop,omitempty"`
 	AtOnce int         `json:"at_once"`
@@ -410,6 +416,9 @@ type Project struct {
 	// Told is the last event behind "3 threads returned", so that a restart
 	// neither repeats nor loses it.
 	Told int64 `json:"told,omitempty"`
+	// ReadyAt is Head.ReadyAt. It is kept, since a look at the terminal changes
+	// the state of an agent at rest.
+	ReadyAt *time.Time `json:"ready_at,omitempty"`
 }
 
 // Last are the last numbers given.
@@ -547,6 +556,7 @@ type Decision struct {
 	At      time.Time `json:"at"`
 	Text    string    `json:"text"`
 	Options []string  `json:"options"`
+	Reason  string    `json:"reason,omitempty"` // why the lead asks
 	Answer  string    `json:"answer"`
 	Closed  bool      `json:"closed"`
 }
@@ -600,6 +610,8 @@ type Event struct {
 	Kind string    `json:"kind"`
 	Run  string    `json:"run"`
 	Say  string    `json:"say"`
+	// Count is the number of reports of included, left out for every other kind.
+	Count int `json:"count,omitempty"`
 }
 
 // Kept is the reply to a command, for a repeat of it.
@@ -624,6 +636,17 @@ type Head struct {
 	NeedsYou int         `json:"needs_you"`
 	Threads  HeadThreads `json:"threads"`
 	LastAt   time.Time   `json:"last_at"` // of the last event
+	// OpenDecision is the oldest open decision.
+	OpenDecision *OpenDecision `json:"open_decision,omitempty"`
+	// Say is the first sentence of the state note, cut to MaxHeadSay.
+	Say string `json:"say,omitempty"`
+	// ReadyAt is when everything was done: the last thread and the lead ended
+	// their turns. It is there only while nothing is open, nothing waits and
+	// there is no hold.
+	ReadyAt *time.Time `json:"ready_at,omitempty"`
+	// HoldUntil is when the quota starts again, only with HoldQuota and only
+	// when the program said it. Line has its own words.
+	HoldUntil *time.Time `json:"hold_until,omitempty"`
 }
 
 // HeadLead is the present lead. PaneID is its last terminal, also when the
@@ -700,6 +723,7 @@ type OpenDecision struct {
 	At      time.Time `json:"at"`
 	Text    string    `json:"text"`
 	Options []string  `json:"options"`
+	Reason  string    `json:"reason,omitempty"` // why the lead asks
 }
 
 // Waiting is what has not reached the lead yet.
@@ -721,6 +745,12 @@ const (
 type StopResult struct {
 	Stopped    []string     `json:"stopped"`
 	NotStopped []NotStopped `json:"not_stopped"`
+	// Roles has the role of each run in the two lists.
+	Roles map[string]string `json:"roles"`
+	// Done of Of turns are ended or given up on. Stop all still runs while Done
+	// is below Of, and the lists are filled when it is over.
+	Done int `json:"done"`
+	Of   int `json:"of"`
 }
 
 // NotStopped is a run whose turn was not seen to end.

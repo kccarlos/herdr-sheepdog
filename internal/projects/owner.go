@@ -290,6 +290,7 @@ func (e *Engine) say(ctx context.Context, dev, id string, w Words, done func(*Pr
 			d.done = func(p *Project, r *Run) {
 				if included > 0 {
 					p.event(EventIncluded, r.ID, count(included, "report", "reports")+" included.", e.now())
+					p.Events[len(p.Events)-1].Count = included
 				}
 			}
 			return d, nil
@@ -571,7 +572,7 @@ func (e *Engine) stopAll(ctx context.Context, id string) error {
 		if p.Stop == nil {
 			p.Stop = &StopResult{}
 		}
-		p.Stop.Stopped, p.Stop.NotStopped = list(p.Stop.Stopped), []NotStopped{}
+		p.Stop.Stopped, p.Stop.NotStopped, p.Stop.Roles = list(p.Stop.Stopped), []NotStopped{}, map[string]string{}
 		for i := range p.Runs {
 			r := &p.Runs[i]
 			switch {
@@ -584,6 +585,14 @@ func (e *Engine) stopAll(ctx context.Context, id string) error {
 				runs = append(runs, r.ID)
 			}
 		}
+		p.Stop.Done = len(p.Stop.Stopped)
+		p.Stop.Of = p.Stop.Done
+		for _, run := range runs {
+			if !slices.Contains(p.Stop.Stopped, run) {
+				p.Stop.Of++
+			}
+		}
+		p.Stop.roles(p)
 		return nil
 	})
 	if written != nil && !isCode(written, CodeRecord) {
@@ -592,7 +601,16 @@ func (e *Engine) stopAll(ctx context.Context, id string) error {
 	ok := make([]bool, len(runs))
 	var wg sync.WaitGroup
 	for i, run := range runs {
-		wg.Go(func() { ok[i] = e.stopThread(ctx, id, run) })
+		wg.Go(func() {
+			ok[i] = e.stopThread(ctx, id, run)
+			_ = e.change(id, 0, func(_ *entry, p *Project) error {
+				if p.Stop == nil || p.Stop.Done >= p.Stop.Of {
+					return errSame
+				}
+				p.Stop.Done++
+				return nil
+			})
+		})
 	}
 	wg.Wait()
 	err := e.change(id, 0, func(_ *entry, p *Project) error {
@@ -625,9 +643,24 @@ func (e *Engine) stopAll(ctx context.Context, id string) error {
 			return at(a) - at(b)
 		}
 		slices.SortStableFunc(p.Stop.Stopped, order)
+		p.Stop.Done = p.Stop.Of
+		p.Stop.roles(p)
 		return nil
 	})
 	return errors.Join(written, err)
+}
+
+// roles fills Roles for the runs in the lists.
+func (s *StopResult) roles(p *Project) {
+	runs := slices.Clone(s.Stopped)
+	for _, n := range s.NotStopped {
+		runs = append(runs, n.Run)
+	}
+	for _, run := range runs {
+		if r := p.run(run); r != nil {
+			s.Roles[run] = r.Role
+		}
+	}
 }
 
 // stopThread ends the turn of a run, and says whether it was seen to end. A

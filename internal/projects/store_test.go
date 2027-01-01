@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -49,7 +50,7 @@ func fromView(v View) *Project {
 			Brief: &Brief{r.Brief, r.Points, r.Files}, Write: r.Write, Branch: r.Branch, Steps: r.Steps, Why: r.Why, Result: r.Result, Checked: r.Checked})
 	}
 	for _, d := range v.Decisions {
-		p.Decisions = append(p.Decisions, Decision{N: d.N, At: d.At, Text: d.Text, Options: d.Options})
+		p.Decisions = append(p.Decisions, Decision{N: d.N, At: d.At, Text: d.Text, Options: d.Options, Reason: d.Reason})
 	}
 	for range v.Waiting.Reports {
 		p.queue(v.Lead.Run, ItemResult, "t2", "x", v.LastAt)
@@ -301,5 +302,53 @@ func TestFacts(t *testing.T) {
 		Git: &GitFacts{Commits: 1, Uncommitted: true, Outside: []string{"config.toml", "site/new"}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("facts %+v %+v", got, got.Git)
+	}
+}
+
+// Guards against half a word, or nothing at all, on the list.
+func TestFirstSentence(t *testing.T) {
+	long := strings.Repeat("seven c ", 20)
+	han := strings.Repeat("网站", 80)
+	for text, want := range map[string]string{
+		"":                                 "",
+		"Theme is in. Three pages left.":   "Theme is in.",
+		"Version 2.1 of a.html is in! Now": "Version 2.1 of a.html is in!",
+		"主题完成。还有三页。":                       "主题完成。",
+		long:                               strings.TrimSpace(long[:119]) + "…",
+		han:                                string([]rune(han)[:119]) + "…",
+		"a " + han:                         string([]rune("a " + han)[:119]) + "…",
+		strings.Repeat("x", 200):           strings.Repeat("x", 119) + "…",
+		strings.Repeat("y", 120):           strings.Repeat("y", 120),
+	} {
+		if got := firstSentence(text); got != want {
+			t.Errorf("%q becomes %q, want %q", text, got, want)
+		}
+	}
+}
+
+// Guards against a countdown to a time that no program gave.
+func TestQuotaReset(t *testing.T) {
+	e := &Engine{zone: time.UTC}
+	since := time.Date(2027, 1, 2, 22, 30, 0, 0, time.UTC)
+	for _, c := range []struct{ message, resets, want string }{
+		{"You've hit your limit · resets 11pm", "11pm", "2027-01-02T23:00:00Z"},
+		{"You've hit your limit · resets 3pm (America/Los_Angeles)", "3pm", "2027-01-02T23:00:00Z"},
+		{"You've hit your limit · resets 1:30am", "1:30am", "2027-01-03T01:30:00Z"},
+		{"You've hit your limit · resets 12am", "12am", "2027-01-03T00:00:00Z"},
+		{"You've hit your limit · resets Jan 5 at 11:00 AM", "Jan 5 at 11:00 AM", "2027-01-05T11:00:00Z"},
+		{"resets 23:10", "23:10", "2027-01-02T23:10:00Z"},
+		{"try again in 3 days", "in 3 days", ""},
+		{"resets 5", "5", ""},
+		{"resets 3pm (Nowhere/Else)", "3pm", ""},
+		{"resets 27:10", "27:10", ""},
+		{"out of credit", "", ""},
+	} {
+		got := ""
+		if at := e.resets(seen{AgentNow: AgentNow{Since: since, Stop: &workerlog.TurnError{Message: c.message, ResetsAt: c.resets}}}); at != nil {
+			got = at.Format(time.RFC3339)
+		}
+		if got != c.want {
+			t.Errorf("%q: %q, want %q", c.message, got, c.want)
+		}
 	}
 }

@@ -247,6 +247,9 @@ func (e *Engine) recover(en *entry, p *Project) error {
 			en.wake = d.Wake && d.State == DeliverySent && !p.Words[len(p.Words)-1].At.After(d.At)
 		}
 	}
+	if p.Stop != nil && p.Stop.Done < p.Stop.Of { // nobody goes on with it
+		p.Stop.Done, changed = p.Stop.Of, true
+	}
 	switch {
 	case p.Archived || p.Hold == HoldStopped:
 	case work && p.Hold != HoldRestart:
@@ -375,7 +378,7 @@ func (p *Project) event(kind, run, say string, at time.Time) int64 {
 }
 
 func (p *Project) hold(hold, say string, at time.Time) int64 {
-	p.Hold, p.HoldSince = hold, &at
+	p.Hold, p.HoldSince, p.HoldUntil = hold, &at, nil
 	return p.event(EventHold, "", say, at)
 }
 

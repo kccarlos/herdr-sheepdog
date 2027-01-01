@@ -313,10 +313,14 @@ func (e *Engine) observe(id string, at map[string]seen) {
 				}
 				n := p.hold(HoldQuota, say+".", e.now())
 				p.Events[len(p.Events)-1].Run = r.ID
+				p.HoldUntil = e.resets(s)
 				l.moved = false
 				tell = append(tell, p.notice(say+".", n, true))
 				changed = true
 			}
+		}
+		if p.noteReady(en, at) {
+			changed = true
 		}
 		if !changed {
 			return errSame

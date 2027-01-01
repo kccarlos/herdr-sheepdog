@@ -43,7 +43,7 @@ func init() { // status prints the verbs, so the map cannot be a plain value
 		VerbAccept:  {role: RoleLead, run: (*Engine).cmdAccept},
 		VerbStop:    {role: RoleLead, run: (*Engine).cmdStop},
 		VerbClose:   {role: RoleLead, run: (*Engine).cmdClose},
-		VerbDecide:  {role: RoleLead, flags: map[string]int{"option": MaxOptions}, run: (*Engine).cmdDecide},
+		VerbDecide:  {role: RoleLead, flags: map[string]int{"option": MaxOptions, "reason": 1}, run: (*Engine).cmdDecide},
 		VerbState:   {role: RoleLead, run: (*Engine).cmdState},
 		VerbSteps:   {role: RoleThread, flags: map[string]int{"step": MaxSteps}, run: (*Engine).cmdSteps},
 		VerbStep:    {role: RoleThread, run: (*Engine).cmdStep},
@@ -553,7 +553,7 @@ func (e *Engine) cmdDecide(_ context.Context, c call) (string, error) {
 	if err := c.words("A question", MaxDecide); err != nil {
 		return "", err
 	}
-	if err := c.parts(MaxOptionText, "option"); err != nil {
+	if err := errors.Join(c.parts(MaxOptionText, "option"), c.parts(MaxReason, "reason")); err != nil {
 		return "", err
 	}
 	var tell Notice
@@ -568,7 +568,7 @@ func (e *Engine) cmdDecide(_ context.Context, c call) (string, error) {
 			return "", errInput(fmt.Sprintf("%d questions wait for the user already, the most for a project.", open), "Wait for an answer.")
 		}
 		p.Last.Decision++
-		p.Decisions = append(p.Decisions, Decision{N: p.Last.Decision, At: e.now(), Text: c.Text, Options: list(c.Flags["option"])})
+		p.Decisions = append(p.Decisions, Decision{N: p.Last.Decision, At: e.now(), Text: c.Text, Options: list(c.Flags["option"]), Reason: c.one("reason")})
 		tell = p.notice("", p.event(EventDecision, "", c.Text, e.now()), true)
 		tell.Text = p.Name + " asks: " + c.Text
 		return "The user sees the question. The answer comes to you.", nil

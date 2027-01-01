@@ -1,0 +1,24 @@
+{
+  "id": "p3k9",
+  "name": "Garden site",
+  "folder": "/Users/me/garden",
+  "archived": false,
+  "lead": {
+    "run": "l2",
+    "pane_id": "w3:p6",
+    "kind": "claude",
+    "state": "out_of_quota",
+    "number": 2
+  },
+  "hold": "quota",
+  "line": "The lead is out of quota until 3pm",
+  "needs_you": 0,
+  "threads": {
+    "working": 0,
+    "waiting": 0,
+    "returned": 4
+  },
+  "last_at": "2027-01-02T10:44:00Z",
+  "say": "Theme is in.",
+  "hold_until": "2027-01-02T15:00:00Z"
+}

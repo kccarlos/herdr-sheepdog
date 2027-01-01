@@ -2,10 +2,13 @@ package projects
 
 import (
 	"cmp"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/factory/world"
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
 	"github.com/kccarlos/herdr-sheepdog/internal/workerlog"
 )
@@ -71,6 +74,9 @@ func (e *Engine) view(id string, p *Project, at map[string]seen) View {
 	if n := len(p.Events); n > 0 {
 		v.LastAt = p.Events[n-1].At
 	}
+	if p.StateNote != nil {
+		v.Say = firstSentence(p.StateNote.Text)
+	}
 	lead := p.lead()
 	v.Lead = HeadLead{Run: lead.ID, PaneID: lead.Pane, Kind: lead.Kind, State: e.leadState(id, lead, at[lead.ID]), Number: leadNumber(lead.ID)}
 	for i := range p.Runs {
@@ -96,8 +102,15 @@ func (e *Engine) view(id string, p *Project, at map[string]seen) View {
 	}
 	for _, d := range p.Decisions {
 		if !d.Closed {
-			v.Decisions = append(v.Decisions, OpenDecision{N: d.N, At: d.At, Text: d.Text, Options: list(d.Options)})
+			v.Decisions = append(v.Decisions, OpenDecision{N: d.N, At: d.At, Text: d.Text, Options: list(d.Options), Reason: d.Reason})
 		}
+	}
+	if len(v.Decisions) > 0 {
+		oldest := v.Decisions[0]
+		v.OpenDecision = &oldest
+	}
+	if p.Hold == HoldQuota {
+		v.HoldUntil = p.HoldUntil
 	}
 	v.NeedsYou = len(v.QuestionIDs) + len(v.Decisions)
 	wakes := since(p.Wakes, now, time.Hour)
@@ -113,6 +126,9 @@ func (e *Engine) view(id string, p *Project, at map[string]seen) View {
 		case len(wakes) >= WakesPerHour:
 			v.Waiting.Why = WhyHour
 		}
+	}
+	if p.nothingOpen() && v.NeedsYou == 0 && v.Lead.State == LeadIdle {
+		v.ReadyAt = p.ReadyAt
 	}
 	v.Line = e.line(p, &v, wakes)
 	return v
@@ -209,4 +225,106 @@ func runView(r *Run, s seen) RunView {
 		}
 	}
 	return v
+}
+
+// nothingOpen: no work, no question of the lead and no report waits, and there
+// is no hold.
+func (p *Project) nothingOpen() bool {
+	return !p.Archived && p.Hold == "" && p.openThreads() == 0 && len(p.reports()) == 0 &&
+		!slices.ContainsFunc(p.Decisions, func(d Decision) bool { return !d.Closed })
+}
+
+// noteReady keeps when everything was done, from the first look that finds it
+// so until something begins again.
+func (p *Project) noteReady(en *entry, at map[string]seen) (changed bool) {
+	lead := p.lead()
+	s := at[lead.ID]
+	ready := p.nothingOpen() && lead.Phase == PhaseReady && en.live(lead.ID).over(s)
+	if ready == (p.ReadyAt != nil) {
+		return false
+	}
+	if !ready {
+		p.ReadyAt = nil
+		return true
+	}
+	done := s.Since.UTC().Truncate(time.Second)
+	for _, ev := range p.Events {
+		switch ev.Kind {
+		case EventReturned, EventFailed, EventSilent, EventStopped:
+			if ev.At.After(done) {
+				done = ev.At
+			}
+		}
+	}
+	p.ReadyAt = &done
+	return true
+}
+
+// firstSentence is the first sentence of a text, at most MaxHeadSay characters.
+// It is cut between words, and between characters where words have no spaces.
+func firstSentence(text string) string {
+	r := []rune(text)
+	for i, c := range r {
+		if strings.ContainsRune("。！？", c) || strings.ContainsRune(".!?…", c) && (i+1 == len(r) || r[i+1] == ' ') {
+			r = r[:i+1]
+			break
+		}
+	}
+	if len(r) <= MaxHeadSay {
+		return string(r)
+	}
+	cut := MaxHeadSay - 1 // one for the mark
+	for i := cut; i > 0; i-- {
+		if r[i] == ' ' || wide(r[i]) || wide(r[i-1]) {
+			cut = i
+			break
+		}
+	}
+	return strings.TrimRight(string(r[:cut]), " ,;:，、；：") + "…"
+}
+
+// wide is a character of a script that is written without spaces.
+func wide(c rune) bool {
+	return unicode.In(c, unicode.Han, unicode.Hiragana, unicode.Katakana) || c >= 0x3000 && c <= 0x303f || c >= 0xff00 && c <= 0xffef
+}
+
+var (
+	reClock = regexp.MustCompile(`(?i)^(?:at )?(\d{1,2})(?::(\d{2}))? ?([ap]m)?$`)
+	reZone  = regexp.MustCompile(`\(([A-Za-z_]+(?:/[A-Za-z0-9_+-]+)*)\)`)
+)
+
+// resets is when the quota of an agent starts again, nil when its program gave
+// no time that can be read. A clock without a date is the next one after the
+// turn ended.
+func (e *Engine) resets(s seen) *time.Time {
+	from := s.Since.In(e.zone)
+	at := world.ParseLimitReset(s.Stop.Message, from)
+	if m := reClock.FindStringSubmatch(strings.TrimSpace(s.Stop.ResetsAt)); at.IsZero() && m != nil {
+		if z := reZone.FindStringSubmatch(s.Stop.Message); z != nil {
+			loc, err := time.LoadLocation(z[1])
+			if err != nil {
+				return nil
+			}
+			from = from.In(loc)
+		}
+		layout, clock := "15:04", m[1]+":"+cmp.Or(m[2], "00")
+		if m[3] != "" {
+			layout, clock = "3:04pm", clock+strings.ToLower(m[3])
+		} else if m[2] == "" {
+			return nil // a number alone is no time
+		}
+		t, err := time.Parse(layout, clock)
+		if err != nil {
+			return nil
+		}
+		at = time.Date(from.Year(), from.Month(), from.Day(), t.Hour(), t.Minute(), 0, 0, from.Location())
+		if !at.After(from) {
+			at = time.Date(from.Year(), from.Month(), from.Day()+1, t.Hour(), t.Minute(), 0, 0, from.Location())
+		}
+	}
+	if at.IsZero() {
+		return nil
+	}
+	at = at.UTC().Truncate(time.Second)
+	return &at
 }

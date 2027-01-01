@@ -19,6 +19,17 @@
     "returned": 2
   },
   "last_at": "2027-01-02T10:44:00Z",
+  "open_decision": {
+    "n": 1,
+    "at": "2027-01-02T10:07:00Z",
+    "text": "Keep the blog?",
+    "options": [
+      "Keep",
+      "Drop"
+    ],
+    "reason": "The blog has no new posts since 2024. Keep means two more templates to move."
+  },
+  "say": "Theme is in.",
   "goal": "Move the garden site to the new theme and check every page.",
   "at_once": 3,
   "limits": {
@@ -251,7 +262,8 @@
       "options": [
         "Keep",
         "Drop"
-      ]
+      ],
+      "reason": "The blog has no new posts since 2024. Keep means two more templates to move."
     }
   ],
   "notes": [
@@ -332,7 +344,8 @@
       "at": "2027-01-02T10:21:00Z",
       "kind": "included",
       "run": "l1",
-      "say": "1 report included."
+      "say": "1 report included.",
+      "count": 1
     },
     {
       "n": 10,

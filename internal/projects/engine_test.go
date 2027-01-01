@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -65,12 +66,15 @@ func TestStopAll(t *testing.T) {
 	r.ok(done, VerbResult, "", found)
 	r.rest(done)
 	started, goOn := make(chan struct{}), make(chan struct{})
+	r.set(r.pane("l1"), func(a *AgentNow) { a.State = herdr.StateWorking })
 	r.onStart = func(StartSpec) error { close(started); <-goOn; return nil }
 	r.ok("l1", VerbStart, "", "Comes up late", "brief", "Do it")
 	<-started
 	r.onInterrupt = func(pane string) bool {
 		if p := r.onDisk(); p.Hold != HoldStopped {
 			t.Errorf("interrupted before the stop was written: hold %q", p.Hold)
+		} else if p.Stop.Of != 3 || p.Stop.Done < 1 || p.Stop.Done == 3 {
+			t.Errorf("while it stops, a client reads %d of %d", p.Stop.Done, p.Stop.Of)
 		}
 		return pane != r.pane(works)
 	}
@@ -80,7 +84,8 @@ func TestStopAll(t *testing.T) {
 	r.sent("l1")
 	r.sent("t3")
 	r.tick(time.Hour)
-	want := &StopResult{Stopped: []string{"l1", "t3"}, NotStopped: []NotStopped{{Run: works, Say: "Goes on is still working."}}}
+	want := &StopResult{Stopped: []string{"l1", "t3"}, NotStopped: []NotStopped{{Run: works, Say: "Goes on is still working."}},
+		Roles: map[string]string{"l1": RoleLead, "t3": RoleThread, works: RoleThread}, Done: 3, Of: 3}
 	if !reflect.DeepEqual(v.Stop, want) || v.Hold != HoldStopped || v.Line != "Stopped" {
 		t.Fatalf("stop %+v, hold %q, line %q", v.Stop, v.Hold, v.Line)
 	}
@@ -257,6 +262,9 @@ func TestRestartHoldsOpenWork(t *testing.T) {
 	}
 	r.refused(CodeHeld, "l1", VerbStart, "", "Another", "brief", "Do it")
 	said, err := r.e.Say(t.Context(), "phone", r.id, Words{Text: "Go on."})
+	if ev := r.project().Events; ev[len(ev)-1].Kind != EventIncluded || ev[len(ev)-1].Count != 1 {
+		t.Fatalf("last event %+v", ev[len(ev)-1])
+	}
 	if err != nil || said != (Said{Kind: SaidSent, Included: 1}) || r.project().Hold != "" {
 		t.Fatalf("say = %+v %v, hold %q", said, err, r.project().Hold)
 	}
@@ -378,7 +386,7 @@ func TestQuotaHold(t *testing.T) {
 	r.rest(id)
 	r.set(r.pane(id), func(a *AgentNow) { a.Stop = &workerlog.TurnError{Kind: workerlog.StopQuota, ResetsAt: "14:10"} })
 	r.tick(time.Hour)
-	if v := r.view(); v.Hold != HoldQuota || v.Line != "Links is out of quota until 14:10" || v.Runs[0].Status != PhaseFailed || len(r.sent("l1")) != 0 {
+	if v := r.view(); v.Hold != HoldQuota || v.Line != "Links is out of quota until 14:10" || v.HoldUntil == nil || v.HoldUntil.Format("15:04") != "14:10" || v.Runs[0].Status != PhaseFailed || len(r.sent("l1")) != 0 {
 		t.Fatalf("hold %q, line %q, %s", v.Hold, v.Line, v.Runs[0].Status)
 	}
 	if len(r.notices) != 1 || !r.notices[0].NeedsYou {
@@ -438,6 +446,42 @@ func TestOnePushWhenAllIsDone(t *testing.T) {
 	r.tick(time.Hour)
 	if len(r.notices) != 1 || r.notices[0].Text != "Garden site: 2 threads returned." {
 		t.Fatalf("notices %+v", r.notices)
+	}
+}
+
+// Guards against a list that says "done" while something is open, or whose time
+// jumps when the owner only looks or writes a note.
+func TestReadyAt(t *testing.T) {
+	r := newRig(t)
+	id := r.thread("Links")
+	r.ok(id, VerbResult, "", found)
+	r.rest(id)
+	for range 2 { // the report waits, then the lead works on it
+		if at := r.view().ReadyAt; at != nil {
+			t.Fatalf("ready at %s", at)
+		}
+		r.tick(WakeDelay)
+	}
+	r.rest("l1")
+	want := r.clock().UTC()
+	r.tick(time.Minute)
+	same := func(what string) {
+		t.Helper()
+		if at := r.view().ReadyAt; at == nil || !at.Equal(want) {
+			t.Fatalf("%s: ready at %v, want %s", what, at, want)
+		}
+	}
+	same("done")
+	r.act(Act{Verb: ActNote, Text: "The old site stays up."})
+	r.set(r.pane("l1"), func(a *AgentNow) { a.State, a.Since = herdr.StateDone, r.now })
+	r.tick(time.Hour)
+	same("after a note and a look")
+	r.restart()
+	r.tick(time.Minute)
+	same("after a restart")
+	r.ok("l1", VerbTell, id, "Go on with the blog")
+	if at := r.view().ReadyAt; at != nil {
+		t.Fatalf("a thread goes on, and it is ready at %s", at)
 	}
 }
 
@@ -562,9 +606,18 @@ func TestSay(t *testing.T) {
 // that is gone although the answer did not arrive.
 func TestDecision(t *testing.T) {
 	r := newRig(t)
-	r.ok("l1", VerbDecide, "", "Keep the blog?", "option", "Keep", "option", "Drop")
+	r.ok("l1", VerbDecide, "", "Keep the blog?", "option", "Keep", "option", "Drop", "reason", "It has no new posts.")
+	r.refused(CodeBadInput, "l1", VerbDecide, "", "And this?", "reason", strings.Repeat("x", MaxReason+1))
+	r.ok("l1", VerbDecide, "", "A later one?")
+	if d := r.view().OpenDecision; d == nil || d.N != 1 || d.Reason != "It has no new posts." {
+		t.Fatalf("the oldest open decision is %+v", d)
+	}
+	has(t, r.ok("l1", VerbStatus, "", "").Say, "> Keep the blog? (Keep / Drop) Reason: It has no new posts.")
+	if _, err := r.e.Act(t.Context(), "phone", r.id, Act{Verb: ActDecide, N: 2, On: true}); err != nil {
+		t.Fatal(err)
+	}
 	r.e.wg.Wait()
-	if len(r.notices) != 1 || r.notices[0].Text != "Garden site asks: Keep the blog?" {
+	if len(r.notices) != 2 || !slices.ContainsFunc(r.notices, func(n Notice) bool { return n.Text == "Garden site asks: Keep the blog?" }) {
 		t.Fatalf("notices %+v", r.notices)
 	}
 	option := 0

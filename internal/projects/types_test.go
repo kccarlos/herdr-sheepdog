@@ -46,7 +46,7 @@ type rowsCase struct {
 func TestSamplesAreTheTypes(t *testing.T) {
 	var codes refusals
 	samples := map[string]any{
-		"head.json": &Head{}, "view.json": &View{}, "view-stopped.json": &View{},
+		"head.json": &Head{}, "head-quota.json": &Head{}, "head-ready.json": &Head{}, "view.json": &View{}, "view-stopped.json": &View{},
 		"refusals.json": &codes, "chat.json": &[]chatCase{}, "rows.json": &[]rowsCase{},
 	}
 	files, err := filepath.Glob("testdata/*")
