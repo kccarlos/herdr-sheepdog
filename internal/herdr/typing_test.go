@@ -43,3 +43,18 @@ func TestTypedInputLiveRegion(t *testing.T) {
 		})
 	}
 }
+
+// Words with no colour around them are somebody's: a suggestion is dim. A
+// message that nobody waits beside must not go after them.
+func TestUnsentInput(t *testing.T) {
+	for screen, want := range map[string][2]bool{
+		"❯ fix the tests\n────────":                 {true, true},
+		"❯ \n────────":                              {false, true},
+		"\x1b[0m❯ \x1b[2mTry this\x1b[0m\n────────": {false, true},
+		"Loading": {false, false},
+	} {
+		if typed, line := UnsentInput(screen); [2]bool{typed, line} != want {
+			t.Errorf("%q: typed=%v line=%v", screen, typed, line)
+		}
+	}
+}
