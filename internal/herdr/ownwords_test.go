@@ -45,3 +45,21 @@ func TestTypedWordsAreNoOption(t *testing.T) {
 		t.Error("the typed words are not read as they stand")
 	}
 }
+
+// The text row as Claude Code 2.1.358 draws it in a narrow pane: open and empty,
+// and with an answer that wraps. Both were recorded from a real session.
+func TestTextRowAsRecorded(t *testing.T) {
+	const words = "Orange because it matches the rest of the page and my friends like it"
+	open := screen(t, "claude-2.1.358-ask-words-open-44col.screen.txt")
+	typed := screen(t, "claude-2.1.358-ask-words-typed-44col.screen.txt")
+	p, ok := herdr.Screens("claude").ParsePrompt(open)
+	if !ok || !p.Typing || p.Default != 3 || len(p.Answers()) != 3 || p.OwnWords() != herdr.OwnAnswer {
+		t.Fatalf("open: %v %+v", ok, p)
+	}
+	if p.ShowsTyped(open, 4, words) || !p.ShowsTyped(typed, 4, words) {
+		t.Error("the typed answer is not told from the empty row")
+	}
+	if p, ok = herdr.Screens("claude").ParsePrompt(typed); !ok || p.Typing || len(p.Answers()) != 3 {
+		t.Errorf("typed: %v %+v", ok, p)
+	}
+}
