@@ -220,6 +220,7 @@ private struct AgentWindowContent: View, Equatable {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.openAgentWindow) private var openWindow
     @Environment(\.sceneID) private var sceneID
@@ -550,7 +551,9 @@ private struct AgentWindowContent: View, Equatable {
                     AgentChatView(
                         chat: window.chat, source: model.agentChatSource(paneID: agent.paneID, computer: computer), agent: name,
                         isWorking: live.state == .working, needsTerminal: needsTerminal, terminalShows: window.hasScreen,
-                        openTerminal: { show(.terminal, remembered: false) }, noChat: { choice.noChat() }, viewOnly: live.isViewOnly
+                        openTerminal: { show(.terminal, remembered: false) }, noChat: { choice.noChat() }, viewOnly: live.isViewOnly,
+                        files: model.browserServices(scope: .agent(paneID: agent.paneID), changesPane: nil, computer: computer),
+                        folderName: live.cwd.map(FilePath.name(of:)) ?? name, quote: { quote($0) }
                     )
                 }
             }
@@ -558,6 +561,14 @@ private struct AgentWindowContent: View, Equatable {
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
                 if height > 0, !showsChat || terminalHeight.value == nil { terminalHeight.value = height }
             }
+    }
+
+    /// A message's words into the field, ready to write under them.
+    private func quote(_ words: String) {
+        // Typing mode has no field to see them in.
+        window.setTyping(false)
+        draft.quote(words)
+        promptFocused = true
     }
 
     /// The agent waits for something the chat cannot answer.
@@ -612,6 +623,17 @@ private struct AgentWindowContent: View, Equatable {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(background)
         .animation(Theme.ease, value: state.showsLatest)
+        // An agent wrote the address: it is shown whole, and opens only when asked.
+        .alert("Link", isPresented: Binding(get: { window.tappedLink != nil }, set: { if !$0 { window.tappedLink = nil } }),
+               presenting: window.tappedLink) { link in
+            Button("Open") { openURL(link) }
+            Button("Copy link") { UIPasteboard.general.string = link.absoluteString }
+            Button("Cancel", role: .cancel) {}
+        } message: { link in
+            Text(TerminalLink.isLocal(link)
+                ? "\(link.absoluteString)\n\nThis address is on the computer, not on this phone."
+                : link.absoluteString)
+        }
     }
 
     // MARK: - Controls
@@ -1028,6 +1050,8 @@ final class AgentWindowController {
     var sending = false
     var inputError: String?
     var lastReply: String?
+    /// The web address tapped in the terminal, while the window asks about it.
+    var tappedLink: URL?
     /// The key bar's one-shot Ctrl and Alt.
     var modifiers = KeyModifiers()
     /// Typing mode: the system keyboard types into the pane.
@@ -1060,6 +1084,7 @@ final class AgentWindowController {
         surface.onMove = { [weak self] in self?.readBack() }
         surface.onPage = { [weak self] older in self?.paged(older: older) ?? false }
         surface.onTap = { [weak self] col, row in self?.tapped(col: col, row: row) }
+        surface.onLink = { [weak self] url in self?.tappedLink = url }
         surface.onInput = { [weak self] bytes in self?.typed(bytes) }
         surface.onReply = { [weak self] bytes in self?.replied(bytes) }
         surface.onFontSizeChange = { [weak self] size in self?.fontChanged(size) }

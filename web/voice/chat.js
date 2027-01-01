@@ -101,6 +101,12 @@ export function withoutPictures(words, names) {
 const picturesHTML = (images, { src = '', lost = new Map() }) => images.map(({ ref, name }) => (lost.has(ref) ? '<p class="mu sm">' + esc(lost.get(ref)) + '</p>'
   : '<button class="picture" data-chat="picture" data-ref="' + esc(ref) + '" aria-label="Open ' + esc(name || 'the picture') + '"><img loading="lazy" alt="' + esc(name || 'Picture') + '" src="' + esc(src + encodeURIComponent(ref)) + '"></button>')).join('');
 
+/** What a reply's inline code names as a file, without its line; or nothing. The computer says whether it is one. */
+export function pathIn(words) {
+  const path = String(words).replace(/(:\d+(:\d+)?|#L\d+(-L?\d+)?)$/, '');
+  return path.length <= 300 && /[\p{L}\p{N}]/u.test(path) && !/\s|:\/\//.test(path) ? path : '';
+}
+
 /** One item as HTML. src: the address of its pictures up to the ref; lost: by ref, why one is not shown;
  * bare: its pictures are drawn elsewhere. */
 export function itemHTML(it, { src = '', lost = new Map(), bare = false } = {}) {
@@ -198,7 +204,11 @@ export function createChat({ state, authedFetch, tell, changed }) {
   let finger = null; // where a swipe over that one began
   let high = 0; // all of it, when it was last looked at
 
-  const base = () => '/api/agents/' + encodeURIComponent(pane) + '/chat';
+  let found = new Map(); // by the words that name a file: its path from the agent's folder
+  let looked = new WeakSet(); // the code in the replies that was asked about
+
+  const agentPath = () => '/api/agents/' + encodeURIComponent(pane);
+  const base = () => agentPath() + '/chat';
   const src = () => base() + '/image?ref=';
 
   function open(to) {
@@ -207,6 +217,7 @@ export function createChat({ state, authedFetch, tell, changed }) {
     chat = NONE;
     [sent, rows, from, lost, again, drawn] = [[], [], [], new Map(), new Set(), new Map()];
     [late, tries, viewing] = [new Map(), new Map(), null];
+    [found, looked] = [new Map(), new WeakSet()];
     arrows();
     [known, trouble, fails, refused, reading, readAt, older, end, top, rested] = [false, '', 0, false, null, 0, false, true, 0, 0];
     box.innerHTML = '';
@@ -296,6 +307,7 @@ export function createChat({ state, authedFetch, tell, changed }) {
       sync(box, rows, live);
       drawn = live;
       arrows();
+      files();
       if (had && !box.contains(document.activeElement)) (held.isConnected ? held : box).focus({ preventScroll: true });
       if (above) box.scrollTop = box.scrollHeight - below; // what is being read stays where it is
       if (box.scrollHeight <= box.clientHeight) end = true; // all of it shows
@@ -306,6 +318,39 @@ export function createChat({ state, authedFetch, tell, changed }) {
     else if (back) box.scrollTop = top; // Safari forgets it when it hides it
     $('agent-chat-end').hidden = end;
     high = box.scrollHeight;
+  }
+
+  /** Makes each file that a reply names in code a button that opens it. Only the
+   * computer says which words are files, asked once for those that are new. */
+  async function files() {
+    const of = pane, ask = new Set();
+    for (const code of box.querySelectorAll('.words code')) {
+      if (code.closest('pre, button, a')) continue;
+      const path = pathIn(code.textContent);
+      if (found.has(path)) {
+        const open = document.createElement('button');
+        open.className = 'file-link';
+        open.dataset.go = 'agent/' + encodeURIComponent(pane) + '/file/' + found.get(path).split('/').map(encodeURIComponent).join('/');
+        code.replaceWith(open);
+        open.append(code);
+      } else if (path && !looked.has(code)) {
+        looked.add(code);
+        ask.add(path);
+      }
+    }
+    if (!ask.size) return;
+    const all = [...ask];
+    let news = false;
+    for (let i = 0; i < all.length; i += 50) { // as many as one request looks at
+      const r = await authedFetch(agentPath() + '/files?' + new URLSearchParams(all.slice(i, i + 50).map((p) => ['check', p])), { cache: 'no-store' }, READ_MS).catch(() => null);
+      const got = r?.ok ? await r.json().catch(() => null) : null;
+      if (of !== pane) return;
+      for (const [words, path] of Object.entries(got?.found || {})) {
+        found.set(words, path);
+        news = true;
+      }
+    }
+    if (news) files();
   }
 
   /** Makes the children of parent these rows. What did not change is not touched

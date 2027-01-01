@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"os"
@@ -102,6 +103,30 @@ func TestFilesAgent(t *testing.T) {
 	if resp.StatusCode != http.StatusOK || string(body) != testPNG || resp.Header.Get("Content-Type") != "image/png" ||
 		resp.Header.Get("X-Content-Type-Options") != "nosniff" || resp.Header.Get("Cache-Control") != "no-store" {
 		t.Fatalf("raw = %d %q %v", resp.StatusCode, body, resp.Header)
+	}
+}
+
+// A check names only the files a read would open: none outside the folder,
+// hidden, missing or not a file, however the path is spelled.
+func TestFilesCheck(t *testing.T) {
+	h := newHarness(t, harnessOpts{})
+	dir := filesFolder(t)
+	trackIn(t, h, "w1:p2", dir)
+	secret := filepath.Join(filepath.Dir(dir), "outside", "secret.txt")
+	q := url.Values{"check": {
+		"docs/report.md", "./logo.png", filepath.Join(dir, "docs", "report.md"),
+		"../outside/secret.txt", secret, "out/secret.txt", filepath.Join(dir, "..", "outside", "secret.txt"),
+		".env", filepath.Join(dir, ".env"), "gone.md", "docs", ".",
+	}}
+	var got struct {
+		Found map[string]string `json:"found"`
+	}
+	if code := h.getJSON(windowPath("w1:p2", "files?")+q.Encode(), &got); code != http.StatusOK {
+		t.Fatalf("check = %d", code)
+	}
+	want := map[string]string{"docs/report.md": "docs/report.md", "./logo.png": "logo.png", filepath.Join(dir, "docs", "report.md"): "docs/report.md"}
+	if !maps.Equal(got.Found, want) {
+		t.Fatalf("found = %v, want %v", got.Found, want)
 	}
 }
 

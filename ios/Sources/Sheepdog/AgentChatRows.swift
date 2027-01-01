@@ -28,10 +28,10 @@ struct AgentChatRowView: View {
                 .padding(.top, 18)
         case let .user(item, text, isOpen):
             UserWords(text: text, whole: item.text ?? text, label: "You: \(text)", id: "agentChat.user", isOpen: isOpen, isCut: item.cut,
-                      toggle: { chat.toggle(row.id) })
+                      toggle: { chat.toggle(row.id) }, chat: chat)
                 .padding(.top, 18)
         case let .sent(words):
-            UserWords(text: words.text, whole: words.text, label: "You: \(words.text), sending", id: "agentChat.sent", isOpen: nil, isCut: false, toggle: {})
+            UserWords(text: words.text, whole: words.text, label: "You: \(words.text), sending", id: "agentChat.sent", isOpen: nil, isCut: false, toggle: {}, chat: chat)
                 .lineLimit(12)
                 .opacity(0.6)
                 .padding(.top, 18)
@@ -65,10 +65,16 @@ struct AgentChatRowView: View {
             if isLast, item.cut { AgentChatCutNote() }
         }
         .contentShape(Rectangle())
-        .contextMenu { AgentChatCopyButton(text: item.text ?? "") }
-        // An agent wrote the links: only web pages open, not paths or the app's own links.
+        .contextMenu { AgentChatMessageMenu(text: item.text ?? "", chat: chat) }
+        .environment(\.chatFiles, chat.found)
+        // An agent wrote the links: only web pages and the files the computer found open, not the app's
+        // own links (`ChatFiles.linked` takes those off).
         .environment(\.openURL, OpenURLAction { url in
-            ["http", "https"].contains(url.scheme?.lowercased() ?? "") ? .systemAction : .discarded
+            if let file = ChatFiles.file(of: url) {
+                chat.openedFile = file
+                return .handled
+            }
+            return ["http", "https"].contains(url.scheme?.lowercased() ?? "") ? .systemAction : .discarded
         })
     }
 
@@ -121,10 +127,14 @@ struct AgentChatRowView: View {
     }
 }
 
-private struct AgentChatCopyButton: View {
+private struct AgentChatMessageMenu: View {
     let text: String
+    let chat: AgentChatController
 
     var body: some View {
+        if chat.canQuote {
+            Button("Quote", systemImage: "text.quote") { chat.quoted = text }
+        }
         Button("Copy message", systemImage: "doc.on.doc") { UIPasteboard.general.string = text }
     }
 }
@@ -148,6 +158,7 @@ private struct UserWords: View {
     let isOpen: Bool?
     let isCut: Bool
     let toggle: () -> Void
+    let chat: AgentChatController
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.horizontalSizeClass) private var sizeClass
 
@@ -182,7 +193,7 @@ private struct UserWords: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 9)
             .background(bubbleShape(you: true).fill(Theme.bubble))
-            .contextMenu { AgentChatCopyButton(text: whole) }
+            .contextMenu { AgentChatMessageMenu(text: whole, chat: chat) }
         }
     }
 }

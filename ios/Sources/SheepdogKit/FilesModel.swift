@@ -286,12 +286,13 @@ public final class FileViewerModel {
     @ObservationIgnored private var hasLines = false
     @ObservationIgnored private var hasBlocks = false
 
-    public init(path: String, read: @escaping Read, image: @escaping Image, describe: @escaping (Error) -> RequestFailure) {
+    /// `line`: where to open it, which only the numbered lines have.
+    public init(path: String, line: Int? = nil, read: @escaping Read, image: @escaping Image, describe: @escaping (Error) -> RequestFailure) {
         self.path = path
         self.read = read
         self.image = image
         self.describe = describe
-        mode = FileKind.of(name: FilePath.name(of: path)) == .markdown ? .rendered : .raw
+        mode = line == nil && FileKind.of(name: FilePath.name(of: path)) == .markdown ? .rendered : .raw
     }
 
     public var name: String { FilePath.name(of: path) }

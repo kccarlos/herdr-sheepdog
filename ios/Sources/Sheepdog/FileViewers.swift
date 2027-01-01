@@ -17,6 +17,8 @@ struct FileViewer: View {
     /// Leaves the file, where the viewer sits on its own (the phone).
     let onBack: (() -> Void)?
     let showChanges: (() -> Void)?
+    /// The line to open it at.
+    let line: Int?
 
     @State private var viewer: FileViewerModel
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -24,7 +26,7 @@ struct FileViewer: View {
     init(
         path: String, rootName: String, services: BrowserServices, change: ChangedFile?,
         openDiff: @escaping (ChangedFile) -> Void, openPath: @escaping (String) -> Void,
-        onBack: (() -> Void)?, showChanges: (() -> Void)?
+        onBack: (() -> Void)?, showChanges: (() -> Void)?, line: Int? = nil
     ) {
         self.path = path
         self.rootName = rootName
@@ -34,7 +36,8 @@ struct FileViewer: View {
         self.openPath = openPath
         self.onBack = onBack
         self.showChanges = showChanges
-        _viewer = State(initialValue: FileViewerModel(path: path, read: services.read, image: services.image, describe: services.describe))
+        self.line = line
+        _viewer = State(initialValue: FileViewerModel(path: path, line: line, read: services.read, image: services.image, describe: services.describe))
     }
 
     private var isCode: Bool { !viewer.isMarkdown }
@@ -177,7 +180,7 @@ struct FileViewer: View {
                 MarkdownDocument(blocks: viewer.blocks, path: path, services: services, openPath: openPath, truncated: truncated)
                     .accessibilityIdentifier("viewer.markdown")
             } else {
-                CodeView(lines: viewer.lines, wraps: viewer.wraps, truncated: truncated)
+                CodeView(lines: viewer.lines, wraps: viewer.wraps, truncated: truncated, target: line)
                     .accessibilityIdentifier("viewer.code")
             }
         }
@@ -373,12 +376,22 @@ private struct CodeView: View {
     let lines: [CodeLine]
     let wraps: Bool
     let truncated: Bool
+    /// Opened at this line, which is marked.
+    var target: Int?
 
     @ScaledMetric(relativeTo: .footnote) private var digitWidth: CGFloat = 8
 
     private var gutter: CGFloat { CGFloat(String(lines.count).count) * digitWidth + 18 }
 
     var body: some View {
+        ScrollViewReader { proxy in
+            file.task {
+                if let target { proxy.scrollTo("\(target).0", anchor: UnitPoint(x: 0, y: 0.3)) }
+            }
+        }
+    }
+
+    private var file: some View {
         ScrollView(wraps ? .vertical : [.vertical, .horizontal]) {
             LazyVStack(alignment: .leading, spacing: 0) {
                 if lines.isEmpty {
@@ -403,6 +416,7 @@ private struct CodeView: View {
                     }
                     .font(.system(.footnote, design: .monospaced))
                     .padding(.trailing, 12)
+                    .background(line.number == target ? Theme.fill : Color.clear)
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(line.text.isEmpty ? "Blank line" : line.text)
                 }

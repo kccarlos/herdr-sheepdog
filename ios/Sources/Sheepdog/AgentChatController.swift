@@ -10,6 +10,8 @@ final class AgentChatController {
     struct Source {
         var page: @MainActor (AgentChatLog.Ask) async throws -> AgentChatPage
         var picture: @MainActor (String) async throws -> Data
+        /// Which of the paths are files the computer shows (`DaemonClient.checkFiles`).
+        var files: @MainActor ([String]) async throws -> [String: String]
         /// A failed request in words.
         var describe: @MainActor (Error) -> String
     }
@@ -46,6 +48,14 @@ final class AgentChatController {
     private(set) var isAtEnd = true
     /// Something came while the reader was further up.
     private(set) var hasNews = false
+    /// The paths named in the replies that open a file, as written → from the agent's folder.
+    private(set) var found: [String: String] = [:]
+    /// The file a tap asked for.
+    var openedFile: ChatFile?
+    /// The words of a message to quote into the field.
+    var quoted: String?
+    /// There is a field to quote into.
+    var canQuote = false
 
     @ObservationIgnored let pictures = AgentChatPictures()
     @ObservationIgnored weak var list: AgentChatListController?
@@ -56,6 +66,8 @@ final class AgentChatController {
     @ObservationIgnored private var open: Set<String> = []
     @ObservationIgnored private var isWorking = false
     @ObservationIgnored private var wantsOlder = false
+    /// Paths not yet asked about. One that was no file is asked again when a later message names it.
+    @ObservationIgnored private var unchecked: [String] = []
     /// Older pages asked for only to fill the screen.
     @ObservationIgnored private var filled = 0
     @ObservationIgnored private var misses = 0
@@ -81,6 +93,8 @@ final class AgentChatController {
                 let made = await Self.words(for: page.items, known: words)
                 guard !Task.isCancelled else { return }
                 take(page, to: ask, made)
+                await check(source)
+                guard !Task.isCancelled else { return }
             } catch {
                 guard !Task.isCancelled else { return }
                 if case .older = ask { wantsOlder = true }
@@ -128,7 +142,11 @@ final class AgentChatController {
             filled = 0
             pictures.forget()
         }
-        for item in made { words[item.item.id] = item }
+        for item in made {
+            words[item.item.id] = item
+            let new = item.paths.filter { found[$0] == nil && !unchecked.contains($0) }
+            unchecked += new
+        }
         if isAtEnd { log.trim() }
         if words.count > log.items.count {
             let held = Set(log.items.map(\.id))
@@ -137,6 +155,21 @@ final class AgentChatController {
         if phase != .shown { phase = .shown }
         if stale != nil { stale = nil }
         redraw()
+    }
+
+    /// Asks the computer which of the new paths are files. Without an answer they stay for the next round.
+    private func check(_ source: Source) async {
+        while !unchecked.isEmpty {
+            let asked = Array(unchecked.prefix(ChatFiles.checkLimit))
+            do {
+                let files = try await source.files(asked)
+                if !files.isEmpty { found.merge(files) { $1 } }
+            } catch {
+                // Files are off, or the folder is not one to browse: no links.
+                guard error is FilesRefusal else { return }
+            }
+            unchecked.removeAll { asked.contains($0) }
+        }
     }
 
     private func miss(_ error: Error, _ source: Source) {

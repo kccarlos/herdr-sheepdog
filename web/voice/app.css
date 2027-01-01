@@ -108,6 +108,7 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 #agent-chat-rows:focus-visible { outline-offset: -3px; }
 #agent-chat-rows > * { flex: none; }
 #agent-chat-rows > :first-child { margin-top: auto; } /* a short one stands at the field */
+#agent-chat-rows .file-link { display: inline; min-height: 0; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; text-decoration: underline; overflow-wrap: anywhere; cursor: pointer; }
 #agent-chat-end { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); }
 .it { min-width: 0; max-width: 100%; }
 .it.user { align-self: flex-end; max-width: 84%; text-align: right; }

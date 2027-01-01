@@ -98,7 +98,8 @@ narrow for that, the conversation makes room until you go back or press
 - **Open an agent:** tap it. It opens on **Chat**, or on **Terminal** when it has no
   chat to show or waits for something only its terminal can answer; switch as you
   like. **Latest** has its task, its last message in full and the
-  files changed in its project. **Terminal** is live: tap it and type,
+  files changed in its project. In **Chat**, a file in the agent's folder that a reply
+  names as `code` is a link that opens it. **Terminal** is live: tap it and type,
   paste or scroll, with the keys a phone lacks under it. **Ctrl** is for the next
   letter. It fills your window and follows it, as in the iPhone app: while you
   look, the agent on the computer has that size too; a browser that falls asleep
