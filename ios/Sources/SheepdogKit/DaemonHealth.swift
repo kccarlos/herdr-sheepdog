@@ -290,9 +290,16 @@ public struct DaemonSettings: Codable, Equatable, Sendable {
     public var languages: [String]?
     /// The languages the daemon offers, in display order.
     public var languageOptions: [LanguageOption]?
+    /// Keep the computer awake while agents work; nil when the daemon does
+    /// not offer it.
+    public var keepAwake: Bool?
+    /// Why this computer cannot do that; nil when it can.
+    public var keepAwakeProblem: String?
 
     enum CodingKeys: String, CodingKey {
         case chattiness, levels, languages
+        case keepAwake = "keep_awake"
+        case keepAwakeProblem = "keep_awake_problem"
         case languageOptions = "language_options"
     }
 

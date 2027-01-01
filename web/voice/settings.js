@@ -28,6 +28,8 @@ export function muteEnd(way, now = new Date()) {
   return end.toISOString();
 }
 
+const AWAKE = 'Keep the computer awake while agents work';
+
 const option = (value, text, picked) => `<option value="${esc(value)}"${value === picked ? ' selected' : ''}>${esc(text)}</option>`;
 const pick = (provider, model) => JSON.stringify([provider, model]);
 const when = (iso) => new Date(iso).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' });
@@ -64,6 +66,11 @@ export function settingsPage({ data, want = {}, said = {}, app, host, local = fa
       return lines(['It thinks, and manages your agents.', down && `It does not work now: ${down}`, d.notice, ...old(d.providers)]);
     }))
     + part('level', 'What Sheepdog tells you', (d) => select('level', 'What Sheepdog tells you', d.levels.map((l) => option(l, LEVELS[l] || l, want.level ?? d.chattiness)).join('')))
+    + (typeof data.awake?.keep_awake !== 'boolean' ? '' : part('awake', AWAKE, (d) => {
+      const now = d.keep_awake ? 'on' : 'off', cannot = d.keep_awake_problem;
+      return (cannot ? `<p class="mu">This computer cannot do it: ${esc(cannot)}</p>` : '')
+        + (cannot && !d.keep_awake ? '' : select('awake', AWAKE, option('off', 'Off', want.awake ?? now) + option('on', 'On', want.awake ?? now), 'It does not fall asleep on its own until about 2 minutes after the last agent stops. The screen may turn off. A laptop still sleeps when you close the lid. It uses more battery.'));
+    }))
     + (alerts ? `${h2('Notifications in this browser')}<p class="mu">${esc(alerts.text)}</p>${alerts.act ? `<p class="acts"><button class="pill2${alerts.act === 'off' ? ' quiet' : ''}" data-act="notify-${alerts.act}" aria-label="Turn ${alerts.act} notifications">Turn ${alerts.act}</button></p>` : ''}` : '')
     + (app?.demo ? '' : part('spaces', 'Notifications by space', (d) => (d.spaces.length ? d.spaces.map((s) => {
       const key = 'space:' + s.id, now = s.muted ? 'now' : 'on';
@@ -109,6 +116,7 @@ export function createSettings({ state, authedFetch, tell, refresh, held, notify
       return { ...now, providers: now.providers.map((p, i) => ({ ...p, models: of(lists[i], p.id), trouble: lists[i].failed || lists[i].error })) };
     },
     level: () => ask('/api/settings'),
+    awake: () => ask('/api/settings'),
     spaces: () => ask('/api/spaces'),
     me: () => ask('/api/devices/self'),
   };
@@ -142,6 +150,7 @@ export function createSettings({ state, authedFetch, tell, refresh, held, notify
     voice: ([provider, model]) => ['/api/voice/provider', 'PUT', { provider, model }],
     brain: ([provider, model]) => ['/api/brain/model', 'PUT', { provider, model }],
     level: (chattiness) => ['/api/settings', 'PUT', { chattiness }],
+    awake: (to) => ['/api/settings', 'PUT', { keep_awake: to === 'on' }],
     space: (way, id) => [`/api/spaces/${encodeURIComponent(id)}/mute`, 'POST', { muted: way !== 'on', until: muteEnd(way) }],
   };
 

@@ -180,6 +180,11 @@ export function chooseChattiness(host, level, cx) {
   return change(host, cx, { name: "settings", part: "settings", notice: "Reply style changed.", call: () => host.http.setSettings({ chattiness: level }) });
 }
 
+export function setKeepAwake(host, on, cx) {
+  if (host.settingsForm.busy || on === host.settingsForm.settings?.keep_awake) return;
+  return change(host, cx, { name: "settings", part: "settings", notice: on ? "The computer stays awake while agents work." : "The computer sleeps as usual.", call: () => host.http.setSettings({ keep_awake: on }) });
+}
+
 export function setLanguages(host, codes, cx) {
   if (host.settingsForm.busy) return;
   return change(host, cx, { name: "settings", part: "settings", notice: "Languages changed.", call: () => host.http.setSettings({ languages: codes }) });

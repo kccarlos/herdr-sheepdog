@@ -408,3 +408,23 @@ test('how the last choice ended does not stay after a new one', async (t) => {
   await page.settled();
   assert.doesNotMatch(page.body.innerHTML, /the disk is full/);
 });
+
+test('keeping the computer awake is sent as on or off, and a computer that cannot do it says why', async (t) => {
+  const page = await open(t);
+  assert.doesNotMatch(page.body.innerHTML, /awake/, 'a daemon that does not offer it');
+  page.has.level = { chattiness: 'chatty', keep_awake: false };
+  page.ui.open(false);
+  page.ui.open(true);
+  await page.settled();
+  assert.equal(picked(page.body.innerHTML, 'awake'), 'off');
+  page.choose('awake', 'on');
+  await page.settled();
+  assert.deepEqual(page.sent, [['/api/settings', { keep_awake: true }]]);
+  assert.equal(picked(page.body.innerHTML, 'awake'), 'on');
+  page.has.level = { chattiness: 'chatty', keep_awake: false, keep_awake_problem: 'systemd-inhibit is not there' };
+  page.ui.open(false);
+  page.ui.open(true);
+  await page.settled();
+  assert.match(page.body.innerHTML, /This computer cannot do it: systemd-inhibit is not there/);
+  assert.doesNotMatch(page.body.innerHTML, /data-set="awake"/);
+});

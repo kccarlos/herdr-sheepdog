@@ -103,6 +103,7 @@ const handlers = {
   chooseBrainModelOtherProvider: (h, cx) => actions.chooseBrainModel(h, "claude", "c-1", cx),
   toggleBrainRow: (h, cx) => actions.toggleBrainRow(h, "claude", cx),
   chooseChattiness: (h, cx) => actions.chooseChattiness(h, "normal", cx),
+  setKeepAwake: (h, cx) => actions.setKeepAwake(h, true, cx),
   setLanguages: (h, cx) => actions.setLanguages(h, ["en", "de"], cx),
   addLanguage: (h, cx) => actions.addLanguage(h, "de", cx),
   removeLanguage: (h, cx) => actions.removeLanguage(h, "en", cx),

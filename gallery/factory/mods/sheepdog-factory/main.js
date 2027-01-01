@@ -1385,6 +1385,7 @@ export default class Sheepdog extends View {
           brainRow: (id, cx) => overlay.toggleBrainRow(this, id, cx),
           brainModel: (provider, model, cx) => overlay.chooseBrainModel(this, provider, model, cx),
           chattiness: (level, cx) => overlay.chooseChattiness(this, level, cx),
+          keepAwake: (on, cx) => overlay.setKeepAwake(this, on, cx),
           toggleSection: (id, cx) => this.toggleSettingsSection(id, cx),
           languageAdd: (code, cx) => overlay.addLanguage(this, code, cx),
           languageRemove: (code, cx) => overlay.removeLanguage(this, code, cx),

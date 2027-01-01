@@ -110,6 +110,7 @@ A nested package is named in its parent's row.
 | `internal/hc` | The herdr-core JSON-RPC client; `internal/hc/hctest` is a fake core. |
 | `internal/state` | The persisted table: a row per pane, `Questions` (one open question per pane), the single pending action, session bookkeeping. |
 | `internal/attention` | Needs you, Working or Done; unread, pinned and muted; the list order the phone and the panel share. |
+| `internal/awake` | The setting "Keep the computer awake while agents work": one child process that holds off idle sleep and ends with the daemon. |
 | `internal/procprio` | Runs workers and sub-agents at low OS priority, so live audio keeps the fast cores. |
 | `internal/factory` | The factory engine and its views ([design](factory/design.md)): `internal/factory/flow` is the pure records and rule tables, `internal/factory/world` runs git, `gh`, `hc` and the agent CLIs. |
 | `internal/plans` | Assistants' plans that wait for the person's Start or Decline ([0019](../design/0019-connect-assistants.md)): limits, cleaning, expiry, `plans.json`, and the files that come with a plan (`files.go`, `plan-files/`), and the clone of a repository that a plan names (`repo.go`). A waiting plan goes nowhere. |

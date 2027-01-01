@@ -1,6 +1,6 @@
 // Settings, opened from the panel's header menu. It uses the same daemon
 // routes as the phone's Settings: voice and orchestrator models, languages,
-// chattiness, devices (the setup page's), the voice's billed time and
+// chattiness, keep awake, devices (the setup page's), the voice's billed time and
 // updates. AI-service consent is phone-local today, so there is no daemon
 // control to show here.
 
@@ -35,7 +35,7 @@ import {
 const body = (rows, { footer = "", error = "" } = {}) => ({ rows, footer, error });
 
 // Which function builds each section of model/settings.js.
-const BODIES = { voice: voiceBody, brain: brainBody, languages: languagesBody, replies: repliesBody, devices: devicesBody, checks: checksBody, use: useBody, updates: updatesBody };
+const BODIES = { voice: voiceBody, brain: brainBody, languages: languagesBody, replies: repliesBody, awake: awakeBody, devices: devicesBody, checks: checksBody, use: useBody, updates: updatesBody };
 
 function updateBlock(t, form, actions) {
   const notice = updateNotice(form.state?.update);
@@ -283,6 +283,22 @@ function repliesBody(t, form, actions) {
   return body(rows, {
     footer: "How often Sheepdog speaks up about what your agents are doing.",
     error: settings ? "" : form.errors.settings,
+  });
+}
+
+function awakeBody(t, form, actions) {
+  const settings = form.settings;
+  if (typeof settings?.keep_awake !== "boolean") return body([mutedText(t, "This is unavailable until the daemon's settings load.")], { error: form.errors.settings });
+  const on = settings.keep_awake, cannot = settings.keep_awake_problem;
+  const rows = cannot ? [mutedText(t, `This computer cannot do it: ${cannot}`)] : [];
+  if (!cannot || on) {
+    for (const to of [false, true]) {
+      rows.push(choice(t, `settings-awake-${to}`, { title: to ? "On" : "Off", selected: to === on, disabled: Boolean(form.busy), onClick: (_e, cx) => actions.keepAwake(to, cx) }));
+    }
+  }
+  return body(rows, {
+    footer: "Keeps the computer awake while agents work, until about 2 minutes after the last one stops. The screen may turn off. A laptop still sleeps when you close the lid. It uses more battery.",
+    error: form.errors.settings,
   });
 }
 
