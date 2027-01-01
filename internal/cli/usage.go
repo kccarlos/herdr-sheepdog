@@ -11,12 +11,14 @@ import (
 
 // UsageWindow is one limit of the user's own subscription: how much of it is
 // left and when it starts again. Minutes is its length (300 is Claude Code's
-// 5 hours, 10080 a week); Model is the one model it is for, "" for all.
+// 5 hours, 10080 a week); Model is the one model it is for, "" for all. AsOf is
+// when the number was true, zero for now.
 type UsageWindow struct {
 	Minutes  int       `json:"minutes"`
 	Model    string    `json:"model,omitempty"`
 	Left     int       `json:"left"`
 	ResetsAt time.Time `json:"resets_at"`
+	AsOf     time.Time `json:"as_of,omitzero"`
 }
 
 const (
@@ -38,10 +40,18 @@ var claudeUsageArgs = []string{
 }
 
 // Usage asks backend what is left of the user's subscription. Claude Code
-// fetches it itself, with its own sign-in. nil means not known: another
-// backend, not signed in with a plan, an older Claude Code, a failed run. The
-// log says only that it ran, never a number.
+// fetches it itself, with its own sign-in; Codex is not run (codexusage.go). nil
+// means not known: another backend, not signed in with a plan, an older Claude
+// Code, a failed run. The log says only that it was asked, never a number.
 func (r *Runner) Usage(ctx context.Context, backend Backend) []UsageWindow {
+	if backend == Codex {
+		start := time.Now()
+		windows := codexUsage(codexSessions())
+		r.cfg.Log.Log("cli", "cli.usage", "", map[string]any{
+			"backend": string(backend), "dur_ms": time.Since(start).Milliseconds(), "known": len(windows) > 0,
+		})
+		return windows
+	}
 	if backend != Claude || !r.det.Claude {
 		return nil
 	}

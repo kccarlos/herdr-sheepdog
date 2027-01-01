@@ -87,6 +87,9 @@ type ChatPage struct {
 	// Reset: what the client holds is of another conversation, or the user
 	// went back in this one. Items is the newest page.
 	Reset bool `json:"reset,omitempty"`
+	// ContextUsed is how full the agent's context is now, in percent; nil when
+	// what was read does not say. An older page never does.
+	ContextUsed *int `json:"context_used,omitempty"`
 }
 
 // The kinds of a ChatItem.
@@ -295,7 +298,7 @@ func (f *chatFile) news(from, known int64) (ChatPage, bool, error) {
 		return ChatPage{}, false, nil
 	}
 	items := p.done()
-	return ChatPage{Rev: f.rev(end, p), Items: items, From: later}, len(items) <= chatNewsItems, nil
+	return ChatPage{Rev: f.rev(end, p), Items: items, From: later, ContextUsed: p.context}, len(items) <= chatNewsItems, nil
 }
 
 // lineAfter is the first line that starts at or after a byte of a file.
@@ -343,8 +346,9 @@ func (f *chatFile) page(end, known int64) (ChatPage, error) {
 		for cut > 0 && items[cut-1].Line == items[cut].Line {
 			cut--
 		}
-		out := ChatPage{Rev: f.rev(read, p), Items: items[cut:], More: cut > 0 || start > 0 && len(items) > 0}
+		out := ChatPage{Rev: f.rev(read, p), Items: items[cut:], More: cut > 0 || start > 0 && len(items) > 0, ContextUsed: p.context}
 		if known >= 0 {
+			out.ContextUsed = nil
 			out.Rev = f.epoch + "." + strconv.FormatInt(known, 10)
 		}
 		return out, nil
@@ -468,6 +472,8 @@ type chatParser struct {
 	// read, or -1.
 	cutAt int64
 	late  bool
+	// context is the last ChatPage.ContextUsed read.
+	context *int
 
 	// agy: the steps kept (foldAgy), the calls that wait for a result, and the
 	// first step that a later line took back.

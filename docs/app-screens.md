@@ -238,6 +238,11 @@ subscription and when it starts again: "5 hours: 62% left, resets 3:45 PM · Wee
 old. A limit for one model shows when you pick that model. There is no line when
 Claude Code cannot say: it is signed in with an API key, or it is an older version.
 
+With Codex picked, the line says the same of your Codex plan, as of the last answer
+Codex got on this computer: "Week: 81% left, resets Mon · as of 3 hours ago" when that
+was an hour ago or more. A limit that has started again since is left out. There is no
+line when you have not used Codex lately or it is signed in with an API key.
+
 A folder outside your project folders works too once it is open in herdr: when
 you type one that is not, the answer names the command that opens it.
 
@@ -367,6 +372,9 @@ read, or when the agent waits for something that only its terminal can answer.
   When the agent waits for something that only its terminal can answer, a line
   above the field opens it. What you send a busy agent shows as sent until the
   agent takes it up.
+- For Codex, a line at the top says how full the agent's context is, as Codex counts
+  it: "Context 62% used". Claude Code's record does not say how much fits, so there
+  is no line for it.
 - After a rewind in Claude Code, the messages you went back over stay in the chat.
 - The chat needs an up-to-date Sheepdog on your computer; without it
   **View as chat** is not in the menu. An agent on another computer that you reach through herdr has

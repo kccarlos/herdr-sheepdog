@@ -13,9 +13,10 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/voice/wsproto"
 )
 
-// Catches: Claude Code run for another kind or without a paired device, run
-// again within 5 minutes, a window that has started again, and the numbers in
-// the log.
+// Catches: a program asked for another kind or without a paired device, Claude
+// Code run again within 5 minutes, its numbers given for Codex's, a window that
+// has started again, a time that Claude's numbers do not have, and the numbers
+// in the log.
 func TestPlanUsage(t *testing.T) {
 	h := newHarness(t, harnessOpts{})
 	h.srv.deps.Supervisor = &fakeAgents{}
@@ -25,7 +26,13 @@ func TestPlanUsage(t *testing.T) {
 	now := time.Now()
 	h.srv.deps.Now = func() time.Time { return now }
 	runs, answer := 0, []cli.UsageWindow{{Minutes: 300, Left: 61, ResetsAt: now.Add(2 * time.Minute)}, {Minutes: 10080, Model: "Fable", Left: 83, ResetsAt: now.Add(time.Hour)}}
-	h.srv.deps.PlanUsage = func(context.Context, cli.Backend) []cli.UsageWindow { runs++; return answer }
+	h.srv.deps.PlanUsage = func(_ context.Context, kind cli.Backend) []cli.UsageWindow {
+		runs++
+		if kind == cli.Codex {
+			return []cli.UsageWindow{{Minutes: 300, Left: 9, ResetsAt: now}, {Minutes: 10080, Left: 17, ResetsAt: now.Add(time.Hour), AsOf: now.Add(-time.Hour)}}
+		}
+		return answer
+	}
 	if !slices.Contains(h.srv.features(), wsproto.FeaturePlanUsage) {
 		t.Error("not listed")
 	}
@@ -40,17 +47,23 @@ func TestPlanUsage(t *testing.T) {
 		for _, w := range got.Windows {
 			left = append(left, w.Left)
 		}
+		for _, w := range got.Windows {
+			if w.AsOf.IsZero() != (kind == "claude") {
+				t.Errorf("%s is as of %v", kind, w.AsOf)
+			}
+		}
 		if code != http.StatusOK || got.Windows == nil || !slices.Equal(left, wantLeft) || runs != wantRuns {
 			t.Errorf("%s = %d %+v after %d runs, want %v after %d", kind, code, got.Windows, runs, wantLeft, wantRuns)
 		}
 	}
-	ask("codex", nil, 0)
+	ask("grok", nil, 0)
 	ask("claude", []int{61, 83}, 1)
 	now = now.Add(4 * time.Minute)
 	ask("claude", []int{83}, 1)
 	now, answer = now.Add(time.Minute), nil
 	ask("claude", nil, 2)
 	ask("claude", nil, 2) // not known is kept too
+	ask("codex", []int{17}, 3)
 	if code, _ := h.do(h.authedRequest("POST", "/api/usage/claude", "", nil, map[string]any{}), nil); code != http.StatusUnauthorized {
 		t.Errorf("without a device = %d", code)
 	}

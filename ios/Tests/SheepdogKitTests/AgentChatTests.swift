@@ -128,6 +128,21 @@ final class AgentChatLogTests: XCTestCase {
         XCTAssertEqual(log.nextAsk, .news(rev: "r3", from: 4))
     }
 
+    /// Catches a number that goes away with news that do not say it, or stays for another conversation.
+    func testHowFullTheContextIsStaysUntilTheRecordSaysAnother() throws {
+        var log = AgentChatLog()
+        let page = try DaemonClient.decoder.decode(AgentChatPage.self, from: Data(#"{"rev":"r1","items":[{"id":"1.0","line":1,"kind":"user","text":"Hi"}],"context_used":62}"#.utf8))
+        log.apply(page, to: .newest)
+        XCTAssertEqual(log.contextUsed, 62)
+        log.apply(AgentChatPage(rev: "r2", items: [item(1), item(2)]), to: log.nextAsk)
+        log.apply(AgentChatPage(rev: "r2", unchanged: true), to: log.nextAsk)
+        XCTAssertEqual(log.contextUsed, 62)
+        log.apply(AgentChatPage(rev: "r3", items: [item(3)], contextUsed: 70), to: log.nextAsk)
+        XCTAssertEqual(log.contextUsed, 70)
+        log.apply(AgentChatPage(rev: "r4", items: [item(1)], reset: true), to: log.nextAsk)
+        XCTAssertNil(log.contextUsed)
+    }
+
     /// Catches a tool that runs on for ever: its end comes at its own line, before newer ones.
     func testARunningToolIsAskedAboutAgain() {
         var log = held([tool(5, .running), item(6), tool(7, .running), item(8)])

@@ -1497,9 +1497,9 @@ test('a new agent starts with the model picked or typed, and the last one of its
   assert.equal(await start(), undefined);
 });
 
-// Catches: the line for another agent, for a model that is not picked, asked of an older computer or twice, one that Start waits for, and an error shown.
-test('a new agent shows what is left of the Claude subscription once it is known, and only with Claude Code', async (t) => {
-  const page = await inSpaces(t, { kinds: [{ kind: 'claude', name: 'Claude Code', models: ['opus', 'fable'] }, { kind: 'codex', name: 'Codex' }] });
+// Catches: one agent's line under another, for a model that is not picked, asked of an older computer or twice, one that Start waits for, and an error shown.
+test('a new agent shows what is left of the subscription with the agent picked, once it is known', async (t) => {
+  const page = await inSpaces(t, { kinds: [{ kind: 'claude', name: 'Claude Code', models: ['opus', 'fable'] }, { kind: 'codex', name: 'Codex' }, { kind: 'grok', name: 'Grok' }] });
   const { els, net } = page;
   const set = (id, value) => { els[id].value = value; els[id].on.change({}); };
   const shown = () => (els['space-usage'].hidden ? '' : els['space-usage'].textContent);
@@ -1522,8 +1522,14 @@ test('a new agent shows what is left of the Claude subscription once it is known
   set('space-kind', 'codex');
   assert.equal(shown(), '');
   set('space-kind', 'claude');
+  answer(200, { windows: [{ minutes: 10080, left: 55, resets_at: week }] }); // Codex's comes late
+  await page.settled();
   assert.match(shown(), /81%/);
-  assert.deepEqual(net.usages, [['POST', '/api/usage/claude', undefined]]);
+  set('space-kind', 'codex');
+  assert.match(shown(), /55%/);
+  set('space-kind', 'grok');
+  assert.equal(shown(), '');
+  assert.deepEqual(net.usages, [['POST', '/api/usage/claude', undefined], ['POST', '/api/usage/codex', undefined]]);
   els['space-ask'].close();
   await open();
   assert.equal(shown(), ''); // the last dialog's numbers are not kept

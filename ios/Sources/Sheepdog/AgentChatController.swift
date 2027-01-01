@@ -40,6 +40,8 @@ final class AgentChatController {
     private(set) var isEmpty = true
     /// The rows are not the newest any more: why, in a line.
     private(set) var stale: String?
+    /// How full the agent's context is, in percent; nil when its record does not say.
+    private(set) var contextUsed: Int?
     /// The reader is at the end, where the list follows what comes.
     private(set) var isAtEnd = true
     /// Something came while the reader was further up.
@@ -175,6 +177,7 @@ final class AgentChatController {
             if !isAtEnd, !hasNews, let last = next.last(where: \.isContent)?.id, last != rows.last(where: \.isContent)?.id { hasNews = true }
             rows = next
         }
+        if contextUsed != log.contextUsed { contextUsed = log.contextUsed }
         let pictures = AgentChatAlbum(log.items)
         if pictures != album { album = pictures }
         weighEmpty()
