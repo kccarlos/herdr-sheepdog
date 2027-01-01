@@ -25,7 +25,7 @@ func (e *Engine) Heads() []Head {
 	created := map[string]time.Time{}
 	for id, p := range all {
 		if p == nil {
-			out = append(out, Head{ID: id, Name: id, Unreadable: true, Line: "Its record could not be read"})
+			out = append(out, Head{ID: id, Name: id, Unreadable: true, Line: "Its record could not be read", LineKind: LineFailed})
 			continue
 		}
 		created[id] = p.Created
@@ -102,18 +102,24 @@ func (e *Engine) view(id string, p *Project, at map[string]seen) View {
 	}
 	for _, d := range p.Decisions {
 		if !d.Closed {
-			v.Decisions = append(v.Decisions, OpenDecision{N: d.N, At: d.At, Text: d.Text, Options: list(d.Options), Reason: d.Reason})
+			v.Decisions = append(v.Decisions, OpenDecision{N: d.N, At: d.At, Text: d.Text, Options: list(d.Options), Reason: d.Reason, Answer: p.answerOf(d.N)})
 		}
 	}
-	if len(v.Decisions) > 0 {
-		oldest := v.Decisions[0]
-		v.OpenDecision = &oldest
+	unanswered := 0
+	for _, d := range v.Decisions {
+		if d.Answer != "" {
+			continue
+		}
+		if unanswered++; unanswered == 1 {
+			v.OpenDecision = &d
+		}
 	}
 	if p.Hold == HoldQuota {
 		v.HoldUntil = p.HoldUntil
 	}
-	v.NeedsYou = len(v.QuestionIDs) + len(v.Decisions)
+	v.NeedsYou = len(v.QuestionIDs) + unanswered
 	wakes := since(p.Wakes, now, time.Hour)
+	unsent := at[lead.ID].ok && at[lead.ID].HeldStays
 	v.Waiting = Waiting{Reports: len(p.reports())}
 	if v.Waiting.Reports > 0 {
 		switch {
@@ -121,48 +127,95 @@ func (e *Engine) view(id string, p *Project, at map[string]seen) View {
 			v.Waiting.Why = WhyHold
 		case v.Lead.State == LeadGone:
 			v.Waiting.Why = WhyLeadGone
+		case unsent:
+			v.Waiting.Why = WhyMessage
 		case p.WakesAlone >= WakesAlone:
 			v.Waiting.Why = WhyOwner
 		case len(wakes) >= WakesPerHour:
 			v.Waiting.Why = WhyHour
 		}
 	}
-	if p.nothingOpen() && v.NeedsYou == 0 && v.Lead.State == LeadIdle {
+	if p.nothingOpen() && v.NeedsYou == 0 && at[lead.ID].Held == "" && v.Lead.State == LeadIdle {
 		v.ReadyAt = p.ReadyAt
 	}
-	v.Line = e.line(p, &v, wakes)
+	v.Line, v.LineKind = e.line(p, &v, wakes, unsent)
 	return v
 }
 
-// line is the status line of design 5.1: the first that applies.
-func (e *Engine) line(p *Project, v *View, wakes []time.Time) string {
-	wait := count(v.Waiting.Reports, "report waits", "reports wait")
+// line is the status line of design 5.1, the first that applies, and what it is
+// about.
+func (e *Engine) line(p *Project, v *View, wakes []time.Time, unsent bool) (line, kind string) {
+	wait := count(v.Waiting.Reports, "result waits", "results wait")
+	also := func(s, more string) string {
+		if more != "" {
+			s += " · " + more
+		}
+		return s
+	}
+	working := ""
+	if v.Threads.Working > 0 {
+		working = count(v.Threads.Working, "working", "working")
+	}
+	message := ""
+	if unsent {
+		message = "a message of yours was not sent"
+	}
+	said := func() string { return strings.TrimSuffix(p.lastHold().Say, ".") }
+	failed, which := p.failedSince()
 	switch {
+	case p.Archived:
+		return "Archived", LineStopped
 	case v.NeedsYou == 1:
-		return "1 needs you"
-	case v.NeedsYou > 1:
-		return count(v.NeedsYou, "", "need you")
-	case p.Hold == HoldStopped:
-		return "Stopped"
-	case p.Hold == HoldRestart:
-		return "Waiting since a restart"
-	case p.Hold == HoldQuota:
-		for i := len(p.Events) - 1; i >= 0; i-- { // who, and until when
-			if p.Events[i].Kind == EventHold {
-				return strings.TrimSuffix(p.Events[i].Say, ".")
+		who := "The lead"
+		for _, r := range v.Runs {
+			if r.QuestionID != "" {
+				who = r.Title
 			}
 		}
-		return "Out of quota"
+		return also(who+" needs you", working), LineNeedsYou
+	case v.NeedsYou > 1:
+		return also(count(v.NeedsYou, "", "things need you"), working), LineNeedsYou
+	case p.Hold == HoldStopped:
+		return also("Stopped", message), LineStopped
+	case p.Hold == HoldRestart:
+		return also("Waiting since a restart", message), LineHeld
+	case p.Hold == HoldQuota:
+		return also(said(), message), LineHeld
 	case v.Lead.State == LeadGone && v.Waiting.Reports > 0:
-		return "The lead is not running · " + wait
+		return also("The lead is not running", wait), LineGone
 	case v.Lead.State == LeadGone:
-		return "The lead is not running"
-	case p.Hold == HoldUnsure || len(p.unsure(v.Lead.Run)) > 0:
-		return strings.TrimSuffix(sayUnsure, ".")
+		return "The lead is not running", LineGone
+	case unsent:
+		return also("A message of yours was not sent", working), LineNeedsYou
+	case failed == 1 && which.Phase == PhaseSilent:
+		return also(which.Title+" went quiet", working), LineFailed
+	case failed == 1:
+		return also(which.Title+" stopped with an error", working), LineFailed
+	case failed > 1:
+		return also(count(failed, "", "threads did not finish"), working), LineFailed
+	case p.Hold == HoldUnsure:
+		return said(), LineHeld
+	case len(p.unsure(v.Lead.Run)) > 0:
+		return strings.TrimSuffix(sayUnsure, "."), LineHeld
 	case v.Waiting.Why == WhyHour:
-		return wait + " until " + e.time(slices.MinFunc(wakes, time.Time.Compare).Add(time.Hour))
+		return wait + " until " + e.time(slices.MinFunc(wakes, time.Time.Compare).Add(time.Hour)), LineHeld
 	case p.WakesAlone >= WakesAlone:
-		return "Waits for you"
+		return "Waits for you", LineHeld
+	case p.nothingOpen() && v.Lead.State == LeadIdle:
+		results := 0
+		for _, r := range v.Runs {
+			if r.Result != nil {
+				results++
+			}
+		}
+		if results == 0 {
+			return "Ready", LineReady
+		}
+		return also("Ready", count(results, "result", "results")), LineReady
+	case p.openThreads() == 0 && v.Lead.State == LeadStarting:
+		return "The lead is starting", LineWorking
+	case p.openThreads() == 0:
+		return "The lead is working", LineWorking
 	}
 	var parts []string
 	for _, c := range []struct {
@@ -173,10 +226,28 @@ func (e *Engine) line(p *Project, v *View, wakes []time.Time) string {
 			parts = append(parts, count(c.n, c.what, c.what))
 		}
 	}
-	if len(parts) == 0 {
-		return "Ready"
+	return strings.Join(parts, " · "), LineWorking
+}
+
+// failedSince counts the threads that failed or went quiet since the owner last
+// wrote, and have not gone on since.
+func (p *Project) failedSince() (n int, which *Run) {
+	wrote := p.Created
+	if len(p.Words) > 0 {
+		wrote = p.Words[len(p.Words)-1].At
 	}
-	return strings.Join(parts, " · ")
+	for i := range p.Runs {
+		r := &p.Runs[i]
+		if r.Phase != PhaseFailed && r.Phase != PhaseSilent {
+			continue
+		}
+		if slices.ContainsFunc(p.Events, func(ev Event) bool {
+			return ev.Run == r.ID && (ev.Kind == EventFailed || ev.Kind == EventSilent) && !ev.At.Before(wrote)
+		}) {
+			n, which = n+1, r
+		}
+	}
+	return n, which
 }
 
 func (e *Engine) leadState(id string, r *Run, s seen) string {
@@ -239,7 +310,7 @@ func (p *Project) nothingOpen() bool {
 func (p *Project) noteReady(en *entry, at map[string]seen) (changed bool) {
 	lead := p.lead()
 	s := at[lead.ID]
-	ready := p.nothingOpen() && lead.Phase == PhaseReady && en.live(lead.ID).over(s)
+	ready := p.nothingOpen() && lead.Phase == PhaseReady && s.Held == "" && en.live(lead.ID).over(s)
 	if ready == (p.ReadyAt != nil) {
 		return false
 	}

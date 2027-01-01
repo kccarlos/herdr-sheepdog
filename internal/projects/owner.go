@@ -123,10 +123,9 @@ func (e *Engine) Create(ctx context.Context, _ string, in Create) (Head, error) 
 		forget()
 		return Head{}, passed(err, CodeStartFailed, sentence(err), "")
 	}
+	first := e.firstSeen(got.Pane, kind)
 	_ = e.change(p.ID, 0, func(en *entry, p *Project) error {
-		r := p.run("l1")
-		r.Pane, r.Cwd = got.Pane, got.Cwd
-		en.live("l1").launched = e.clock()
+		e.opened(en, p.run("l1"), got, first)
 		return nil
 	})
 	e.wake()
@@ -166,12 +165,17 @@ func (e *Engine) roomLocked(id, folder string) error {
 
 // Say implements API.
 func (e *Engine) Say(ctx context.Context, dev, id string, w Words) (Said, error) {
-	return e.say(ctx, dev, id, w, nil)
+	return e.say(ctx, dev, id, HeldWords{Text: w.Text, Heard: w.Heard})
 }
 
-// say brings the owner's words to the lead (design 7.4). done goes into the
-// record together with words that went.
-func (e *Engine) say(ctx context.Context, dev, id string, w Words, done func(*Project)) (Said, error) {
+// isCommand: the program takes a text that begins like this for a command of
+// its own, a shell command among them. Nothing of Sheepdog's may stand below
+// it: a report would be run, and the key shown.
+func isCommand(text string) bool { return text != "" && strings.ContainsRune("/!#&", rune(text[0])) }
+
+// say brings the owner's words to the lead (design 7.4). With Decision they
+// answer it.
+func (e *Engine) say(ctx context.Context, dev, id string, w HeldWords) (Said, error) {
 	ctx = context.WithoutCancel(ctx)
 	text, heard := plain(w.Text), flow.CleanText(w.Heard)
 	switch {
@@ -194,34 +198,28 @@ func (e *Engine) say(ctx context.Context, dev, id string, w Words, done func(*Pr
 	}
 	defer func() { release() }() // it may be the gate of a later lead by then
 
-	keep := func(p *Project) int64 {
-		p.Last.Words++
-		p.Words = append(p.Words, Message{N: p.Last.Words, At: e.now(), Text: flow.CapRunes(text, MaxWordsText), Heard: flow.CapRunes(heard, MaxWordsText)})
-		return p.Last.Words
-	}
-	// heardOut: the owner has spoken, so what waited for them goes on.
-	heardOut := func(en *entry, p *Project) {
-		if p.Hold != "" && p.Hold != HoldStopped {
-			p.Hold, p.HoldSince = "", nil
-		}
-		p.WakesAlone, en.lifted = 0, e.clock()
-		if done != nil {
-			done(p)
-		}
-	}
-	slash := strings.HasPrefix(text, "/")
+	w.At, w.Text, w.Heard = e.now(), flow.CapRunes(text, MaxWordsText), flow.CapRunes(heard, MaxWordsText)
+	alone := isCommand(text)
 	full := text
-	if !slash {
+	if !alone {
 		full = spoken(text, heard, dev == DevVoice)
 	}
-	hold := func(pane string) (Said, error) {
-		if err := e.host.Hold(ctx, pane, full); err != nil {
+	// hold makes them the lead's held message, or the end of it. They count
+	// once it went (settleHeld).
+	hold := func(pane, before string) (Said, error) {
+		held, err := e.host.Hold(ctx, pane, full)
+		if err != nil {
 			return Said{}, passed(err, CodeUnreachable, "herdr does not answer.", "Try again in a moment.")
 		}
-		err := e.change(id, 0, func(en *entry, p *Project) error {
-			en.wake = false // the owner's turn comes next, and its end is told as theirs
-			keep(p)
-			heardOut(en, p)
+		err = e.change(id, 0, func(en *entry, p *Project) error {
+			en.looks++
+			for i := range p.Held {
+				if p.Held[i].ID == before { // the whole has another id now
+					p.Held[i].ID = held
+				}
+			}
+			w.ID = held
+			p.Held = append(p.Held, w)
 			return nil
 		})
 		if isCode(err, CodeRecord) {
@@ -250,13 +248,13 @@ func (e *Engine) say(ctx context.Context, dev, id string, w Words, done func(*Pr
 		s := e.agent(r)
 		switch {
 		case !s.ok && e.leadState(id, r, s) == LeadStarting && r.Pane != "":
-			return hold(r.Pane)
+			return hold(r.Pane, s.Held)
 		case !s.ok:
 			return Said{}, errLeadGone()
 		case s.Question != "":
 			return Said{}, errLeadAsks()
-		case !s.rests():
-			return hold(r.Pane)
+		case !s.rests() || s.Held != "":
+			return hold(r.Pane, s.Held)
 		}
 		included, words := 0, int64(0)
 		err = e.send(ctx, id, lead, true, func(_ *entry, p *Project, r *Run, n int64) (draft, error) {
@@ -266,30 +264,36 @@ func (e *Engine) say(ctx context.Context, dev, id string, w Words, done func(*Pr
 				}
 				r.Session = s.Session
 			}
-			words = keep(p)
 			d := draft{text: full}
-			if slash {
+			if alone {
+				words = p.said(w)
 				return d, nil
 			}
-			reports, items, _ := p.batch()
+			// The owner's words go whole. What does not fit beside them waits.
+			head, tail := "\n\n"+p.headLine(r, n), "\nCommand: "+e.cmd(r)+" status"
+			room := MaxTextBytes - len(full) - len(head) - len(tail)
+			brief := ""
 			if r.needsBrief() {
+				brief = e.leadText(p, r)
+			}
+			words = p.said(w)
+			switch {
+			case brief != "" && len(brief) <= room:
 				d.brief = true
-				d.text += "\n\n" + p.headLine(r, n) + e.leadText(p, r)
-				if len(items) > 0 {
-					d.text += "\n\n" + reports
-				}
-			} else if len(items) > 0 {
-				d.text += "\n\n" + p.headLine(r, n) + reports
-			} else if len(p.unsure(r.ID)) > 0 {
-				d.text += "\n\n" + strings.TrimSpace(p.headLine(r, n))
-			} else {
+				d.text += head + brief + tail
+				return d, nil
+			case brief != "":
+				return d, nil
+			}
+			reports, items, _ := p.batch(room)
+			if len(items) == 0 && (len(p.unsure(r.ID)) == 0 || room < 0) {
 				return d, nil
 			}
 			d.items, included = items, len(items)
-			d.text += "\nCommand: " + e.cmd(r) + " status"
+			d.text += strings.TrimRight(head+reports, " ") + tail
 			d.done = func(p *Project, r *Run) {
 				if included > 0 {
-					p.event(EventIncluded, r.ID, count(included, "report", "reports")+" included.", e.now())
+					p.event(EventIncluded, r.ID, count(included, "result", "results")+" included.", e.now())
 					p.Events[len(p.Events)-1].Count = included
 				}
 			}
@@ -298,7 +302,10 @@ func (e *Engine) say(ctx context.Context, dev, id string, w Words, done func(*Pr
 		var wait ErrWait
 		switch {
 		case err == nil:
-			_ = e.change(id, 0, func(en *entry, p *Project) error { heardOut(en, p); return nil })
+			_ = e.change(id, 0, func(en *entry, p *Project) error {
+				p.heardOut(en, w, e.now(), e.clock())
+				return nil
+			})
 			e.wake()
 			return Said{Kind: SaidSent, Included: included}, nil
 		case errors.Is(err, ErrUnsure): // the record keeps the words
@@ -318,12 +325,14 @@ func (e *Engine) say(ctx context.Context, dev, id string, w Words, done func(*Pr
 			continue
 		case errors.Is(err, ErrGone):
 			return Said{}, errLeadGone()
-		case !errors.As(err, &wait):
+		case errors.Is(err, ErrSession):
 			return Said{}, errUnreachable()
+		case !errors.As(err, &wait):
+			return Said{}, refuse(CodeUnreachable, "The message could not be sent: "+sentence(err), "Look at the lead's terminal.")
 		}
 		switch wait.Code {
 		case WaitBusy, WaitOwnerFirst:
-			return hold(r.Pane)
+			return hold(r.Pane, s.Held)
 		case WaitAsks, WaitMenu:
 			return Said{}, errLeadAsks()
 		case WaitTyping:
@@ -457,7 +466,7 @@ func (e *Engine) decide(ctx context.Context, dev, id string, a Act) error {
 	en := e.all[id]
 	if en != nil && en.p != nil {
 		for _, o := range en.p.Decisions {
-			if o.N == a.N && !o.Closed && !en.answering[a.N] {
+			if o.N == a.N && !o.Closed && !en.answering[a.N] && en.p.answerOf(a.N) == "" {
 				d = o
 			}
 		}
@@ -474,14 +483,6 @@ func (e *Engine) decide(ctx context.Context, dev, id string, a Act) error {
 		e.mu.Unlock()
 	}()
 
-	closeWith := func(p *Project, answer, say string) {
-		for i := range p.Decisions {
-			if p.Decisions[i].N == a.N {
-				p.Decisions[i].Answer, p.Decisions[i].Closed = answer, true
-			}
-		}
-		p.event(EventDecided, "", say, e.now())
-	}
 	answer, say := flow.CleanText(a.Text), "You answered: "
 	switch {
 	case a.Option != nil:
@@ -495,15 +496,18 @@ func (e *Engine) decide(ctx context.Context, dev, id string, a Act) error {
 		}
 	case a.On:
 		return e.change(id, must, func(_ *entry, p *Project) error {
-			closeWith(p, "", "You dismissed the question: "+d.Text)
+			for i := range p.Decisions {
+				if p.Decisions[i].N == a.N {
+					p.Decisions[i].Closed = true
+				}
+			}
+			p.event(EventDecided, "", "You dismissed the question: "+d.Text, e.now())
 			return nil
 		})
 	default:
 		return errInput("An answer needs words.", "Choose an option, or write something.")
 	}
-	_, err := e.say(ctx, dev, id, Words{Text: `About "` + d.Text + `": ` + answer}, func(p *Project) {
-		closeWith(p, answer, ended(say+answer))
-	})
+	_, err := e.say(ctx, dev, id, HeldWords{Text: `About "` + d.Text + `": ` + answer, Decision: a.N, Answer: answer, Say: ended(say + answer)})
 	return err
 }
 
@@ -681,8 +685,9 @@ func (e *Engine) stopThread(ctx context.Context, id, run string) bool {
 	if r == nil || r.Ended != nil {
 		return true
 	}
-	if !e.atRest(id, r) {
-		if stopped, err := e.host.Interrupt(ctx, r.Pane); err != nil || !stopped {
+	// Also for an agent at rest: a held message must not start it again.
+	if s := e.agent(r); s.ok {
+		if stopped, err := e.host.Interrupt(ctx, *r); err != nil && !errors.Is(err, ErrGone) || err == nil && !stopped {
 			return false
 		}
 	}
@@ -734,8 +739,8 @@ func (e *Engine) closeThread(ctx context.Context, id, run string) error {
 	if r.Phase == PhaseStarting || r.Phase == PhaseWorking || s.ok && !e.atRest(id, r) {
 		return refuse(CodeStillWorking, threadName(r)+" is still working.", "Stop it first.")
 	}
-	if r.Pane != "" {
-		if err := e.host.Close(ctx, r.Pane); err != nil && s.ok {
+	if r.Pane != "" && !s.other {
+		if err := e.host.Close(ctx, *r); err != nil && s.ok {
 			return passed(err, CodeUnreachable, "herdr does not answer.", "Try again in a moment.")
 		}
 	}
@@ -776,11 +781,9 @@ func (e *Engine) actLead(ctx context.Context, id, how string) error {
 		if err != nil {
 			return passed(err, CodeStartFailed, sentence(err), "Start a fresh lead.")
 		}
+		first := e.firstSeen(got.Pane, old.Kind)
 		err = e.change(id, 0, func(en *entry, p *Project) error {
-			r := p.run(old.ID)
-			r.Pane, r.Cwd = got.Pane, got.Cwd
-			l := en.live(old.ID)
-			l.launched, l.seen, l.gone = e.clock(), false, time.Time{}
+			e.opened(en, p.run(old.ID), got, first)
 			return nil
 		})
 		e.wake()
@@ -818,15 +821,17 @@ func (e *Engine) actLead(ctx context.Context, id, how string) error {
 	}
 	got, err := e.start(ctx, StartSpec{Project: id, Run: run.ID, Kind: run.Kind, Model: run.Model, Effort: run.Effort,
 		Folder: p.Folder, Name: p.Name, Args: e.args(id, run.ID, run.Kind)})
+	first := time.Time{}
+	if err == nil {
+		first = e.firstSeen(got.Pane, run.Kind)
+	}
 	written := e.change(id, 0, func(en *entry, p *Project) error {
 		en.fresh = false
 		if err != nil { // the old one stays the lead
 			p.Runs = slices.DeleteFunc(p.Runs, func(r Run) bool { return r.ID == run.ID })
 			return nil
 		}
-		r := p.run(run.ID)
-		r.Pane, r.Cwd = got.Pane, got.Cwd
-		en.live(run.ID).launched = e.clock()
+		e.opened(en, p.run(run.ID), got, first)
 		return nil
 	})
 	if err != nil {

@@ -2,6 +2,7 @@ package projects
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -61,10 +62,33 @@ func isThere(folder, path string) bool {
 	return err == nil
 }
 
-// git runs git without what a repository's own settings could start.
+// git runs git without the programs that a repository's own settings could
+// start: an agent in a sandbox may have written them. The hooks, fsmonitor and
+// every filter are off; a file with a filter that was touched may so count as
+// changed. The settings go by the environment, where a name may have any sign.
 func git(ctx context.Context, dir string, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"}, args...)...)
-	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0")
+	off := []string{"core.fsmonitor", "false", "core.hooksPath", "/dev/null"}
+	out, _ := runGit(ctx, dir, off, "config", "-z", "--name-only", "--get-regexp", `^filter\.`)
+	for _, key := range strings.Split(out, "\x00") {
+		switch {
+		case strings.HasSuffix(key, ".clean"), strings.HasSuffix(key, ".smudge"), strings.HasSuffix(key, ".process"):
+			off = append(off, key, "")
+		case strings.HasSuffix(key, ".required"):
+			off = append(off, key, "false")
+		}
+	}
+	return runGit(ctx, dir, off, args...)
+}
+
+func runGit(ctx context.Context, dir string, settings []string, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
+	cmd.Env = slices.DeleteFunc(os.Environ(), func(v string) bool {
+		return strings.HasPrefix(v, "GIT_CONFIG_COUNT=") || strings.HasPrefix(v, "GIT_CONFIG_KEY_") || strings.HasPrefix(v, "GIT_CONFIG_VALUE_")
+	})
+	cmd.Env = append(cmd.Env, "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0", fmt.Sprintf("GIT_CONFIG_COUNT=%d", len(settings)/2))
+	for i := 0; i < len(settings); i += 2 {
+		cmd.Env = append(cmd.Env, fmt.Sprintf("GIT_CONFIG_KEY_%d=%s", i/2, settings[i]), fmt.Sprintf("GIT_CONFIG_VALUE_%d=%s", i/2, settings[i+1]))
+	}
 	cmd.WaitDelay = FactWait
 	out, err := cmd.Output()
 	return string(out), err
@@ -75,8 +99,8 @@ func gitFacts(ctx context.Context, r Run) *GitFacts {
 		return nil
 	}
 	commits, err1 := git(ctx, r.Cwd, "rev-list", "--count", r.Base+"..HEAD")
-	dirty, err2 := git(ctx, r.Cwd, "status", "--porcelain")
-	changed, err3 := git(ctx, r.Cwd, "diff", "--no-ext-diff", "--no-textconv", "--name-only", "--no-renames", "-z", r.Base)
+	dirty, err2 := git(ctx, r.Cwd, "status", "--porcelain", "--ignore-submodules=all")
+	changed, err3 := git(ctx, r.Cwd, "diff", "--no-ext-diff", "--ignore-submodules=all", "--no-textconv", "--name-only", "--no-renames", "-z", r.Base)
 	fresh, err4 := git(ctx, r.Cwd, "ls-files", "--others", "--exclude-standard", "--full-name", "-z", ":/")
 	prefix, err5 := git(ctx, r.Cwd, "rev-parse", "--show-prefix")
 	n, err6 := strconv.Atoi(strings.TrimSpace(commits))
@@ -126,6 +150,6 @@ func repository(ctx context.Context, folder string) (is bool, head string, dirty
 	if err != nil {
 		return true, "", false
 	}
-	changes, err := git(ctx, folder, "status", "--porcelain")
+	changes, err := git(ctx, folder, "status", "--porcelain", "--ignore-submodules=all")
 	return true, strings.TrimSpace(out), err != nil || strings.TrimSpace(changes) != ""
 }

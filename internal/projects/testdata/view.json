@@ -11,7 +11,8 @@
     "number": 2
   },
   "hold": "",
-  "line": "2 need you",
+  "line": "2 things need you · 1 working",
+  "line_kind": "needs_you",
   "needs_you": 2,
   "threads": {
     "working": 1,
@@ -344,7 +345,7 @@
       "at": "2027-01-02T10:21:00Z",
       "kind": "included",
       "run": "l1",
-      "say": "1 report included.",
+      "say": "1 result included.",
       "count": 1
     },
     {

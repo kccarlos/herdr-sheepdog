@@ -187,7 +187,7 @@ func notice(rest string) string {
 	rest = reUnsure.ReplaceAllString(rest, "")
 	if m := reReports.FindStringSubmatch(rest); m != nil {
 		n, _ := strconv.Atoi(m[1])
-		return "Sheepdog gave the lead " + count(n, "report", "reports") + "."
+		return "Sheepdog gave the lead " + count(n, "result", "results") + "."
 	}
 	if strings.HasPrefix(rest, "You lead the project ") {
 		return "Sheepdog told the lead about the project."

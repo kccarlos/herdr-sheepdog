@@ -44,6 +44,9 @@ type entry struct {
 	working   bool
 	again     bool
 	sig       string
+	// looks counts the changes of Held: a look from before one says nothing
+	// about it.
+	looks int
 }
 
 // live is what is known of a run only while the daemon runs.
@@ -57,6 +60,8 @@ type live struct {
 	gone     time.Time
 	looked   time.Time     // the last look while it starts
 	waited   time.Duration // of BriefWait
+	foreign  bool          // another agent is in its terminal
+	failed   int           // texts in a row that failed for no known reason
 }
 
 func newEntry(p *Project) *entry {
@@ -157,7 +162,7 @@ func (e *Engine) publishLocked() {
 			continue
 		}
 		for _, r := range en.p.Runs {
-			if r.Pane == "" || r.Phase == PhaseClosed {
+			if r.Pane == "" || r.Phase == PhaseClosed || en.live(r.ID).foreign {
 				continue
 			}
 			t := Tag{ID: id, Role: r.Role}
@@ -256,7 +261,7 @@ func (e *Engine) recover(en *entry, p *Project) error {
 		p.hold(HoldRestart, "Waiting since a restart.", e.now())
 		changed = true
 	case unsureWake && p.Hold == "":
-		en.late = append(en.late, p.notice(sayUnsure, p.hold(HoldUnsure, sayUnsure, e.now()), true))
+		en.late = append(en.late, p.notice(sayUnsure, p.hold(HoldUnsure, sayUnsure, e.now())))
 		changed = true
 	}
 	if !changed {
@@ -380,6 +385,16 @@ func (p *Project) event(kind, run, say string, at time.Time) int64 {
 func (p *Project) hold(hold, say string, at time.Time) int64 {
 	p.Hold, p.HoldSince, p.HoldUntil = hold, &at, nil
 	return p.event(EventHold, "", say, at)
+}
+
+// lastHold is the newest event of a hold, empty when there is none.
+func (p *Project) lastHold() Event {
+	for i := len(p.Events) - 1; i >= 0; i-- {
+		if p.Events[i].Kind == EventHold {
+			return p.Events[i]
+		}
+	}
+	return Event{}
 }
 
 // toldQuota: the owner knows that this run stopped for the quota, and it got
@@ -521,6 +536,58 @@ func (p *Project) briefed(r *Run, now time.Time) []Run {
 		p.event(EventLead, r.ID, "New lead from here.", now)
 	}
 	return ended
+}
+
+// said keeps words of the owner.
+func (p *Project) said(w HeldWords) int64 {
+	p.Last.Words++
+	p.Words = append(p.Words, Message{N: p.Last.Words, At: w.At, Text: w.Text, Heard: w.Heard})
+	return p.Last.Words
+}
+
+// heardOut is what follows when words of the owner surely went: what waited for
+// them goes on, but not what they stopped.
+func (p *Project) heardOut(en *entry, w HeldWords, now, clock time.Time) {
+	if p.Hold != "" && p.Hold != HoldStopped {
+		p.Hold, p.HoldSince = "", nil
+	}
+	p.WakesAlone, en.lifted = 0, clock
+	for i := range p.Decisions {
+		if d := &p.Decisions[i]; w.Decision != 0 && d.N == w.Decision && !d.Closed {
+			d.Answer, d.Closed = w.Answer, true
+			p.event(EventDecided, "", w.Say, now)
+		}
+	}
+}
+
+// settleHeld looks what became of the owner's words in the lead's held message.
+func (p *Project) settleHeld(en *entry, lead seen, gone bool, now, clock time.Time) (changed bool) {
+	left := []HeldWords{}
+	for _, w := range p.Held {
+		switch {
+		case lead.HeldSent == w.ID:
+			p.said(w)
+			p.heardOut(en, w, now, clock)
+			en.wake = false // this turn is the owner's, and its end is told as theirs
+		case lead.ok && lead.Held == w.ID, !lead.ok && !gone:
+			left = append(left, w)
+		} // else the owner took it back or changed it, or it left with the lead
+	}
+	if len(left) == len(p.Held) {
+		return false
+	}
+	p.Held = left
+	return true
+}
+
+// answerOf is an answer that waits in the lead's held message.
+func (p *Project) answerOf(decision int64) string {
+	for _, w := range p.Held {
+		if w.Decision == decision {
+			return w.Answer
+		}
+	}
+	return ""
 }
 
 // fail ends a thread that cannot go on, and tells the lead.

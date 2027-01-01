@@ -569,7 +569,7 @@ func (e *Engine) cmdDecide(_ context.Context, c call) (string, error) {
 		}
 		p.Last.Decision++
 		p.Decisions = append(p.Decisions, Decision{N: p.Last.Decision, At: e.now(), Text: c.Text, Options: list(c.Flags["option"]), Reason: c.one("reason")})
-		tell = p.notice("", p.event(EventDecision, "", c.Text, e.now()), true)
+		tell = p.notice("", p.event(EventDecision, "", c.Text, e.now()))
 		tell.Text = p.Name + " asks: " + c.Text
 		return "The user sees the question. The answer comes to you.", nil
 	})

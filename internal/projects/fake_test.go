@@ -34,6 +34,8 @@ type fakeHost struct {
 	typed   []typed
 	holds   []string
 	closed  []string
+	wrong   []string // what reached an agent that is not the run's
+	heldN   int
 	notices []Notice
 	starts  []StartSpec
 	reopens []Run
@@ -67,7 +69,7 @@ func (h *fakeHost) Start(_ context.Context, s StartSpec) (Started, error) {
 	h.panes++
 	pane := fmt.Sprintf("w1:p%d", h.panes)
 	h.starts = append(h.starts, s)
-	h.agents[pane] = &AgentNow{Kind: s.Kind, State: herdr.StateIdle, Since: h.now, Session: "s-" + pane}
+	h.agents[pane] = &AgentNow{Kind: s.Kind, State: herdr.StateIdle, Since: h.now, Session: "s-" + pane, FirstSeen: h.now.Add(time.Duration(h.panes))}
 	return Started{Pane: pane, Cwd: s.Folder}, nil
 }
 
@@ -90,25 +92,42 @@ func (h *fakeHost) Deliver(_ context.Context, r Run, text string, owner bool) er
 	if err == nil || errors.Is(err, ErrUnsure) {
 		h.typed = append(h.typed, typed{r.Pane, r.ID, text, owner})
 	}
+	h.ownLocked("Deliver", r)
 	if a := h.agents[r.Pane]; err == nil && a != nil {
 		a.State, a.Since = herdr.StateWorking, h.now
 	}
 	return err
 }
 
-func (h *fakeHost) Interrupt(_ context.Context, pane string) (bool, error) {
-	ok := h.onInterrupt == nil || h.onInterrupt(pane)
-	if ok {
-		h.set(pane, func(a *AgentNow) { a.State, a.Since = herdr.StateIdle, h.now })
+func (h *fakeHost) ownLocked(what string, r Run) {
+	if a := h.agents[r.Pane]; a != nil && !a.FirstSeen.Equal(r.FirstSeen) {
+		h.wrong = append(h.wrong, what+" "+r.ID)
+	}
+}
+
+// Interrupt presses no key at an agent that rests, as the supervisor's.
+func (h *fakeHost) Interrupt(_ context.Context, r Run) (bool, error) {
+	h.mu.Lock()
+	h.ownLocked("Interrupt", r)
+	a := h.agents[r.Pane]
+	if a != nil && a.Held != "" {
+		a.HeldStays = true
+	}
+	rests := a != nil && a.State == herdr.StateIdle && a.Question == ""
+	h.mu.Unlock()
+	ok := rests || h.onInterrupt == nil || h.onInterrupt(r.Pane)
+	if ok && !rests {
+		h.set(r.Pane, func(a *AgentNow) { a.State, a.Since = herdr.StateIdle, h.now })
 	}
 	return ok, nil
 }
 
-func (h *fakeHost) Close(_ context.Context, pane string) error {
+func (h *fakeHost) Close(_ context.Context, r Run) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.closed = append(h.closed, pane)
-	delete(h.agents, pane)
+	h.ownLocked("Close", r)
+	h.closed = append(h.closed, r.Pane)
+	delete(h.agents, r.Pane)
 	return nil
 }
 
@@ -117,11 +136,29 @@ func (h *fakeHost) Reopen(_ context.Context, r Run) (Started, error) {
 	return h.Start(context.Background(), StartSpec{Kind: r.Kind, Folder: r.Cwd})
 }
 
-func (h *fakeHost) Hold(_ context.Context, _, text string) error {
+func (h *fakeHost) Hold(_ context.Context, pane, text string) (string, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	a := h.agents[pane]
+	if a.HeldStays {
+		return "", refuse(CodeMessageWaits, "Another message waits that no longer goes by itself. Send, edit or delete it first.", "")
+	}
+	h.heldN++
 	h.holds = append(h.holds, text)
-	return nil
+	a.Held = fmt.Sprintf("held-%d", h.heldN)
+	return a.Held, nil
+}
+
+// heldGoes sends the held message of a pane, and heldBack is the owner who
+// takes it back.
+func (h *fakeHost) heldGoes(pane string) {
+	h.set(pane, func(a *AgentNow) {
+		a.HeldSent, a.Held, a.HeldStays, a.State, a.Since = a.Held, "", false, herdr.StateWorking, h.now
+	})
+}
+
+func (h *fakeHost) heldBack(pane string) {
+	h.set(pane, func(a *AgentNow) { a.Held, a.HeldStays = "", false })
 }
 
 // Chat has pages of four items.
@@ -190,7 +227,12 @@ type rig struct {
 func newRig(t *testing.T) *rig {
 	r := &rig{T: t, dir: filepath.Join(t.TempDir(), "projects"), log: &logged{},
 		fakeHost: &fakeHost{now: time.Date(2027, 1, 2, 9, 0, 0, 0, time.UTC), agents: map[string]*AgentNow{}}}
-	t.Cleanup(func() { r.e.wg.Wait() }) // before the folder goes
+	t.Cleanup(func() {
+		r.e.wg.Wait() // before the folder goes
+		if len(r.wrong) > 0 {
+			t.Errorf("it reached an agent of the owner's: %v", r.wrong)
+		}
+	})
 	r.restart()
 	r.id = r.create("Garden site")
 	r.tick(0)

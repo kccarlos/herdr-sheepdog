@@ -20,6 +20,9 @@ type draft struct {
 	done func(p *Project, r *Run)
 }
 
+// sendTries is how often in a row a text may fail for a reason nobody knows.
+const sendTries = 3
+
 // errNothing: there is nothing to send, or it may not go now.
 var errNothing = errors.New("projects: nothing to send")
 
@@ -90,9 +93,21 @@ func (e *Engine) send(ctx context.Context, id, run string, owner bool, build fun
 			if d.back != nil {
 				d.back(r)
 			}
+			if l := en.live(run); code != "error" || ctx.Err() != nil {
+				l.failed = 0
+			} else if l.failed++; l.failed >= sendTries && !owner {
+				l.failed = 0
+				why := "A text could not be sent to it: " + sentence(err)
+				if r.Role == RoleThread {
+					p.fail(r, why, now)
+				} else if p.Hold == "" {
+					say := "A text could not be sent to the lead: " + sentence(err)
+					tell = append(tell, p.notice(say, p.hold(HoldUnsure, say, now)))
+				}
+			}
 			return nil
 		}
-		en.live(run).sent = began
+		en.live(run).sent, en.live(run).failed = began, 0
 		if r.Role == RoleLead {
 			en.wake = d.wake && state == DeliverySent
 		}
@@ -103,7 +118,7 @@ func (e *Engine) send(ctx context.Context, id, run string, owner bool, build fun
 			d.done(p, r)
 		}
 		if d.wake && state == DeliveryUnsure && p.Hold == "" {
-			tell = append(tell, p.notice(sayUnsure, p.hold(HoldUnsure, sayUnsure, now), true))
+			tell = append(tell, p.notice(sayUnsure, p.hold(HoldUnsure, sayUnsure, now)))
 		}
 		return nil
 	})
@@ -113,7 +128,7 @@ func (e *Engine) send(ctx context.Context, id, run string, owner bool, build fun
 	for _, r := range ended {
 		e.removeMail(id, r.ID)
 		if r.Pane != "" {
-			e.spawn(func(ctx context.Context) { _ = e.host.Close(ctx, r.Pane) })
+			e.spawn(func(ctx context.Context) { _ = e.host.Close(ctx, r) })
 		}
 	}
 	return err
@@ -128,7 +143,7 @@ func (e *Engine) sendAll(ctx context.Context, id string, at map[string]seen) {
 	lead := p.lead().ID
 	for _, r := range p.Runs {
 		s := at[r.ID]
-		if r.Role == RoleLead && r.ID != lead || !s.rests() || s.Held {
+		if r.Role == RoleLead && r.ID != lead || !s.rests() || s.Held != "" {
 			continue
 		}
 		build := e.leadDraft
@@ -156,6 +171,9 @@ func (e *Engine) leadDraft(en *entry, p *Project, r *Run, n int64) (draft, error
 	}
 	head := p.headLine(r, n)
 	if r.Phase == PhaseStarting {
+		if p.Hold == HoldUnsure { // it was tried often enough
+			return draft{}, errNothing
+		}
 		// Only a lead the owner started after Stop all begins while it holds.
 		if p.Hold == HoldStopped && p.HoldSince != nil && !r.Started.After(*p.HoldSince) {
 			return draft{}, errNothing
@@ -166,21 +184,25 @@ func (e *Engine) leadDraft(en *entry, p *Project, r *Run, n int64) (draft, error
 	if p.Hold != "" || len(since(p.Wakes, now, time.Hour)) >= WakesPerHour || p.WakesAlone >= WakesAlone {
 		return draft{}, errNothing
 	}
-	text, items, oldest := p.batch()
+	tail := "\nIf nothing here matters to the user, say so in one short line. Command: " + e.cmd(r) + " status"
+	if r.needsBrief() {
+		// The reports come after it, when it has read this.
+		if _, items, oldest := p.batch(MaxTextBytes); len(items) == 0 || now.Sub(oldest) < WakeDelay {
+			return draft{}, errNothing
+		}
+		return draft{wake: true, brief: true, text: head + e.leadText(p, r)}, nil
+	}
+	text, items, oldest := p.batch(MaxTextBytes - len(head) - len(tail))
 	if len(items) == 0 || now.Sub(oldest) < WakeDelay {
 		return draft{}, errNothing
 	}
 	d := draft{wake: true, items: items, text: head}
-	if r.needsBrief() {
-		d.brief = true
-		d.text += e.leadText(p, r) + "\n\n"
-	}
-	d.text += text + "\n" + "If nothing here matters to the user, say so in one short line. Command: " + e.cmd(r) + " status"
+	d.text += text + tail
 	return d, nil
 }
 
-// batch are the reports that go together, the oldest first.
-func (p *Project) batch() (text string, items []int64, oldest time.Time) {
+// batch are the reports that go together in most bytes, the oldest first.
+func (p *Project) batch(most int) (text string, items []int64, oldest time.Time) {
 	var parts []string
 	room := WakeChars
 	for _, it := range p.reports() {
@@ -192,7 +214,7 @@ func (p *Project) batch() (text string, items []int64, oldest time.Time) {
 			part = string([]rune(part)[:WakeChars-100]) + "…\n> (Cut. Run status for the rest.)"
 		}
 		size := utf8.RuneCountInString(part) + 1
-		if len(items) == WakeItems || len(items) > 0 && size > room {
+		if len(items) == WakeItems || len(items) > 0 && size > room || len(reportsText(append(parts, part))) > most {
 			break
 		}
 		if len(items) == 0 || it.At.Before(oldest) {
@@ -215,9 +237,17 @@ func (e *Engine) threadDraft(_ *entry, p *Project, r *Run, n int64) (draft, erro
 	var items []int64
 	var tells []string
 	remind := false
+	text := p.headLine(r, n)
+	brief := r.Phase == PhaseStarting || r.needsBrief()
+	if brief {
+		text += e.threadText(p, r)
+	}
 	for _, it := range p.Queue {
 		if it.To != r.ID || it.Sent != 0 {
 			continue
+		}
+		if it.Kind == ItemTell && len(text)+len(e.tellText(r, append(tells, it.Text)))+2 > MaxTextBytes {
+			break // the rest goes with the next text
 		}
 		items = append(items, it.N)
 		if it.Kind == ItemTell {
@@ -229,11 +259,7 @@ func (e *Engine) threadDraft(_ *entry, p *Project, r *Run, n int64) (draft, erro
 	if r.Phase != PhaseStarting && len(items) == 0 {
 		return draft{}, errNothing
 	}
-	d := draft{items: items, text: p.headLine(r, n)}
-	if r.Phase == PhaseStarting || r.needsBrief() {
-		d.brief = true
-		d.text += e.threadText(p, r)
-	}
+	d := draft{items: items, text: text, brief: brief}
 	switch {
 	case len(tells) > 0:
 		if d.brief {

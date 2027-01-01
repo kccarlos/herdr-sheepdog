@@ -2792,7 +2792,8 @@ device: this computer itself gets `403 proof_required`.
 
 - **A refusal** is `{"code","error","fix"?}`: show `error`, then `fix`. `projects.Status` has each
   code's status. A refused command is `200` with `{"ok":false,"code","why","fix"?}`.
-- **Head** has `line`, the status line to show as it is, and `hold` (`""`, `stopped`, `restart`,
+- **Head** has `line`, the status line to show as it is, `line_kind`, what it is about, for the sign beside it
+  (`needs_you`, `stopped`, `held`, `gone`, `failed`, `working`, `ready`; take an unknown one for `working`), and `hold` (`""`, `stopped`, `restart`,
   `quota`, `unsure`). Offer Continue while `hold` is set or `waiting.why` of the View is `owner`, and Open again and Fresh
   lead while `lead.state` is `gone`. `"unreadable":true`, else left out: the record could not be read, and
   the View is `500 record`. Each of these is left out when there is nothing to say: `open_decision`, the oldest open
@@ -2803,7 +2804,9 @@ device: this computer itself gets `403 proof_required`.
   `questions` in `/api/state`: draw that card. `status` of a thread is `starting`, `working`, `waiting`, `asked`,
   `blocked`, `returned`, `silent`, `stopped`, `failed` or `closed`. `result` is the thread's word, `checked` the
   lead's, and `facts` in `result` what code found; a path that is not in `facts`, or `git` null, was not
-  looked at. `by` is `owner` or a run's id. A decision may have a `reason`, why the lead asks. `stop` has the `roles`
+  looked at. `by` is `owner` or a run's id. A decision may have a `reason`, why the lead asks,
+  and an `answer`, which is given and waits in the lead's held message: show it as answered. It is gone again when the
+  message is taken back. `waiting.why` `message`: an unsent message of the person goes first. `stop` has the `roles`
   of the runs it names, run to `lead` or `thread`; while `done` is below `of`, Stop all still runs and its lists are not
   full. An event `included` has the number of reports in `count`.
 - **The chat.** `line` is the lead's number times 2^40 plus the line in its record, and `id`, `ref` and `rev` begin

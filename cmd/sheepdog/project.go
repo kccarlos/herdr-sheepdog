@@ -265,5 +265,5 @@ func mailProject(ctx context.Context, box, id string, body []byte) projects.Repl
 	if r, ok := answer(); ok {
 		return r
 	}
-	return projects.Reply{Why: noAnswer}
+	return projects.Reply{Why: noAnswer, Fix: "It may still be done. Run status before you send it again."}
 }
