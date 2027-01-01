@@ -109,6 +109,12 @@ var shapes = []shapeRule{
 		mayMatch: func(s, _ string) bool { return strings.Contains(s, "/start/") },
 	},
 	{
+		// The key of a project's run (projects.Run.Key). Each message to a lead or
+		// a thread repeats it, and those are in logs, chats and the work journal.
+		re:       regexp.MustCompile(`()\bp[a-z2-9]{3,4}\.[lt][0-9]+\.[0-9A-Za-z]{12}\b`),
+		mayMatch: func(s, _ string) bool { return strings.Contains(s, ".l") || strings.Contains(s, ".t") },
+	},
+	{
 		// PEM private keys (an APNs .p8 pasted into an issue), also one cut
 		// off before its end.
 		re:       regexp.MustCompile(`(?s)(-----BEGIN [A-Z ]*PRIVATE KEY-----).*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)`),

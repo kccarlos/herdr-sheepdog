@@ -1,6 +1,7 @@
 package supervisor
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -10,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -19,6 +21,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/fsaccess"
 	"github.com/kccarlos/herdr-sheepdog/internal/hc"
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
+	"github.com/kccarlos/herdr-sheepdog/internal/projects"
 	"github.com/kccarlos/herdr-sheepdog/internal/state"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice"
 )
@@ -166,7 +169,12 @@ type spawnStart struct {
 	// Session is the program's own session to open again (ended.go), "" for
 	// a new one.
 	Session string
-	// Via is who asked: "orchestrator" or "user" (a tap).
+	// Project, when set, is the start of a project's agent (projects.go): its
+	// Args follow the program's other arguments, its pane opens next to Beside,
+	// a new space has its Name, and the rate cap is neither asked nor filled,
+	// for a project has limits of its own.
+	Project *projects.StartSpec
+	// Via is who asked: "orchestrator", "user" (a tap) or "project".
 	Via string
 	// Authorise, when set, runs under s.mu just before the rate cap is
 	// spent: it returns why the start is refused ("" to go on) and
@@ -182,6 +190,8 @@ type started struct {
 	// Where is what the user hears for the place ("bench", "a new
 	// worktree fix-login of bench").
 	Where string
+	// Cwd is the folder the pane opened in.
+	Cwd string
 	// Name is spawnStart.Name: the herdr name the placeholder becomes.
 	Name string
 	// Session is spawnStart.Session.
@@ -209,6 +219,9 @@ func (s *Supervisor) startAgent(ctx context.Context, req spawnStart) (started, e
 			return refuse("bad session", fmt.Errorf("%w: this conversation cannot be opened again", ErrUserAction))
 		}
 	}
+	if req.Project != nil {
+		args = append(args, req.Project.Args...)
+	}
 	var wt WorktreeCreator
 	if req.Worktree != "" {
 		if wt, ok = s.herdr.(WorktreeCreator); !ok {
@@ -230,7 +243,7 @@ func (s *Supervisor) startAgent(ctx context.Context, req spawnStart) (started, e
 	} else {
 		dir, reason, err = resolveSpawnDir(req.Dir, s.spawnDirs(snap), s.cfg.ProjectRoots)
 		if err != nil {
-			if req.Via == "user" {
+			if req.Via != "orchestrator" {
 				err = s.userDirError(reason, req.Dir, err)
 			}
 			return refuse(reason, err)
@@ -241,6 +254,9 @@ func (s *Supervisor) startAgent(ctx context.Context, req spawnStart) (started, e
 		if dir.Pane == "" && herdr.IsHome(dir.Path) {
 			dir.Name = herdr.HomeName
 		}
+	}
+	if req.Project != nil && slices.ContainsFunc(snap.Panes, func(p herdr.PaneInfo) bool { return p.PaneID == req.Project.Beside }) {
+		dir.Pane = req.Project.Beside
 	}
 	if req.Worktree != "" {
 		if why, err := worktreeRefusal(ctx, dir, req.Worktree); err != nil {
@@ -255,7 +271,7 @@ func (s *Supervisor) startAgent(ctx context.Context, req spawnStart) (started, e
 	if req.Authorise != nil {
 		reason = req.Authorise()
 	}
-	if reason == "" {
+	if reason == "" && req.Project == nil {
 		reason = s.spawnRateLocked()
 		if reason == "" {
 			s.spawns = append(s.spawns, s.cfg.Now())
@@ -275,7 +291,11 @@ func (s *Supervisor) startAgent(ctx context.Context, req spawnStart) (started, e
 	case dir.Pane != "":
 		pane, err = sp.SplitPane(ctx, dir.Pane, dir.Path)
 	default:
-		pane, err = sp.CreateWorkspace(ctx, dir.Path, dir.Name)
+		label := dir.Name
+		if req.Project != nil {
+			label = cmp.Or(req.Project.Name, label)
+		}
+		pane, err = sp.CreateWorkspace(ctx, dir.Path, label)
 	}
 	where := dir.Name
 	if req.Worktree != "" {
@@ -306,8 +326,15 @@ func (s *Supervisor) startAgent(ctx context.Context, req spawnStart) (started, e
 	if req.Session != "" {
 		fields["resumed"] = true
 	}
+	if req.Project != nil {
+		fields["project"], fields["run"] = req.Project.Project, req.Project.Run
+	}
 	s.log.Log(logSource, "supervisor.spawn", pane.PaneID, fields)
-	return started{PaneID: pane.PaneID, Dir: dir, Where: where, Name: req.Name, Session: req.Session}, nil
+	cwd := dir.Path
+	if wt != nil {
+		cwd = pane.Cwd
+	}
+	return started{PaneID: pane.PaneID, Dir: dir, Cwd: cwd, Where: where, Name: req.Name, Session: req.Session}, nil
 }
 
 // spaceDir is the start place in workspace id: its first pane (split

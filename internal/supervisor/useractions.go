@@ -10,6 +10,7 @@ import (
 
 	"github.com/kccarlos/herdr-sheepdog/internal/brain"
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
+	"github.com/kccarlos/herdr-sheepdog/internal/projects"
 	"github.com/kccarlos/herdr-sheepdog/internal/state"
 )
 
@@ -100,6 +101,8 @@ type NewAgentRequest struct {
 	Effort string
 	// session is the conversation to open again (UserReopen only).
 	session string
+	// project: this is a project's agent (spawnStart.Project).
+	project *projects.StartSpec
 }
 
 // NewAgentResult is the started agent's pane and the line to show.
@@ -109,21 +112,26 @@ type NewAgentResult struct {
 	// Blocked is true when the agent started at a question (its
 	// first-run trust question), which is now pending.
 	Blocked bool
+	cwd     string
 }
 
 // UserNewAgent starts an agent the user asked for with a tap and
 // returns once it is ready (or started at a question). A start that
 // failed after its pane opened is a *StartError with the pane.
 func (s *Supervisor) UserNewAgent(ctx context.Context, req NewAgentRequest) (NewAgentResult, error) {
+	via := "user"
+	if req.project != nil {
+		via = "project"
+	}
 	refuse := func(reason string, err error) (NewAgentResult, error) {
-		s.log.Log(logSource, "supervisor.spawn_refused", "", map[string]any{"reason": reason, "dir": req.Dir, "kind": req.Kind, "via": "user"})
+		s.log.Log(logSource, "supervisor.spawn_refused", "", map[string]any{"reason": reason, "dir": req.Dir, "kind": req.Kind, "via": via})
 		return NewAgentResult{}, err
 	}
 	if _, ok := s.herdr.(Spawner); !ok {
 		return refuse("no herdr spawner", errors.New("starting a new agent is not available here"))
 	}
 	req.Name = strings.Join(strings.Fields(req.Name), " ")
-	if len(req.Name) > 60 {
+	if len(req.Name) > 60 && req.project == nil { // a project counts characters, not bytes
 		return refuse("bad name", fmt.Errorf("%w: a name is at most 60 characters", ErrUserAction))
 	}
 	if len(req.Text) > WindowMaxText {
@@ -153,13 +161,13 @@ func (s *Supervisor) UserNewAgent(ctx context.Context, req NewAgentRequest) (New
 	// A folder joins the space that works in it (startAgent matches it
 	// as the orchestrator's new_agent_dir does), unless NewSpace; a fresh
 	// worktree is always a new space.
-	st, err := s.startAgent(ctx, spawnStart{Kind: req.Kind, Model: req.Model, Effort: req.Effort, Space: req.Space, Dir: req.Dir, NewSpace: req.NewSpace || req.Worktree != "", Worktree: req.Worktree, Text: req.Text, Name: req.Name, Session: req.session, Via: "user"})
+	st, err := s.startAgent(ctx, spawnStart{Kind: req.Kind, Model: req.Model, Effort: req.Effort, Space: req.Space, Dir: req.Dir, NewSpace: req.NewSpace || req.Worktree != "", Worktree: req.Worktree, Text: req.Text, Name: req.Name, Session: req.session, Project: req.project, Via: via})
 	if err != nil {
 		return NewAgentResult{}, err
 	}
 	out := s.waitStarted(ctx, st.PaneID)
 	if out.Err != nil {
-		s.log.Log(logSource, "supervisor.spawn_not_ready", st.PaneID, map[string]any{"kind": req.Kind, "error": out.Err.Error(), "first_instruction": req.Text != "", "via": "user"})
+		s.log.Log(logSource, "supervisor.spawn_not_ready", st.PaneID, map[string]any{"kind": req.Kind, "error": out.Err.Error(), "first_instruction": req.Text != "", "via": via})
 		msg := state.KindWord(req.Kind) + " did not start in " + st.Where + ": " + out.Err.Error()
 		if line := lastLine(out.Tail); line != "" {
 			msg += "; its pane shows: " + line
@@ -177,8 +185,12 @@ func (s *Supervisor) UserNewAgent(ctx context.Context, req NewAgentRequest) (New
 	if req.session != "" {
 		did = "opened an earlier " + kw + " again, with its conversation,"
 	}
-	s.tellBrain(fmt.Sprintf("the user %s in %s from the phone", did, st.Where))
-	res := NewAgentResult{PaneID: st.PaneID, Blocked: out.Blocked, Spoken: kw + " is ready in " + st.Where + "."}
+	if req.project != nil && req.session == "" {
+		s.tellBrain(fmt.Sprintf("a project %s in %s", did, st.Where))
+	} else {
+		s.tellBrain(fmt.Sprintf("the user %s in %s from the phone", did, st.Where))
+	}
+	res := NewAgentResult{PaneID: st.PaneID, cwd: st.Cwd, Blocked: out.Blocked, Spoken: kw + " is ready in " + st.Where + "."}
 	if out.Blocked {
 		res.Spoken = kw + " started in " + st.Where + " and asks a question first."
 	}

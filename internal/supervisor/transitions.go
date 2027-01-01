@@ -9,6 +9,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/brain"
 	"github.com/kccarlos/herdr-sheepdog/internal/factory"
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
+	"github.com/kccarlos/herdr-sheepdog/internal/projects"
 	"github.com/kccarlos/herdr-sheepdog/internal/state"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice"
 	"github.com/kccarlos/herdr-sheepdog/internal/workerlog"
@@ -24,6 +25,9 @@ func (s *Supervisor) HandleTransition(ctx context.Context, t herdr.Transition) {
 		return
 	}
 	prev, hadPrev := s.store.Get(t.PaneID)
+	// Asked now: once the engine is poked, the run may be over.
+	ofProject, _ := s.projectRole(t.PaneID)
+	quietExit := ofProject == projects.RoleThread
 	labels := t.Labels
 	if len(labels) == 0 {
 		labels = prev.Labels
@@ -102,6 +106,10 @@ func (s *Supervisor) HandleTransition(ctx context.Context, t herdr.Transition) {
 	}
 	s.syncToldLocked() // displaced.go
 	s.mu.Unlock()
+	if !pureRename && (gone || t.To == herdr.StateWorking) {
+		s.noteTurnEnd(t.PaneID, nil)
+	}
+	s.poke(t.PaneID)
 	if !pureRename && (gone || t.To != herdr.StateIdle && t.To != herdr.StateDone) {
 		s.dropFinish(t.PaneID)
 	}
@@ -160,7 +168,7 @@ func (s *Supervisor) HandleTransition(ctx context.Context, t herdr.Transition) {
 		s.mu.Unlock()
 		s.cfg.WorkerLog.Forget(t.PaneID)
 		s.journal.clearMissing(t.PaneID)
-		if wasBusy {
+		if wasBusy && !quietExit {
 			line := aliasOr(state.Say(prev)) + " has gone away; its pane closed."
 			if t.Released {
 				line = exitLine(aliasOr(state.Say(prev)))
@@ -212,7 +220,7 @@ func (s *Supervisor) HandleTransition(ctx context.Context, t herdr.Transition) {
 		}
 		s.cfg.WorkerLog.Forget(t.PaneID)
 		s.journal.clearMissing(t.PaneID)
-		if wasBusy {
+		if wasBusy && !quietExit {
 			s.push(t.PaneID, exitLine(alias), voice.UrgencyInterrupt)
 			s.notifyExit(row, muted)
 		}
@@ -246,6 +254,8 @@ func (s *Supervisor) HandleTransition(ctx context.Context, t herdr.Transition) {
 			// the same finish seen again and adds none, and a pane first
 			// seen at rest has no news (its transcript is history).
 			stopErr = s.recordJournal(ctx, row, roots, string(t.To), finish)
+			s.noteTurnEnd(t.PaneID, stopErr)
+			s.poke(t.PaneID)
 		}
 		if !seenAgain {
 			s.heldAtRest(t.PaneID, stopErr)
