@@ -153,6 +153,8 @@ details.quiet { display: block; }
 /* It scrolls when it is long; the room around it is for the shadow, and takes no tap. */
 #asks { --in: 8px; --under: 8px; z-index: 1; flex: 0 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; margin: -24px -24px calc(var(--under) - 34px); padding: 24px calc(24px + var(--in)) 34px; pointer-events: none; }
 #asks > * { pointer-events: auto; }
+#asks.long { margin: 0 0 var(--under); padding: 0 var(--in); pointer-events: auto; } /* or it would scroll over the field */
+#asks.long :is(.ask, .note, .q) { box-shadow: none; }
 #asks:not(:has(.ask, .note, .q, .pair:not([hidden]))) { display: none; }
 #cards:empty, #notice:empty, #dock-pair:not(:has(:not([hidden]))) { display: none; }
 .ask, .note, #cards .q { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1.5px solid var(--blocked); border-radius: 22px; background: var(--card); box-shadow: var(--lift); outline-offset: -4px; }
@@ -425,4 +427,5 @@ details.quiet { display: block; }
 :is(.prow, .trow, .result, .menu button, .menu a):active { background: var(--bubble); }
 /* Largest text, or a low window: everything scrolls but the title and the field. */
 @media (max-height: 420px) { .talkbox { min-height: 72px; } }
+@media (max-height: 480px) and (max-width: 1099.98px) { body:has(.pj:is([data-v=project], [data-v=new]):not([hidden], .alone)) > .site { display: none; } }
 @media (prefers-reduced-motion: reduce) { .came > * { animation: none; } }
