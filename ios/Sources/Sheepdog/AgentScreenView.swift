@@ -108,6 +108,8 @@ struct AgentWindowInputs: Equatable {
     var showScreen: String?
     /// ⋯ ▸ View as chat / View terminal.
     var chatOffered = false
+    /// ⋯ ▸ Model and Effort.
+    var picks: [AgentCommand] = []
 }
 
 /// The session's side of an agent window: it observes the session and
@@ -125,6 +127,8 @@ private struct AgentWindowView: View {
     @Environment(\.sceneID) private var sceneID
     /// Whether another computer's daemon has the chats, once it is known.
     @State private var chatElsewhere = false
+    /// The commands the computer marks for the ⋯ menu; none from an older one.
+    @State private var picks: [AgentCommand] = []
 
     var body: some View {
         let inputs = inputs
@@ -140,6 +144,11 @@ private struct AgentWindowView: View {
                 if coordinator == nil, let computer { chatElsewhere = await model.chatOffered(on: computer) }
             }
             .task(id: agent.paneID) { model.lookAtCode(agent, computer: computer) }
+            // Again once the connection's features are known, and for another program in the pane.
+            .task(id: [computer ?? "", agent.paneID, inputs.live.kind ?? "", String(describing: inputs.handshake)]) {
+                let got = await model.agentCommands(paneID: agent.paneID, computer: computer)
+                picks = got.filter { $0.menu != nil }
+            }
     }
 
     private var inputs: AgentWindowInputs {
@@ -168,7 +177,8 @@ private struct AgentWindowView: View {
             coordinator: coordinator?.window,
             showScreen: ScreenEntry.showScreenTarget(agentComputer: computer, currentID: model.currentComputerID, computers: model.settings.computers.computers,
                                                      paneID: agent.paneID, isDemo: model.isDemo, inMainWindow: sceneID != nil),
-            chatOffered: coordinator == nil && (computer == nil ? model.chatAvailable : chatElsewhere)
+            chatOffered: coordinator == nil && (computer == nil ? model.chatAvailable : chatElsewhere),
+            picks: picks
         )
     }
 }
@@ -421,6 +431,8 @@ private struct AgentWindowContent: View, Equatable {
             viewOnly: live.isViewOnly,
             terminal: live.terminal,
             others: inputs.others,
+            picks: inputs.picks,
+            canType: window.canOperate,
             extra: pane?.extraMenu,
             perform: perform
         )
@@ -443,6 +455,7 @@ private struct AgentWindowContent: View, Equatable {
             // This window switches among the current computer's agents only.
             if let computer { openWindow(.remoteAgent(id, computer: computer)) } else { onSwitch(id) }
         case let .view(mode): show(mode, remembered: true)
+        case let .line(words): tell(words)
         case .showScreen: if let id = inputs.showScreen { model.showScreen(computerID: id, from: sceneID) }
         case .extra: pane?.extraMenu?.perform()
         }
@@ -672,7 +685,11 @@ private struct AgentWindowContent: View, Equatable {
 
     private func sendPrompt() {
         guard canSendPrompt else { return }
-        let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        tell(prompt.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    /// Words the user types to the agent: from the field, or a pick in the ⋯ menu.
+    private func tell(_ text: String) {
         // Held here, so a reply that comes after this view is gone still clears the words it sent.
         let draft = draft
         let coordinator = coordinator

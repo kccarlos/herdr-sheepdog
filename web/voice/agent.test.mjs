@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { latestHTML, terminalHTML, whereOf } from './agent.js';
+import { latestHTML, picksHTML, terminalHTML, whereOf } from './agent.js';
 
 const ESC = String.fromCharCode(27);
 
@@ -31,4 +31,12 @@ test("a terminal's colours are shown and its other codes are not", () => {
   assert.equal(html('^[94mblue^[7mswapped^[27m off'), '<span style="color:var(--t4)">blue</span><span style="color:var(--ink);background:var(--cream)">swapped</span> off');
   assert.equal(html('a^[2Kb^]0;title^\\c^[?25l\r\nd'), 'abc\nd');
   assert.equal(html('─'.repeat(9)), '<span class="rule">' + '─'.repeat(9) + '</span>');
+});
+
+// Catches: a menu for a command the computer did not mark (an older computer marks none), or a pick that types something else.
+test("the menu's picks are only what the computer marks, and type the command with its word", () => {
+  assert.equal(picksHTML([{ name: '/model', args: ['opus'] }, { name: '/compact' }]), '');
+  const html = picksHTML([{ name: '/effort', menu: 'Effort', args: ['low', '<img>'] }, { name: '/model', args: ['opus'] }]);
+  assert.deepEqual([...html.matchAll(/data-send="([^"]*)"/g)].map((m) => m[1]), ['/effort low', '/effort &lt;img&gt;']);
+  assert.ok(!html.includes('<img'));
 });

@@ -494,3 +494,23 @@ func TestUserNewAgentStartsWithTheModel(t *testing.T) {
 		}
 	}
 }
+
+// Catches: a tapped effort not reaching a program's command line, in that
+// program's own words, or a word that is not one of its levels reaching it.
+func TestUserNewAgentStartsWithTheEffort(t *testing.T) {
+	w := newSpawnWorld(t)
+	for _, bad := range []string{"extreme", "auto", "high --dangerously-skip-permissions"} {
+		if _, err := w.sup.UserNewAgent(context.Background(), NewAgentRequest{Kind: "claude", Dir: "app", Effort: bad}); !errors.Is(err, ErrUserAction) || len(w.startParams()) != 0 {
+			t.Fatalf("effort %q: err = %v, agent.start = %v", bad, err, w.startParams())
+		}
+	}
+	if _, err := w.sup.UserNewAgent(context.Background(), NewAgentRequest{Kind: "claude", Dir: "app", Effort: "high"}); err != nil {
+		t.Fatal(err)
+	}
+	if args, _ := w.startParams()[0]["args"].([]any); !slices.Equal(args, []any{"--effort", "high"}) {
+		t.Errorf("claude args = %v", args)
+	}
+	if got, want := spawnArgs("codex", "gpt-6-luna", "low"), []string{"-m", "gpt-6-luna", "-c", "model_reasoning_effort=low"}; !slices.Equal(got, want) {
+		t.Errorf("codex args = %q, want %q", got, want)
+	}
+}

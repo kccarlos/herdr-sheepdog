@@ -31,6 +31,12 @@ export function whereOf(a) {
   return [kind && kind[0].toUpperCase() + kind.slice(1), place && 'in ' + place].filter(Boolean).join(' ');
 }
 
+/** The menu's Model and Effort, from the commands the computer lists: a pick is typed to the agent. */
+export function picksHTML(commands) {
+  return commands.filter((c) => c.menu).map((c) => '<details><summary>' + esc(c.menu) + '</summary>' + (c.about ? '<p class="mu sm">' + esc(c.about) + '</p>' : '')
+    + (c.args || []).map((arg) => '<button data-send="' + esc(c.name + ' ' + arg) + '" aria-label="' + esc(c.menu + ' ' + arg) + '">' + esc(arg) + '</button>').join('') + '</details>').join('');
+}
+
 /** The Latest page: the task, the last words, the last question, the files. at: its
  * address; whole: the last words as its own record has them, else the short copy. */
 export function latestHTML(a, changes, at = '', whole = null) {
@@ -185,12 +191,21 @@ export function createAgent({ state, read, act, note, showError, files, chat, go
     return true;
   }
 
+  /** Read anew each time the menu opens; an older computer names nothing to pick. */
+  async function readPicks() {
+    const a = agent(), of = id;
+    if (!$('agent-menu').open || !a || a.view_only || !state.features?.includes('slash-commands')) return;
+    const got = await read(path('commands')).catch(() => null);
+    if (of === id) put($('act-picks'), () => picksHTML(got?.commands || []));
+  }
+
   /** part and where: what files.js shows of it, if anything. */
   function open(pane, part, where) {
     files.open(pane, part, where);
     if (pane === id) return;
     if (empty(queues[id])) showError('You left before everything was sent. The last keys or words were not.');
     id = pane;
+    put($('act-picks'), () => '');
     chat.open(pane);
     changes = whole = screen = null;
     changesOf = wholeOf = trouble = seen = '';
@@ -367,13 +382,15 @@ export function createAgent({ state, read, act, note, showError, files, chat, go
     if (what === 'close' && to === path('close')) leave();
   });
   $('agent-term').addEventListener('scroll', () => { const t = $('agent-term'); end = t.scrollHeight - t.scrollTop - t.clientHeight < 40; });
+  $('agent-menu').addEventListener('toggle', readPicks);
   // A key beside the keyboard leaves the keyboard open.
   $('agent-keys').addEventListener('mousedown', (e) => { if (isLive()) e.preventDefault(); });
 
   function pressed(b) {
     const { key, tab: to, act: what } = b.dataset;
     if (to) picked = true;
-    if (key) press(key);
+    if (b.dataset.send) tell(b.dataset.send); // as typed: refused at a question, like any words
+    else if (key) press(key);
     else if (b.dataset.take) live.take();
     else if (b.dataset.files) files.press(b.dataset.files);
     else if (b.dataset.chat) chat.press(b);

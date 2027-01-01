@@ -30,15 +30,22 @@ type AgentCommand struct {
 	About string `json:"about,omitempty"`
 	// Args are words offered after the name.
 	Args []string `json:"args,omitempty"`
+	// Menu is the title under which the open agent's menu offers Args; set
+	// only where the program takes the word on the command itself, without a
+	// picker. A pick is typed as "<name> <word>".
+	Menu string `json:"menu,omitempty"`
 }
 
 // builtinCommands are the few useful commands of each program. One that ends or
 // wipes the conversation (/clear, /exit, /logout) does not belong here.
 var builtinCommands = map[string][]AgentCommand{
-	// code.claude.com/docs/en/commands, read 2026-12-31.
+	// code.claude.com/docs/en/commands, read 2026-12-31; "/model <name>" and
+	// "/effort <level>" switch without a picker (the same page and
+	// code.claude.com/docs/en/model-config, read 2027-01-01).
 	brain.SpawnClaude: {
-		{Name: "/model", About: "Switch the model, for new sessions too", Args: modelChoices[brain.SpawnClaude]},
-		{Name: "/effort", About: "Set how hard the model thinks"},
+		{Name: "/model", About: "Switch the model, for new sessions too", Args: modelChoices[brain.SpawnClaude], Menu: "Model"},
+		// "auto" goes back to the model's own level.
+		{Name: "/effort", About: "Set how hard the model thinks, for new sessions too", Args: append(slices.Clone(effortChoices[brain.SpawnClaude]), "auto"), Menu: "Effort"},
 		{Name: "/compact", About: "Free up context with a summary"},
 		{Name: "/context", About: "Show what fills the context"},
 		{Name: "/usage", About: "Show the cost and your plan's limits"},

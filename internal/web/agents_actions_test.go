@@ -86,13 +86,13 @@ func TestAgentActions(t *testing.T) {
 	}
 }
 
-// Catches: POST /api/agents dropping "model" on the way to the supervisor.
+// Catches: POST /api/agents dropping "model" or "effort" on the way to the supervisor.
 func TestNewAgentPassesTheModel(t *testing.T) {
 	h := newHarness(t, harnessOpts{})
 	agents := &fakeAgents{}
 	h.srv.deps.Supervisor = agents
-	if code, body := h.postJSON("/api/agents", map[string]any{"kind": "claude", "dir": "bench", "model": " opus "}, nil); code != http.StatusOK || agents.got.Model != "opus" {
-		t.Errorf("new agent = %d %s, model %q", code, body, agents.got.Model)
+	if code, body := h.postJSON("/api/agents", map[string]any{"kind": "claude", "dir": "bench", "model": " opus ", "effort": " high "}, nil); code != http.StatusOK || agents.got.Model != "opus" || agents.got.Effort != "high" {
+		t.Errorf("new agent = %d %s, model %q, effort %q", code, body, agents.got.Model, agents.got.Effort)
 	}
 }
 

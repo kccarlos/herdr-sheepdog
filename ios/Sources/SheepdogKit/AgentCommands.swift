@@ -11,8 +11,11 @@ public struct AgentCommand: Decodable, Equatable, Sendable {
     public var about: String?
     /// Words offered after the name.
     public var args: [String]?
+    /// The title under which the agent's ⋯ menu offers `args`; nil for a command it does not.
+    public var menu: String?
 
-    public init(name: String, about: String? = nil, args: [String]? = nil) {
+    public init(name: String, about: String? = nil, args: [String]? = nil, menu: String? = nil) {
+        self.menu = menu
         self.name = name
         self.about = about
         self.args = args

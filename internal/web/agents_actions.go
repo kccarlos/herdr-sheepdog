@@ -67,9 +67,10 @@ type newAgentRequest struct {
 	Worktree *struct {
 		Branch string `json:"branch"`
 	} `json:"worktree"`
-	Text  string `json:"text"`
-	Name  string `json:"name"`
-	Model string `json:"model"`
+	Text   string `json:"text"`
+	Name   string `json:"name"`
+	Model  string `json:"model"`
+	Effort string `json:"effort"`
 }
 
 // handleNewAgent is POST /api/agents: it answers once the agent is ready.
@@ -83,7 +84,7 @@ func (s *Server) handleNewAgent(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad body: "+err.Error())
 		return
 	}
-	in := supervisor.NewAgentRequest{Kind: req.Kind, Space: strings.TrimSpace(req.Space), Dir: strings.TrimSpace(req.Dir), Text: strings.TrimSpace(req.Text), Name: req.Name, Model: strings.TrimSpace(req.Model)}
+	in := supervisor.NewAgentRequest{Kind: req.Kind, Space: strings.TrimSpace(req.Space), Dir: strings.TrimSpace(req.Dir), Text: strings.TrimSpace(req.Text), Name: req.Name, Model: strings.TrimSpace(req.Model), Effort: strings.TrimSpace(req.Effort)}
 	if req.Worktree != nil {
 		in.Worktree = strings.TrimSpace(req.Worktree.Branch)
 		if in.Worktree == "" {

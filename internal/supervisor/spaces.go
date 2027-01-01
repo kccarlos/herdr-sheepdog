@@ -107,6 +107,8 @@ type Kind struct {
 	Name string `json:"name"`
 	// Models are the short model choices for this kind (modelChoices).
 	Models []string `json:"models,omitempty"`
+	// Efforts are the levels of how hard the model thinks (effortChoices).
+	Efforts []string `json:"efforts,omitempty"`
 }
 
 // SpacesView is GET /api/spaces.
@@ -143,7 +145,7 @@ func (s *Supervisor) Spaces(ctx context.Context) (SpacesView, error) {
 	out := SpacesView{Spaces: []Space{}, Folders: []Folder{}, Kinds: []Kind{}, Worktrees: wt}
 	access := fsaccess.NewSet()
 	for _, k := range kinds {
-		out.Kinds = append(out.Kinds, Kind{Kind: k, Name: state.KindWord(k), Models: modelChoices[k]})
+		out.Kinds = append(out.Kinds, Kind{Kind: k, Name: state.KindWord(k), Models: modelChoices[k], Efforts: effortChoices[k]})
 	}
 	cmds := s.loadWrapUps()
 	rows := map[string]state.Agent{}

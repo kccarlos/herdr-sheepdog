@@ -104,7 +104,8 @@ narrow for that, the conversation makes room until you go back or press
   gives it back within about two minutes. **Computer's size** keeps
   the size it has there, in this browser, until you press it again. What you
   write in the field goes to that agent. The menu pins,
-  renames, stops or closes it, and opens its space.
+  renames, stops or closes it, and opens its space. For Claude Code it also
+  has **Model** and **Effort**, which [type the command for you](app-screens.md#agent-window).
 - **Commands:** type **/** as the first character in an agent's field to see its
   commands, and tap one to put it in the field.
   [The app's page](app-screens.md#agent-window) says what is listed.
@@ -118,7 +119,7 @@ narrow for that, the conversation makes room until you go back or press
   Claude Code, Codex, agy and Grok Build; what you write in the field goes to the
   agent as before. For Codex it also says how full the agent's context is.
 - **Start an agent:** press **+** at the top, then **New agent**. Pick a folder,
-  the agent and, if you like, a model, a new branch and what it should do. Its
+  the agent and, if you like, a model, an effort level, a new branch and what it should do. Its
   page opens when it runs. With Claude Code or Codex picked it also says
   [what is left of your subscription](app-screens.md#new-agent).
 - **Open an agent again:** **Ended**, at the end of the list, holds the agents that

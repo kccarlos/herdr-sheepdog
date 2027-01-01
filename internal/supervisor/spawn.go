@@ -112,6 +112,18 @@ var modelChoices = map[string][]string{
 	brain.SpawnCodex:  {"gpt-6.2-sol", "gpt-6-luna"},
 }
 
+// effortChoices are the levels of how hard the model thinks that New agent
+// offers per kind (GET /api/spaces "efforts"), and the only ones POST
+// /api/agents takes. Both lists are the programs' own names, read 2027-01-01:
+// code.claude.com/docs/en/cli-reference (--effort; a level the model lacks
+// becomes the next lower one) and learn.chatgpt.com/docs/config-file/config-reference
+// (model_reasoning_effort). Codex's "max" and "ultra" are only for some models,
+// so they are not offered.
+var effortChoices = map[string][]string{
+	brain.SpawnClaude: {"low", "medium", "high", "xhigh", "max"},
+	brain.SpawnCodex:  {"low", "medium", "high", "xhigh"},
+}
+
 // lookPath finds an executable on the daemon's PATH (the PATH of the
 // shell that installed the service). A var so tests can fake it.
 var lookPath = exec.LookPath
@@ -131,6 +143,9 @@ type spawnStart struct {
 	// Model is the model flag ("" for the CLI's default); it matched
 	// spawnModel.
 	Model string
+	// Effort is one of the kind's effortChoices, or "" for what is set on
+	// the computer.
+	Effort string
 	// Dir is a project's name or full path. The agent's pane is split
 	// from a workspace already there, unless NewSpace.
 	Dir string
@@ -188,7 +203,7 @@ func (s *Supervisor) startAgent(ctx context.Context, req spawnStart) (started, e
 	if !ok {
 		return refuse("no herdr spawner", errors.New("starting a new agent is not available here"))
 	}
-	args := spawnArgs(req.Kind, req.Model)
+	args := spawnArgs(req.Kind, req.Model, req.Effort)
 	if req.Session != "" {
 		if args = resumeArgs(req.Kind, req.Session); args == nil {
 			return refuse("bad session", fmt.Errorf("%w: this conversation cannot be opened again", ErrUserAction))
@@ -284,6 +299,9 @@ func (s *Supervisor) startAgent(ctx context.Context, req spawnStart) (started, e
 	fields := map[string]any{"dir": dir.Path, "kind": req.Kind, "pane": pane.PaneID, "split": dir.Pane != "" && wt == nil, "joined": dir.Pane != "" && wt == nil && req.Space == "", "worktree": req.Worktree != "", "first_instruction": req.Text != "", "via": req.Via}
 	if req.Model != "" {
 		fields["model"] = req.Model
+	}
+	if req.Effort != "" {
+		fields["effort"] = req.Effort
 	}
 	if req.Session != "" {
 		fields["resumed"] = true
@@ -439,17 +457,26 @@ func launchName() string {
 	return state.LaunchNamePrefix + hex.EncodeToString(b)
 }
 
-// spawnArgs are the agent's arguments after its executable: the model
-// flag, when there is one. model matched spawnModel.
-func spawnArgs(kind, model string) []string {
+// spawnArgs are the agent's arguments after its executable: the model and
+// effort flags, each only when there is one. model matched spawnModel, effort
+// is one of the kind's effortChoices.
+func spawnArgs(kind, model, effort string) []string {
+	var args []string
 	switch {
 	case model == "":
-		return nil
 	case kind == brain.SpawnCodex:
-		return []string{"-m", model}
+		args = []string{"-m", model}
 	default:
-		return []string{"--model", model}
+		args = []string{"--model", model}
 	}
+	switch {
+	case effort == "":
+	case kind == brain.SpawnCodex:
+		args = append(args, "-c", "model_reasoning_effort="+effort)
+	default:
+		args = append(args, "--effort", effort)
+	}
+	return args
 }
 
 // startOutcome is how a launch went.
