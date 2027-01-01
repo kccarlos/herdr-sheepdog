@@ -41,6 +41,7 @@ struct FloatingQuestions: View {
     /// Opens the report asked for in the sheet, once the sheet has closed: one is up at a time.
     @State private var afterSheet: (() -> Void)?
     @Environment(\.reportMisread) private var reportMisread
+    @Environment(\.ownWords) private var ownWords
     /// One pulse of the border when a pointer in the conversation is tapped.
     @State private var pulsing = false
     /// Questions already announced to VoiceOver: a change of presentation
@@ -55,7 +56,8 @@ struct FloatingQuestions: View {
             spacing: Double(Self.spacing),
             area: Double(area),
             largestText: dynamicTypeSize >= .accessibility3,
-            held: showSheet || cards.contains { !$0.acceptsTaps }
+            // The keyboard makes the area small: the field must not go from under it.
+            held: showSheet || ownWords?.drafts.typing == true || cards.contains { !$0.acceptsTaps }
         )
     }
 

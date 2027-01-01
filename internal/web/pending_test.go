@@ -3,6 +3,7 @@ package web
 import (
 	"encoding/json"
 	"net/http"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -89,6 +90,37 @@ func TestPendingAnswerByTap(t *testing.T) {
 	var gone map[string]string
 	if code, _ := h.postJSON("/api/pending/answer", map[string]any{"id": p.ID, "option": 1}, &gone); code != http.StatusConflict || gone["error"] != "that question is no longer open" {
 		t.Errorf("stale tap = %d %v", code, gone)
+	}
+}
+
+// Own words reach a permission question as its No and a held message. A body with
+// an option beside the words could approve it: it is refused.
+func TestPendingAnswerInOwnWords(t *testing.T) {
+	h := newHarness(t, harnessOpts{})
+	shot, err := os.ReadFile("../../testdata/herdr/claude-2.1.354-bash.screen.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, body := h.postJSON("/api/inject/blocked", map[string]any{"pane_id": "fake:1", "alias": "auth", "kind": "claude", "screen": string(shot)}, nil); code != http.StatusOK {
+		t.Fatalf("inject blocked = %d %s", code, body)
+	}
+	var st StateResponse
+	if h.getJSON("/api/state", &st); len(st.Questions) != 1 || st.Questions[0].OwnWords != "decline" {
+		t.Fatalf("questions = %+v", st.Questions)
+	}
+	id := st.Questions[0].ID
+	if code, body := h.postJSON("/api/pending/answer", map[string]any{"id": id, "text": "use make", "option": 1}, nil); code != http.StatusBadRequest {
+		t.Errorf("words and an option = %d %s", code, body)
+	}
+	var refused map[string]string
+	if code, _ := h.postJSON("/api/pending/answer", map[string]any{"id": id, "text": "!rm x"}, &refused); code != http.StatusBadGateway || refused["error"] == "" {
+		t.Errorf("a shell command = %d %v", code, refused)
+	}
+	if code, body := h.postJSON("/api/pending/answer", map[string]any{"id": id, "text": "use make"}, nil); code != http.StatusOK {
+		t.Fatalf("own words = %d %s", code, body)
+	}
+	if h.getJSON("/api/state", &st); len(st.Questions) != 0 || len(st.Agents) != 1 || st.Agents[0].HeldMessage == nil || st.Agents[0].HeldMessage.Text != "use make" {
+		t.Errorf("after: questions %+v, agents %+v", st.Questions, st.Agents)
 	}
 }
 

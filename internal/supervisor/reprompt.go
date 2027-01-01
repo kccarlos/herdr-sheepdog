@@ -546,10 +546,16 @@ func (s *Supervisor) raiseReprompt(ctx context.Context, row state.Agent, prompt 
 func (s *Supervisor) promptSignature(p herdr.Prompt) string {
 	labels := make([]string, len(p.Options))
 	for i, o := range p.Options {
-		labels[i] = s.cfg.Redactor.String(o.Label)
+		if labels[i] = s.cfg.Redactor.String(o.Label); o.Meta {
+			labels[i] = textRow
+		}
 	}
 	return s.cfg.Redactor.String(p.Phrase()) + "\x00" + s.cfg.Redactor.String(p.Command) + "\x00" + strings.Join(labels, "\x00")
 }
+
+// textRow stands for the label of the row that takes text: words typed there do
+// not make it another question.
+const textRow = "\x01"
 
 // pendingSignature is promptSignature's counterpart for an already-built
 // answer_prompt pending action, so raiseReprompt can tell whether the
@@ -558,7 +564,9 @@ func (s *Supervisor) promptSignature(p herdr.Prompt) string {
 func pendingSignature(p state.PendingAction) string {
 	labels := make([]string, len(p.Options))
 	for i, o := range p.Options {
-		labels[i] = o.Label
+		if labels[i] = o.Label; o.Meta {
+			labels[i] = textRow
+		}
 	}
 	return p.Question + "\x00" + p.Command + "\x00" + strings.Join(labels, "\x00")
 }

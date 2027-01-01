@@ -42,6 +42,7 @@ func (s *Supervisor) newAnswerPrompt(paneID string, prompt herdr.Prompt, alias s
 		// blocked at this prompt (checkOpenPrompt), not on a clock.
 		CreatedAt: now,
 	}
+	p.OwnWords = s.ownWords(paneID, prompt)
 	for i, o := range prompt.Options {
 		opt := state.Option{Label: s.cfg.Redactor.String(o.Label), Keys: o.Keys, Default: i == prompt.Default, Meta: o.Meta,
 			Description: s.cfg.Redactor.String(o.Description), Recommended: o.Recommended, Title: s.cfg.Redactor.String(o.Title), Ticked: o.Ticked}
@@ -168,6 +169,9 @@ func (s *Supervisor) pendingCreated(p state.PendingAction) map[string]any {
 		// An app that does not know several answers would show one choice:
 		// this question is only in /api/state's tick_questions.
 		created["options"], created["button"] = []PendingOption{}, p.Button
+	}
+	if p.OwnWords != "" {
+		created["own_words"] = p.OwnWords
 	}
 	if p.Factory != nil {
 		// Only the owner answers it: the panel draws it without buttons.

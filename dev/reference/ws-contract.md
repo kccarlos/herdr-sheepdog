@@ -1276,6 +1276,27 @@ answer a question by tap. All three need a paired device under "Auth".
   it stops with `502`: `error` says to answer in the terminal, and the question
   stays open with what is ticked by then. `option` for such a question, or
   `options` for another, is `400`.
+- **Own words.** A question of Claude Code that the user can answer in their own
+  words has `own_words` (also in `pending.created`): `"answer"`, typed on its row
+  "Type something", or `"decline"`, a permission question with a plain No. It is
+  absent on every other question: another agent's, a factory coordinator's, one with
+  several answers, and `"answer"` where the backend cannot type without Enter
+  (herdr-core). A client shows no field for a value it does not know. Answer with
+  `POST /api/pending/answer {"id": …, "text": "…"}`, without `option`; only this route
+  takes words, no tool of the voice, the orchestrator or an assistant does.
+  - `answer` (`internal/supervisor/ownwords.go`): the words become one line, at most
+    800 characters. The daemon reads the screen, moves the cursor down to the row, and
+    types only once the line of keys says that the row takes text (`ctrl+g to edit`)
+    and nothing stands in it. It presses enter only when the row shows exactly the
+    words, and then looks that the question has gone.
+  - `decline`: the option No is pressed like any tap, and the words are a
+    [held message](#held-message), which the turn that the No ends does not keep from
+    going. Words that start with `!` or are a slash command are refused, and so is a
+    `decline` while another message is held.
+
+  `502` with a sentence in `error` means that it stopped: nothing more was typed, the
+  question stays open and the client keeps the words. `409` is a question that is no
+  longer open: both apps then put the words in the agent's message field.
 - **The chosen answer.** An agent's `last_block` is `{question, seen_at,
   answered, answer?, via?}`: when sheepdog sent the answer, `answer` is
   the option's label and `via` is `voice` or `tap`; both are absent when

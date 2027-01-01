@@ -65,6 +65,9 @@ public struct ApprovalFlow: Equatable, Sendable {
     }
 
     public static let goneMessage = "That question was already answered or has gone."
+    public static let goneWithWordsMessage = goneMessage + " Your words are in the agent's message field."
+    /// The index of the option that stands for the user's own words while they are sent.
+    public static let ownWordsIndex = -1
 
     /// Each question's phase; a question without one is open.
     public private(set) var phases: [String: Phase] = [:]
@@ -175,6 +178,14 @@ public struct ApprovalFlow: Equatable, Sendable {
         return option
     }
 
+    /// The user's own words as the answer. Nil when they must not be sent.
+    public mutating func write(_ question: PendingAction, words: String) -> PendingOption? {
+        guard phase(question.id).isOpen, question.ownWords != nil, !words.isEmpty else { return nil }
+        let option = PendingOption(index: ApprovalFlow.ownWordsIndex, label: words)
+        phases[question.id] = .sending(option)
+        return option
+    }
+
     /// `POST /api/pending/answer` said ok. The voice's card says it the way
     /// the conversation does ("You approved — Yes · by tap"); another
     /// question's card says "Answered: Yes".
@@ -182,6 +193,10 @@ public struct ApprovalFlow: Equatable, Sendable {
     public mutating func succeeded(pendingID: String, spoken: String?) -> Effect {
         guard case let .sending(option) = phase(pendingID) else { return .none }
         let said = spoken?.trimmed.isEmpty == false ? spoken : nil
+        if option.index == ApprovalFlow.ownWordsIndex {
+            phases[pendingID] = .answered(outcome: "Sent: \(option.label)", spoken: said)
+            return pinned?.id == pendingID ? .settled : .none
+        }
         if pinned?.id == pendingID {
             let item = ConversationItem(id: 0, ts: Date(), kind: .approval, text: "", via: "tap", answer: option.label, resolution: .confirmed)
             phases[pendingID] = .answered(outcome: item.approvalOutcome ?? "Answered", spoken: said)
@@ -194,8 +209,9 @@ public struct ApprovalFlow: Equatable, Sendable {
     /// 409: someone (the voice, the Mac) got there first, or it expired.
     @discardableResult
     public mutating func gone(pendingID: String) -> Effect {
-        guard case .sending = phase(pendingID) else { return .none }
-        phases[pendingID] = .gone(message: ApprovalFlow.goneMessage)
+        guard case let .sending(option) = phase(pendingID) else { return .none }
+        let wrote = option.index == ApprovalFlow.ownWordsIndex
+        phases[pendingID] = .gone(message: wrote ? ApprovalFlow.goneWithWordsMessage : ApprovalFlow.goneMessage)
         return pinned?.id == pendingID ? .settled : .none
     }
 

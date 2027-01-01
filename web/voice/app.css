@@ -213,6 +213,8 @@ time { margin-left: auto; flex: none; font-size: .8125rem; color: var(--muted); 
 .o[aria-checked=true] .box { border-color: var(--orange); background: var(--orange); color: var(--ink); }
 .o.rec:disabled { opacity: .4; }
 .o.dim { opacity: .4; }
+.own { font-size: .875rem; color: var(--muted); }
+.own textarea { display: block; width: 100%; min-height: 46px; max-height: 40vh; margin-top: 4px; padding: 10px 14px; border: 1px solid var(--edge); border-radius: 14px; background: var(--bg); color: var(--fg); font: inherit; font-size: 1rem; field-sizing: content; resize: vertical; }
 .o.go { background: var(--primary-soft); box-shadow: inset 0 0 0 2px var(--blocked); }
 .q.ok { border-color: var(--done); }
 .q.ok b, .q.ok svg { color: var(--done); }

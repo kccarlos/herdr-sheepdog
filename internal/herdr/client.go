@@ -465,6 +465,17 @@ func (c *Client) SendInput(ctx context.Context, paneID, text string, keys ...str
 	return err
 }
 
+// CanType implements supervisor.TextTyper.
+func (c *Client) CanType(string) bool { return true }
+
+// TypeText types text into the pane, as a paste where the pane takes one, and
+// presses nothing (`pane.send_text`).
+func (c *Client) TypeText(ctx context.Context, paneID, text string) error {
+	err := c.Call(ctx, "pane.send_text", map[string]any{"pane_id": paneID, "text": text}, nil)
+	c.log("herdr.send", paneID, map[string]any{"kind": "text", "text": text, "error": errString(err)})
+	return err
+}
+
 // SendKeys sends named keys (`enter`, `esc`, `1`, `ctrl+c`, …) to the pane
 // via `pane.send_keys`. All keys are validated by the server before any
 // byte is written.

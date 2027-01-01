@@ -301,6 +301,9 @@ type PendingAction struct {
 	// Button is set on a question with several answers: the word on the screen
 	// that goes on ("Next", "Submit"), after the options' boxes (Option.Ticked).
 	Button string `json:"button,omitempty"`
+	// OwnWords is set when the user may answer in their own words, typed on one
+	// of their own screens: "answer" or "decline" (herdr.OwnWords).
+	OwnWords string `json:"own_words,omitempty"`
 	// YesKeys / NoKeys are the keystrokes for a plain yes / no.
 	YesKeys  []string `json:"yes_keys,omitempty"`
 	NoKeys   []string `json:"no_keys,omitempty"`
@@ -448,6 +451,9 @@ type HeldMessage struct {
 	Why    string `json:"why,omitempty"`
 	// Sending: it is on its way. Found after a start, it may have arrived.
 	Sending bool `json:"sending,omitempty"`
+	// AfterNo: the words go with a No, which stops the agent's turn: that stop
+	// does not keep them from going.
+	AfterNo bool `json:"after_no,omitempty"`
 	// Ready: the agent came to rest, with nothing against sending. Next is
 	// when to try again. Neither outlives the daemon.
 	Ready bool      `json:"-"`

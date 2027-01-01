@@ -385,6 +385,11 @@ public final class DaemonClient: @unchecked Sendable {
         try await answerPending(["id": id, "options": options])
     }
 
+    /// The same with the user's own words, on a question with `ownWords`.
+    public func answerPending(id: String, text: String) async throws -> String {
+        try await answerPending(["id": id, "text": text])
+    }
+
     private func answerPending(_ answer: [String: Any]) async throws -> String {
         let body = try JSONSerialization.data(withJSONObject: answer)
         let request = try request(path: "/api/pending/answer", method: "POST", body: body)

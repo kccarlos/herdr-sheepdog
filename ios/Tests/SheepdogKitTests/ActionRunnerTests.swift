@@ -96,6 +96,7 @@ final class FakeActionClient: ComputerRequests, @unchecked Sendable {
     func state() async throws -> DaemonState { DaemonState(agents: [], voice: .init(mode: "live", status: "idle")) }
     func answerPending(id: String, option: Int) async throws -> String { try await daemon.say("answer \(id)", address: address) }
     func answerPending(id: String, options: [Int]) async throws -> String { try await answerPending(id: id, option: 0) }
+    func answerPending(id: String, text: String) async throws -> String { try await answerPending(id: id, option: 0) }
     func say(_ text: String) async throws -> String { try await daemon.say(text, address: address) }
     func events(since: UInt64, onOpen: (@Sendable () -> Void)?) -> AsyncThrowingStream<SSEParser.Output, Error> {
         AsyncThrowingStream { _ in }

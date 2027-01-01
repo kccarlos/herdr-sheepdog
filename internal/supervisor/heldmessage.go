@@ -35,6 +35,7 @@ const (
 	errHeldChanged HeldError = "This message has changed. Look at it again."
 	errHeldSending HeldError = "This message is on its way to the agent."
 	errHeldStays   HeldError = "Another message waits that no longer goes by itself. Send, edit or delete it first."
+	errHeldWaits   HeldError = "Another message waits for this agent. Send, edit or delete it first."
 )
 
 // errHeldNotYet: the agent is no longer done.
@@ -84,10 +85,17 @@ func (s *Supervisor) changeHeld(paneID string, fn func(state.Agent, *state.HeldM
 // HoldMessage keeps text for when the agent is done. Words held before stay,
 // and the new ones come after them.
 func (s *Supervisor) HoldMessage(paneID, text string) error {
+	_, err := s.hold(paneID, text, false)
+	return err
+}
+
+// hold is HoldMessage, and returns the message's id. afterNo is for words that
+// go with a No: they join no other message.
+func (s *Supervisor) hold(paneID, text string, afterNo bool) (string, error) {
 	text = strings.TrimSpace(text)
 	_, coordinator, ok := s.windowAgent(paneID, false)
 	if !ok || coordinator {
-		return ErrNoSuchAgent
+		return "", ErrNoSuchAgent
 	}
 	s.mu.Lock()
 	id := s.nextID("held")
@@ -101,6 +109,8 @@ func (s *Supervisor) HoldMessage(paneID, text string) error {
 			refused = errHeldSending
 		case h.Manual:
 			refused = errHeldStays
+		case afterNo:
+			refused = errHeldWaits
 		default:
 			all = h.Text + "\n\n" + text
 		}
@@ -110,9 +120,9 @@ func (s *Supervisor) HoldMessage(paneID, text string) error {
 		if refused != nil {
 			return h, ""
 		}
-		return &state.HeldMessage{ID: id, Text: all, At: s.cfg.Now(), Session: plainSession(a.SessionKind, a.SessionValue), Ready: resting(a)}, "held"
+		return &state.HeldMessage{ID: id, Text: all, At: s.cfg.Now(), Session: plainSession(a.SessionKind, a.SessionValue), Ready: resting(a), AfterNo: afterNo}, "held"
 	})
-	return errors.Join(err, refused)
+	return id, errors.Join(err, refused)
 }
 
 // TakeHeld drops the held message and returns its words.
@@ -235,10 +245,10 @@ func (s *Supervisor) heldAtRest(paneID string, stopErr *workerlog.TurnError) {
 			return h, ""
 		case stopped:
 			h.Manual, h.Why = true, "Not sent: you stopped the agent."
-		case stopErr != nil:
+		case stopErr != nil && (!h.AfterNo || stopErr.Kind != workerlog.StopAborted):
 			h.Manual, h.Why = true, "Not sent: the agent "+stopErr.Summary()+"."
 		default:
-			h.Ready = true
+			h.Ready, h.AfterNo = true, false
 			return h, ""
 		}
 		return h, "kept"

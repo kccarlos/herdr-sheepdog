@@ -1249,7 +1249,7 @@ const approvals = createApprovals({
         'Content-Type': 'application/json',
         'Idempotency-Key': idempotencyKey,
       },
-      body: JSON.stringify({ id, [Array.isArray(option) ? 'options' : 'option']: option }),
+      body: JSON.stringify({ id, [typeof option === 'string' ? 'text' : Array.isArray(option) ? 'options' : 'option']: option }),
     }, 3 * ANSWER_MS); // it types into the agent's terminal
     const body = await r.json().catch(() => ({}));
     return { status: r.status, body };
@@ -1257,6 +1257,7 @@ const approvals = createApprovals({
   signIn: renewed,
   canSay: () => { const v = state.appState?.voice; return Boolean(v) && v.mode !== 'off' && !v.setup_needed && openQuestions(state.appState).length === 1; },
   refresh: () => refreshAppState(),
+  left: (q, text) => ui?.fill(q.pane_id, text),
   onChange: () => {
     renderApprovals();
     buildReloader.check();
@@ -1268,7 +1269,7 @@ const buildReloader = createBuildReloader({
   getIdleState: () => ({
     userDisconnected: state.userDisconnected,
     // Nor while words are on their way, or wait for Try again.
-    approvalsBusy: approvals.busy() || state.asking > 0 || ui?.agent.busy() || ui?.drafts() || state.transcript.some((l) => l.failed),
+    approvalsBusy: approvals.busy() || state.asking > 0 || ui?.agent.busy() || ui?.drafts() || openQuestions(state.appState).some((q) => approvals.written(q.id).trim()) || state.transcript.some((l) => l.failed),
     sinceTypedMs: state.lastTypedAt ? Date.now() - state.lastTypedAt : Infinity,
     dialogOpen: asked() || Boolean($('shortcuts-dialog')?.open),
   }),
@@ -1611,9 +1612,15 @@ async function init() {
     const optIdx = Number(btn.dataset.optionIndex);
     const card = approvals.cards(state.appState).find((c) => c.pending && c.pending.id === id);
     if (card && btn.dataset.tick) return approvals.toggle(card.pending, Number(btn.dataset.tick));
+    if (card && btn.dataset.sendWords) return void approvals.send(card.pending);
     if (card && btn.dataset.go) return void approvals.answer(card.pending, approvals.chosen(card.pending));
     const opt = card && card.pending && (card.pending.options || []).find((o) => o.index === optIdx);
     if (card && opt) approvals.answer(card.pending, opt);
+  });
+  $('approvals').addEventListener('input', (e) => {
+    const q = openQuestions(state.appState).find((x) => x.id === e.target.dataset?.words);
+    if (q) approvals.write(q, e.target.value);
+    state.lastTypedAt = Date.now();
   });
   $('btn-text').addEventListener('click', sendText);
   $('text-input').addEventListener('input', () => { state.lastTypedAt = Date.now(); });

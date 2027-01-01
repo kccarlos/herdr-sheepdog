@@ -702,7 +702,7 @@ screen fixtures that are not listed; the `made-*` ones are hand-made. Screens ar
 | `codex-working.screen.txt` / `codex-after-ctrl-c.screen.txt` | working turn / interrupted by `ctrl+c` |
 | `claude-permission-prompt.screen.txt` / `.read.json` / `.agent-get.json` / `.explain.json` | Claude Code 2.1.275 Write permission prompt (blocked) |
 | `claude-after-approval.screen.txt` | after Enter |
-| `claude-2.1.358-ask-*.screen.txt` | one AskUserQuestion form of three questions, typed in from a report and not captured: a single choice, several answers (first shown, two ticked, the cursor on the text row and on "Next"), the last question, the review page. A digit ticks a box and leaves the cursor; on the text row it is text |
+| `claude-2.1.358-ask-*.screen.txt` | one AskUserQuestion form of three questions, typed in from a report and not captured: a single choice, several answers (first shown, two ticked, the cursor on the text row and on "Next"), the last question, the review page. A digit ticks a box and leaves the cursor; on the text row it is text. What own words still need from a real screen: [below](#own-words-what-is-recorded) |
 | `agy-trust-dialog.read.json` / `.explain.json` | Antigravity CLI 1.2.5 folder-trust dialog (WP7b; classified `idle`) |
 | `agy-approval-prompt.screen.txt` / `.read.json` / `.read-detection.json` / `.agent-get.json` / `.agent-list.json` / `.explain.json` / `agy-prompt-wait-response.json` | agy 1.2.5 command-approval prompt ("Run this command?", options 1–4). herdr 0.9.0 with remote manifest 2026.06.24.1 reports it as **`done`**, not `blocked` (`default_known_agent_idle_fallback`) |
 | `agy-edit-prompt.screen.txt` / `.read.json` / `.agent-get.json` / `.explain.json` | agy 1.2.5 file-edit prompt ("Accept this file edit?", 1 accept / 2 reject), also reported `done` |
@@ -757,3 +757,26 @@ screen fixtures that are not listed; the `made-*` ones are hand-made. Screens ar
   Ctrl-C for shells.
 - **Transport detail not in the plan:** one request per connection; only
   `events.subscribe` keeps the connection open.
+
+### Own words: what is recorded
+
+How the daemon types an answer into Claude Code's question
+(`internal/supervisor/ownwords.go`), and what each step rests on:
+
+| Step | Rests on |
+|---|---|
+| `down` to the row "Type something" | the line of keys in the captured `claude-askuserquestion*.screen.txt` and in `claude-2.1.358-ask-*` |
+| the row is open when the keys say `ctrl+g to edit` | only `claude-2.1.358-ask-toppings-text-row`, typed in from a report, on a question with several answers |
+| typed keys go to the row, Enter does not | Claude Code's documentation, [text fields](https://code.claude.com/docs/en/keybindings#text-fields) |
+| the row then reads the words after its number | not recorded; the daemon does not press enter when it does not |
+| `enter` sends them | "enter to select" in the same lines of keys; not recorded with words on the row |
+
+Needed, captured with `herdr agent read` from a question with one answer, at 120 and 44
+columns: the cursor on the text row, empty; the row with a short answer, and with one that
+wraps; the screen after enter, in a form of one question and of several. For several answers,
+where own words are not offered: the text row with words on it, and after enter there.
+
+"Decline and send" needs none of these: it presses the No that a tap presses, and
+[Claude Code stops its turn](https://code.claude.com/docs/en/permissions#add-a-comment-when-you-answer-a-permission-prompt)
+on a No without a comment. The comment field that `tab` opens is not used: no recording shows
+it open, and the same key on Yes sends a comment with an approval.

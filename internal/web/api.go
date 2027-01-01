@@ -478,6 +478,8 @@ type pendingAnswerRequest struct {
 	// Options are all that are to be ticked, on a question with several
 	// answers (StateResponse.TickQuestions).
 	Options []int `json:"options"`
+	// Text is the user's own words, on a question with own_words.
+	Text string `json:"text"`
 }
 
 // handlePendingAnswer answers the open question with the option the
@@ -495,15 +497,17 @@ func (s *Server) handlePendingAnswer(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "bad body: "+err.Error())
 		return
 	}
-	if strings.TrimSpace(req.ID) == "" || req.Option < 1 && len(req.Options) == 0 {
-		writeError(w, http.StatusBadRequest, "id and a 1-based option are required")
+	if strings.TrimSpace(req.ID) == "" || req.Option < 1 && len(req.Options) == 0 && req.Text == "" || req.Text != "" && (req.Option != 0 || len(req.Options) > 0) {
+		writeError(w, http.StatusBadRequest, "id and a 1-based option, or text, are required")
 		return
 	}
 	ctx, cancel := s.toolCtx()
 	defer cancel()
 	var res voice.ToolResult
 	var err error
-	if len(req.Options) > 0 {
+	if req.Text != "" {
+		res, err = s.deps.Supervisor.AnswerWords(ctx, req.ID, req.Text)
+	} else if len(req.Options) > 0 {
 		res, err = s.deps.Supervisor.AnswerTicks(ctx, req.ID, req.Options)
 	} else {
 		res, err = s.deps.Supervisor.AnswerTapDevice(ctx, req.ID, req.Option, deviceOf(r))

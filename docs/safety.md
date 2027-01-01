@@ -5,6 +5,11 @@
 - **Approvals need your words.** A worker's approval prompt is answered only on
   your own recorded words (or a tap) in that turn, with a key from the prompt's
   own options. Code enforces this, not a prompt.
+- **Words typed on a card never approve a permission.** **Decline and send** presses
+  No and nothing else; the words go later, as a message, and never into a question.
+  An answer you type goes only into the question on the card: Sheepdog reads the
+  screen before and after each step, and stops when something does not fit. Only
+  your own app and web page can send them, not the voice and not an assistant.
 - **Instructions go out without a confirmation step**, right after being echoed
   back. The worker's approval prompts are the safety gate.
 - **Investigations are read-only:** a separate run of the agent's CLI.

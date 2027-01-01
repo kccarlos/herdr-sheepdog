@@ -536,9 +536,19 @@ public struct PendingAction: Codable, Equatable, Sendable {
     /// Set on a question that takes several answers: the terminal's word for
     /// going on ("Next", "Submit"). Its options are ticked, then sent together.
     public var button: String?
+    /// Set when the user's own words can answer it.
+    public var ownWords: OwnWords?
+
+    public enum OwnWords: String, Codable, Sendable {
+        /// Typed as the answer.
+        case answer
+        /// A No, and then the agent's next message.
+        case decline
+    }
 
     enum CodingKeys: String, CodingKey {
         case id, kind, question, options, agent, summary, command, factory, button
+        case ownWords = "own_words"
         case createdAt = "created_at"
         case paneID = "pane_id"
         case spokenSummary = "spoken_summary"
@@ -587,6 +597,8 @@ public struct PendingAction: Codable, Equatable, Sendable {
         createdAt = (try? c.decodeIfPresent(Date.self, forKey: .createdAt)) ?? nil
         command = try c.decodeIfPresent(String.self, forKey: .command)
         button = try c.decodeIfPresent(String.self, forKey: .button)
+        // A way this app does not know is none.
+        ownWords = try c.decodeIfPresent(String.self, forKey: .ownWords).flatMap(OwnWords.init(rawValue:))
     }
 
     /// A worker's approval prompt the user can answer by tap.
