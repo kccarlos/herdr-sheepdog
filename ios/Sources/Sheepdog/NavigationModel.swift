@@ -35,4 +35,6 @@ final class NavigationModel {
     /// The window being opened starts on the chat, whatever the last one showed: the words were found
     /// there. Consumed by that window.
     @ObservationIgnored var opensChat: AgentWindowRoute?
+    /// The same for the terminal: what was tapped said "Terminal".
+    @ObservationIgnored var opensTerminal: AgentWindowRoute?
 }

@@ -14,6 +14,10 @@ struct AttachButton: View {
     let onAttached: (AttachmentReply) -> Void
     var onBusy: (Bool) -> Void = { _ in }
     var identifier = "agentScreen.attach"
+    var symbol = "paperclip"
+    var label = "Attach"
+    var color = Color.secondary
+    var side: CGFloat = 32
 
     static let maxPhotos = 10
 
@@ -53,7 +57,7 @@ struct AttachButton: View {
                         Text(progress).font(.caption).foregroundStyle(.secondary).fixedSize()
                     }
                 }
-                .frame(minWidth: 32, minHeight: 32)
+                .frame(minWidth: side, minHeight: side)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(progress.map { "Uploading \($0)" } ?? "Uploading")
             } else {
@@ -72,13 +76,13 @@ struct AttachButton: View {
                         Button { pasteImage() } label: { Label("Paste image", systemImage: "doc.on.clipboard") }
                     }
                 } label: { _ in
-                    Image(systemName: "paperclip")
+                    Image(systemName: symbol)
                         .font(.system(size: 20, weight: .regular))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 32, height: 32)
+                        .foregroundStyle(color)
+                        .frame(width: side, height: side)
                         .contentShape(Rectangle())
                 }
-                .accessibilityLabel("Attach")
+                .accessibilityLabel(label)
                 .accessibilityHint("Attach photos or a file. They stay on your computer and their paths go into the prompt.")
             }
         }

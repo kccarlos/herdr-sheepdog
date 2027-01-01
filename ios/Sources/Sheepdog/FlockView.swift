@@ -3,6 +3,7 @@ import SwiftUI
 
 private struct FlockInputs: Equatable {
     var factory = FactoryAgentsList(agents: [], heads: [], questions: [])
+    var projects = ProjectsList()
     var approvals: (model: SessionViewModel, current: ApprovalFlow.Card?)?
     var computers: [ComputerSnapshot] = []
     var currentID = ""
@@ -18,6 +19,7 @@ private struct FlockInputs: Equatable {
 
     static func == (lhs: FlockInputs, rhs: FlockInputs) -> Bool {
         lhs.factory == rhs.factory
+            && lhs.projects == rhs.projects
             && lhs.approvals?.current == rhs.approvals?.current
             && lhs.computers == rhs.computers
             && lhs.currentID == rhs.currentID
@@ -80,6 +82,7 @@ struct FlockView: View {
     private var inputs: FlockInputs {
         FlockInputs(
             factory: factory ?? FactoryAgentsList(agents: flock.all, heads: [], questions: []),
+            projects: model?.projectsList ?? ProjectsList(),
             approvals: model.map { ($0, $0.approval) },
             computers: computers,
             currentID: currentID,
@@ -97,7 +100,7 @@ struct FlockView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if let search = ui?.search, !flock.isEmpty || computers.count > 1 || !search.search.isEmpty {
+            if let search = ui?.search, !flock.isEmpty || inputs.projects.all.count > 1 || computers.count > 1 || !search.search.isEmpty {
                 AgentSearchField(search: search)
                     .padding(.horizontal, 16)
                     .padding(.top, 10)
@@ -124,6 +127,7 @@ private struct FlockScrollContent: View {
     @Binding var focusedAgent: AgentFocus?
     @State private var showNotRunning = false
     @State private var openDone: Set<String> = []
+    @Environment(\.openAgentWindow) private var openWindow
     @Environment(\.flockInputs) private var inputs
     @Environment(SceneUI.self) private var ui: SceneUI?
 
@@ -147,6 +151,10 @@ private struct FlockScrollContent: View {
                 if !search.isEmpty {
                     found
                 } else if sectioned {
+                    if inputs.projects.isOffered {
+                        projectsNeedingYou
+                        ProjectsGroup(projects: inputs.projects).padding(.top, inputs.projects.needsYou.isEmpty ? 0 : 8).padding(.bottom, 8)
+                    }
                     // The store's order: Talk to never moves a section.
                     ForEach(computers) { computer in
                         if computer.isCurrent {
@@ -156,6 +164,11 @@ private struct FlockScrollContent: View {
                         }
                     }
                 } else {
+                    if inputs.projects.isOffered {
+                        // What needs the user first, a project or an agent; then the projects; then the agents.
+                        rows(inputs.factory, id: inputs.currentID, groups: [.needsYou])
+                        ProjectsGroup(projects: inputs.projects).padding(.top, 8).padding(.bottom, 8)
+                    }
                     currentSection
                     AddComputerRow()
                 }
@@ -176,6 +189,14 @@ private struct FlockScrollContent: View {
     private var found: some View {
         let current = inputs.factory.matching(search)
         let currentID = computers.first(where: \.isCurrent)?.id ?? inputs.currentID
+        let projects = inputs.projects.matching(search)
+        if !projects.isEmpty {
+            AgentSectionHeader(group: .working, count: projects.count, title: "Projects")
+            ForEach(projects) { item in
+                ProjectListRow(item: item) { openWindow(.project(ProjectRoute(computerID: item.computerID, id: item.head.id))) }
+                    .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+            }
+        }
         let others: [ComputerSnapshot] = sectioned ? computers.filter { !$0.isCurrent && $0.reachability.isOnline && !$0.factoryList.matching(search).isEmpty } : []
         if !current.isEmpty {
             if sectioned { ComputerHeaderRow(id: currentID) }
@@ -186,7 +207,7 @@ private struct FlockScrollContent: View {
             ComputerHeaderRow(id: computer.id)
             rows(computer.factoryList.matching(search), id: computer.id, computer: computer)
         }
-        if current.isEmpty, others.isEmpty { NoAgentFound() }
+        if current.isEmpty, others.isEmpty, projects.isEmpty { NoAgentFound() }
         if let model = ui?.search {
             ChatHitsSection(search: model) { $0.agent(current: inputs.factory, others: computers) }
         }
@@ -216,7 +237,8 @@ private struct FlockScrollContent: View {
                         .padding(.top, 40)
                 }
             }
-            rows(inputs.factory, id: id)
+            // With projects and one computer, what needs the user stands over the projects.
+            rows(inputs.factory, id: id, groups: inputs.projects.isOffered && !sectioned ? [.working, .running, .done] : Self.allGroups)
             if !flock.notRunning.isEmpty {
                 notRunningRow
                 if showNotRunning {
@@ -234,14 +256,27 @@ private struct FlockScrollContent: View {
         computers.first?.id == id ? 0 : 14
     }
 
+    private static let allGroups: [AgentGroup] = [.needsYou, .working, .running, .done]
+
+    /// Several computers: the projects that need the user, over all of them.
+    @ViewBuilder private var projectsNeedingYou: some View {
+        let needy = inputs.projects.needsYou
+        if !needy.isEmpty {
+            AgentSectionHeader(group: .needsYou, count: needy.count)
+            ForEach(needy) { ProjectNeedsYouCard(item: $0) }
+        }
+    }
+
     @ViewBuilder
-    private func rows(_ list: FactoryAgentsList, id: String, computer: ComputerSnapshot? = nil) -> some View {
+    private func rows(_ list: FactoryAgentsList, id: String, computer: ComputerSnapshot? = nil, groups: [AgentGroup] = FlockScrollContent.allGroups) -> some View {
+        // With one computer the projects that need the user are in its own "Needs you".
+        let needy = computer == nil && !sectioned && search.isEmpty && groups.contains(.needsYou) ? inputs.projects.needsYou : []
         let settled = computer == nil ? list.settledAsk(from: inputs.approvals?.current) : nil
         let asks = list.factoryAsks + (settled.map { [$0] } ?? [])
-        ForEach([AgentGroup.needsYou, .working, .running, .done], id: \.self) { group in
+        ForEach(groups, id: \.self) { group in
             let agents = list.agents.sections.first { $0.group == group }?.agents ?? []
             let heads = group == .needsYou ? list.needsYouHeads : group == .working ? list.workingHeads : group == .done ? list.finishedHeads : []
-            let count = agents.count + heads.count + (group == .needsYou ? asks.count : 0)
+            let count = agents.count + heads.count + (group == .needsYou ? asks.count + needy.count : 0)
             if group == .done && list.hasStoppedSection {
                 AgentSectionHeader(group: .working, count: list.stoppedHeads.count, title: "Stopped")
                 ForEach(list.stoppedHeads) { head($0, computer: computer) }
@@ -258,6 +293,7 @@ private struct FlockScrollContent: View {
                 }
                 if !folded || openDone.contains(id) {
                     if group == .needsYou {
+                        ForEach(needy) { ProjectNeedsYouCard(item: $0) }
                         ForEach(asks, id: \.id) { ask in
                             let card = inputs.approvals?.model.factoryAskCard(ask, computer: computer)
                                 ?? ApprovalFlow.Card(pending: ask)

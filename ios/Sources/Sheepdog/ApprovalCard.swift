@@ -33,6 +33,12 @@ struct ApprovalCardView: View {
     var coordinatorHint: String?
     /// The computer the asking agent runs on; nil for the current one.
     var computer: String?
+    /// In a project: the name opens the thread, or the project, and the meta shows the next question
+    /// without an answer to this one.
+    var openAsker: (() -> Void)?
+    /// What VoiceOver calls the name then: "Open the thread New header".
+    var askerLabel: String?
+    var showNext: (() -> Void)?
     /// The index of the option tapped, or of every option ticked.
     let answer: ([Int]) -> Void
 
@@ -48,6 +54,7 @@ struct ApprovalCardView: View {
     @ScaledMetric(relativeTo: .body) private var fadeHeight: CGFloat = 22
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.ownWords) private var ownWords
+    @Environment(\.answersWait) private var answersWait
 
     private var pending: PendingAction { card.pending }
     private var factory: FactoryAskCardPresentation? { FactoryAskCardPresentation(pending) }
@@ -72,6 +79,8 @@ struct ApprovalCardView: View {
                         let age = pending.createdAt.map { Agent.duration(DemoClock.shifted(context.date).timeIntervalSince($0)) }
                         header([factory.about, meta ?? age].compactMap { $0 }.joined(separator: " · ").trimmedOrNil)
                     }
+                } else if openAsker != nil || showNext != nil {
+                    ProjectCardHeader(name: agent, meta: meta, open: openAsker, openLabel: askerLabel, next: showNext)
                 } else {
                     header(meta)
                 }
@@ -309,7 +318,7 @@ struct ApprovalCardView: View {
                 OptionRow(
                     option: option,
                     sending: sending?.index == option.index,
-                    enabled: sending == nil,
+                    enabled: sending == nil && !answersWait,
                     identifier: "\(idPrefix).option.\(option.index)",
                     factory: factory,
                     ticked: pending.button == nil ? nil : ticked.contains(option.index)
@@ -323,7 +332,7 @@ struct ApprovalCardView: View {
             }
             if let button = pending.button { goButton(button, sending: sending != nil) }
             if let way = pending.ownWords, let ownWords {
-                OwnWordsField(question: pending.id, way: way, sender: ownWords, enabled: sending == nil,
+                OwnWordsField(question: pending.id, way: way, sender: ownWords, enabled: sending == nil && !answersWait,
                               sending: sending?.index == ApprovalFlow.ownWordsIndex, idPrefix: idPrefix)
             }
         }
@@ -344,7 +353,7 @@ struct ApprovalCardView: View {
             }
         }
         .buttonStyle(PillButtonStyle(prominent: true)) // filled, so it does not look like one more option
-        .disabled(sending || ticked.isEmpty)
+        .disabled(sending || ticked.isEmpty || answersWait)
         .accessibilityHint(sending ? "Sending" : ticked.isEmpty ? "Tick at least one option first" : "Sends what you ticked")
         .accessibilityIdentifier("\(idPrefix).go")
     }

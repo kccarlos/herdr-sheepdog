@@ -20,6 +20,8 @@ struct AgentChatView: View {
     /// Reads the files the replies name, from the agent's folder, and that folder's name.
     let files: BrowserServices
     let folderName: String
+    /// A project's conversation, with its lead.
+    var isProject = false
     /// Puts a message's words into the field.
     let quote: (String) -> Void
 
@@ -29,7 +31,7 @@ struct AgentChatView: View {
     var body: some View {
         VStack(spacing: 0) {
             if let stale = chat.stale { line(stale, id: "agentChat.stale", button: false) }
-            if let used = chat.contextUsed {
+            if let used = chat.contextUsed, !isProject {
                 Text(verbatim: "Context \(used)% used")
                     .font(.caption)
                     .foregroundStyle(Theme.muted)
@@ -81,7 +83,7 @@ struct AgentChatView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .accessibilityIdentifier("agentChat.loading")
         case .shown:
-            state("Nothing said yet.", symbol: "bubble.left.and.bubble.right", viewOnly ? "What is said in this session shows here." : "Ask \(agent) something below, or look at its terminal.")
+            state("Nothing said yet.", symbol: "bubble.left.and.bubble.right", isProject ? "What the lead says stands here." : viewOnly ? "What is said in this session shows here." : "Ask \(agent) something below, or look at its terminal.")
         case let .refused(sentence):
             state("No chat to show", symbol: "bubble.left.and.exclamationmark.bubble.right", sentence)
         case .tooOld:
@@ -99,7 +101,7 @@ struct AgentChatView: View {
                 Text(message).accessibilityIdentifier("agentChat.message")
             } actions: {
                 if retry { Button("Try again") { chat.retry() }.accessibilityIdentifier("agentChat.retry") }
-                if !viewOnly { Button("Open the terminal", action: openTerminal).accessibilityIdentifier("agentChat.openTerminal") }
+                if !viewOnly, !isProject { Button("Open the terminal", action: openTerminal).accessibilityIdentifier("agentChat.openTerminal") }
             }
             .padding(.vertical, 24)
         }
@@ -114,7 +116,7 @@ struct AgentChatView: View {
         Button { chat.list?.scrollToEnd() } label: {
             HStack(spacing: 6) {
                 if chat.hasNews { Circle().fill(Color.accentColor).frame(width: 8, height: 8) }
-                Label("Latest", systemImage: "arrow.down")
+                Label(isProject ? "Jump to latest" : "Latest", systemImage: "arrow.down")
             }
             .font(.footnote.weight(.semibold))
             .padding(.horizontal, 12)
@@ -166,7 +168,7 @@ struct AgentChatView: View {
 }
 
 /// A file a reply names, in the file browser's viewer. A link in a document opens its file here too.
-private struct AgentChatFileSheet: View {
+struct AgentChatFileSheet: View {
     let file: ChatFile
     let folderName: String
     let services: BrowserServices

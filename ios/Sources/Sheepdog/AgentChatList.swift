@@ -196,7 +196,17 @@ final class AgentChatListController: UIViewController, UICollectionViewDelegate 
     // MARK: - Where the reader is
 
     private var isMoving: Bool { list.isTracking || list.isDragging || list.isDecelerating }
-    private var endOffset: CGFloat { max(0, list.contentSize.height - list.bounds.height) }
+    private var endOffset: CGFloat { max(0, list.contentSize.height + list.contentInset.bottom - list.bounds.height) }
+
+    /// Room under the last rows while `topRow` is to stand at the top and too little follows it. It goes
+    /// as more comes.
+    private func makeRoom() {
+        var room: CGFloat = 0
+        if let top = chat.topRow, let path = source.indexPath(for: top), let row = list.layoutAttributesForItem(at: path)?.frame {
+            room = max(0, list.bounds.height - (list.contentSize.height - row.minY))
+        }
+        if abs(room - list.contentInset.bottom) > 0.5 { list.contentInset.bottom = room }
+    }
     private var distanceToEnd: CGFloat { endOffset - list.contentOffset.y }
 
     /// The rows on screen, top first, and how far below the top edge each was.
@@ -234,6 +244,7 @@ final class AgentChatListController: UIViewController, UICollectionViewDelegate 
     private func goToEnd() {
         adjusting {
             for _ in 0 ..< 8 {
+                makeRoom()
                 list.setContentOffset(CGPoint(x: 0, y: endOffset), animated: false)
                 list.layoutIfNeeded()
                 if abs(distanceToEnd) <= 0.5 { return }
@@ -254,7 +265,10 @@ final class AgentChatListController: UIViewController, UICollectionViewDelegate 
     private func laidOut() {
         guard !isAdjusting, !ids.isEmpty, list.bounds.height > 0 else { return }
         if follows {
-            if !isMoving, abs(distanceToEnd) > 0.5 { goToEnd() }
+            if !isMoving {
+                adjusting { makeRoom() }
+                if abs(distanceToEnd) > 0.5 { goToEnd() }
+            }
         } else if let place = placeBeforeNewWidth {
             restore(place)
         }
