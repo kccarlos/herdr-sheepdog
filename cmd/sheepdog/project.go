@@ -21,6 +21,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
 	"github.com/kccarlos/herdr-sheepdog/internal/daemon"
 	"github.com/kccarlos/herdr-sheepdog/internal/projects"
+	"github.com/kccarlos/herdr-sheepdog/internal/style"
 )
 
 // `sheepdog project` is what the lead and the threads of a project say to the
@@ -88,6 +89,9 @@ func runProject(ctx context.Context, args []string, stdout, stderr io.Writer) in
 	}
 	if c.Key == "" || c.Verb == "" {
 		printProjectUsage(stderr)
+		if o := style.For(stderr); len(args) == 0 && o.Styled {
+			showProjectsHint(o)
+		}
 		return 2
 	}
 	cfg, err := config.Load("")
@@ -96,6 +100,13 @@ func runProject(ctx context.Context, args []string, stdout, stderr io.Writer) in
 		return 1
 	}
 	return printProjectReply(sendProject(ctx, daemon.LocalURL(cfg.Web.Bind, cfg.Web.Port), cfg.DataDir, c), stdout, stderr)
+}
+
+// showProjectsHint is for the person who typed the agents' command by mistake.
+func showProjectsHint(o style.Out) {
+	o.Gap()
+	o.Say("Looking for your projects?")
+	o.Next("sheepdog projects")
 }
 
 func printProjectReply(r projects.Reply, stdout, stderr io.Writer) int {

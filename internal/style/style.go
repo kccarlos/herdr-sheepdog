@@ -121,17 +121,18 @@ func (o Out) paint(code, s string) string {
 // Sign stands at the start of a line, always beside a word that says the same.
 type Sign int
 
-// The signs: fine, broken, needs you, does not apply.
+// The signs: fine, broken, needs you, does not apply, at work.
 const (
 	OK Sign = iota
 	Bad
 	Warn
 	Skip
+	Busy
 )
 
 func (o Out) sign(s Sign) string {
 	type look struct{ utf8, ascii, code string }
-	l := [...]look{OK: {"✓", "ok", green}, Bad: {"✗", "x", red}, Warn: {"!", "!", accent}, Skip: {"-", "-", muted}}[s]
+	l := [...]look{OK: {"✓", "ok", green}, Bad: {"✗", "x", red}, Warn: {"!", "!", accent}, Skip: {"-", "-", muted}, Busy: {"●", "*", ""}}[s]
 	if o.UTF8 {
 		return o.paint(l.code, l.utf8)
 	}
@@ -161,7 +162,15 @@ func (o Out) To(from, to string) string {
 	return from + " -> " + to
 }
 
-func (o Out) put(s string) { _, _ = io.WriteString(o.w, s) }
+// ascii is for the signs inside our own sentences; each takes one cell.
+var ascii = strings.NewReplacer("·", "-", "“", "\"", "”", "\"", "’", "'")
+
+func (o Out) put(s string) {
+	if !o.UTF8 {
+		s = ascii.Replace(s)
+	}
+	_, _ = io.WriteString(o.w, s)
+}
 
 // Gap is an empty line.
 func (o Out) Gap() { o.put("\n") }
@@ -226,8 +235,10 @@ type Row struct {
 	Sign Sign
 	Name string
 	Text string
+	// More is a second text, always below the name.
+	More string
 	// Fix is what to do, in words; Command is what to type. A row with
-	// either has an empty line after it.
+	// either, or with More, has an empty line after it.
 	Fix     string
 	Command string
 }
@@ -256,15 +267,18 @@ func (o Out) Rows(rows []Row) {
 		text := clean(r.Text)
 		switch {
 		case text == "":
-			o.put(o.paint(code, name))
+			o.put(o.block(name, at, at, code))
 		case o.Width < narrow || Cells(name) > col:
 			o.put(o.block(name, at, at, code) + "\n" + strings.Repeat(" ", at) + o.block(text, at, at, ""))
 		default:
 			o.put(o.paint(code, name) + strings.Repeat(" ", col-Cells(name)+2) + o.block(text, at+col+2, at+col+2, ""))
 		}
 		o.put("\n")
+		if more := clean(r.More); more != "" {
+			o.put(strings.Repeat(" ", at) + o.block(more, at, at, "") + "\n")
+		}
 		o.fix(r, at)
-		if (r.Fix != "" || r.Command != "") && i < len(rows)-1 {
+		if (r.More != "" || r.Fix != "" || r.Command != "") && i < len(rows)-1 {
 			o.Gap()
 		}
 	}
@@ -297,7 +311,8 @@ func (o Out) fix(r Row, at int) {
 func (o Out) List(items [][2]string) { o.pairs(items, bold) }
 
 // Pairs prints labels and their facts in one column. In a narrow window a
-// fact that does not fit beside its label goes below it.
+// fact that does not fit beside its label goes below it. One without a label
+// belongs to the one above.
 func (o Out) Pairs(kv [][2]string) { o.pairs(kv, muted) }
 
 func (o Out) pairs(kv [][2]string, code string) {
@@ -312,7 +327,7 @@ func (o Out) pairs(kv [][2]string, code string) {
 		k, v := clean(p[0]), clean(p[1])
 		at := 2 + col + 2
 		o.put("  " + o.paint(code, k))
-		if o.Width < narrow && (code == bold || at+Cells(v) > o.Width) {
+		if k != "" && o.Width < narrow && (code == bold || at+Cells(v) > o.Width) {
 			at = 4
 			o.put("\n    ")
 		} else {
@@ -356,6 +371,9 @@ func (o Out) block(s string, from, at int, code string) string {
 func isURL(s string) bool {
 	return strings.HasPrefix(s, "http://") || strings.HasPrefix(s, "https://")
 }
+
+// Clean is a value from outside as a plain line may have it.
+func Clean(s string) string { return clean(s) }
 
 // clean is s on one line without what could move the cursor, colour or hide
 // text: names and errors come from phones, providers and other programs.

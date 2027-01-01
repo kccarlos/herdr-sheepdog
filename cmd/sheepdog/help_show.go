@@ -20,7 +20,7 @@ var helpGroups = []struct {
 	title    string
 	commands []string
 }{
-	{"Every day", []string{"status", "open", "start", "stop", "restart", "update", "logs"}},
+	{"Every day", []string{"status", "projects", "open", "start", "stop", "restart", "update", "logs"}},
 	{"Set up", []string{"setup", "pair", "doctor", "keys", "connect", "init", "demo", "factory", "agent-guide"}},
 	{"More", nil},
 }

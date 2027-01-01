@@ -1,0 +1,76 @@
+[
+  {
+    "name": "the lead asks",
+    "line_kind": "needs_you",
+    "asks": {
+      "run": "l1",
+      "title": "",
+      "role": "lead"
+    },
+    "open_decision": {
+      "n": 1,
+      "at": "2027-01-02T10:07:00Z",
+      "text": "Keep the blog?",
+      "options": [
+        "Keep",
+        "Drop"
+      ]
+    },
+    "say": "Theme is in.",
+    "sentence": "Keep the blog?"
+  },
+  {
+    "name": "a thread asks on its screen",
+    "line_kind": "needs_you",
+    "asks": {
+      "run": "t3",
+      "title": "New header",
+      "role": "thread",
+      "question_id": "act-12"
+    },
+    "say": "Theme is in.",
+    "sentence": "New header waits for your answer."
+  },
+  {
+    "name": "a thread asked before the lead did",
+    "line_kind": "needs_you",
+    "asks": {
+      "run": "t3",
+      "title": "New header",
+      "role": "thread",
+      "question_id": "act-12"
+    },
+    "open_decision": {
+      "n": 1,
+      "at": "2027-01-02T10:07:00Z",
+      "text": "Keep the blog?",
+      "options": [
+        "Keep",
+        "Drop"
+      ]
+    },
+    "sentence": "New header waits for your answer."
+  },
+  {
+    "name": "the lead asks on its screen",
+    "line_kind": "needs_you",
+    "asks": {
+      "run": "l1",
+      "title": "",
+      "role": "lead",
+      "question_id": "act-13"
+    },
+    "sentence": "The lead waits for your answer."
+  },
+  {
+    "name": "nothing is asked",
+    "line_kind": "working",
+    "say": "Theme is in.",
+    "sentence": "Theme is in."
+  },
+  {
+    "name": "the lead has not said where it stands",
+    "line_kind": "working",
+    "sentence": ""
+  }
+]

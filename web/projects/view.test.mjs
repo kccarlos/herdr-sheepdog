@@ -38,6 +38,14 @@ test('the list never shows a part of the answers', () => {
   assert.doesNotMatch(v.listHTML([view], { cards: true, now }), /data-decide/);
 });
 
+test('the sentence of a project is the one `sheepdog projects` prints', () => {
+  for (const { name, sentence, ...head } of sample('sentences')) {
+    const html = v.listHTML([{ id: 'p1', name: 'Garden site', line: '', ...head }], { cards: true, now });
+    const said = /<p class="t">(.*?)<\/p>/.exec(html) || /<span class="cut stands">(.*?)<\/span>/.exec(html);
+    assert.equal(said?.[1] || '', sentence, name);
+  }
+});
+
 test('an answer that is on its way takes no second tap, and a refused one can be given again', () => {
   const card = (answer) => v.decisionCard('p3k9', view.decisions[0], { answer, now });
   assert.equal(card({ option: 0 }).match(/<button/g).length, card({ option: 0 }).match(/ disabled>/g).length);
