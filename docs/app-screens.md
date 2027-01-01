@@ -475,6 +475,14 @@ read, or when the agent waits for something that only its terminal can answer.
 added and removed; tap one for its diff. It only shows changes and never edits
 anything. "No repository" means the agent's folder is not a git repository.
 
+- **Pick what to see.** On a branch, you get two lists. **Not committed** is what
+  changed since the last commit. **This branch** is everything since the branch
+  left the main branch, committed or not. The screen opens on **Not committed**.
+  If nothing is there, it opens on **This branch**. There is no choice on the main
+  branch itself, or when Sheepdog cannot tell where the branch started. An older
+  Sheepdog on the computer shows only the first list.
+- **Mark a file as viewed.** Tap the circle beside it. The row turns grey. The mark
+  goes when the file's diff changes, and when you quit the app.
 - **Comment on a line.** Tap a line of a diff, write, and tap **Save**. Do the same
   for other lines and files; a line with a comment has a small bubble.
 - **Send them together.** The button at the bottom says how many comments there are. Tap
@@ -482,6 +490,8 @@ anything. "No repository" means the agent's folder is not a git repository.
   then **Send**. The agent gets one message with each file, line number, the line
   and your comment, as if you had typed it. If the agent waits at a question, the
   message is not sent and your comments stay.
+- A comment stays in the list where you wrote it, because an old line number is
+  different in the other list. The message says which list each line is from.
 - Comments stay when you close the screen and when you quit the app, until you send or
   delete them (or for 14 days after your last change). They keep the line
   they were written on, also when the agent has changed it since. Each agent has its own.

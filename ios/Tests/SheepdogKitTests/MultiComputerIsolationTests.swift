@@ -556,7 +556,7 @@ final class MultiComputerIsolationTests: XCTestCase {
 
         let available = await model.filesAvailable(on: "home-id")
         XCTAssertTrue(available, "Home Mac's hello offers files; the voice computer's handshake does not")
-        _ = try? await model.browserServices(scope: .agent(paneID: "%1"), changesPane: "%1", computer: "home-id").changes?()
+        _ = try? await model.browserServices(scope: .agent(paneID: "%1"), changesPane: "%1", computer: "home-id").changes?(.uncommitted)
 
         XCTAssertEqual(IsolationStub.recordedHostPaths, ["198.51.100.20:/api/agents/%1/changes"])
     }

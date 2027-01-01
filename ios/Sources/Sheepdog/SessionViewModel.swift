@@ -83,6 +83,7 @@ final class SessionViewModel: ObservableObject {
     let agentDrafts: AgentDrafts
     /// What is written on question cards and not sent.
     let ownWords = OwnWordsDrafts()
+    let viewedFiles = ViewedFiles()
     /// The agents as the screen groups them: running (blocked, working,
     /// idle and done) and the rest.
     var flock: Flock { agentsModel.flock }
@@ -1730,12 +1731,14 @@ final class SessionViewModel: ObservableObject {
             list: { path, query in try await daemon { try await $0.files(scope, path: path, query: query) } },
             read: { path in try await daemon { try await $0.file(scope, path: path) } },
             image: { path in try await daemon { try await $0.fileImage(scope, path: path) } },
-            changes: changesPane.map { pane in { try await daemon { try await $0.agentChanges(paneID: pane) } } },
-            diff: { path in
+            changes: changesPane.map { pane in { scope in try await daemon { try await $0.agentChanges(paneID: pane, scope: scope) } } },
+            diff: { path, scope in
                 guard let pane = changesPane else { throw DaemonError.malformed("no changes here") }
-                return try await daemon { try await $0.agentDiff(paneID: pane, path: path) }
+                return try await daemon { try await $0.agentDiff(paneID: pane, path: path, scope: scope) }
             },
-            describe: { self.requestFailure($0, for: id) }
+            describe: { self.requestFailure($0, for: id) },
+            viewed: viewedFiles,
+            computer: id ?? currentComputerID
         )
     }
 

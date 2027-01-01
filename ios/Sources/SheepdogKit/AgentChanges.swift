@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import UniformTypeIdentifiers
 
 // Phase 4 of dev/design/0006-phone-terminal.md: attachments and the
@@ -14,6 +15,8 @@ public struct ChangedFile: Codable, Equatable, Hashable, Identifiable, Sendable 
     public var added: Int
     public var deleted: Int
     public var binary: Bool?
+    /// Changes when the file's diff does; nil from an older daemon.
+    public var diffHash: String?
 
     public var id: String { path }
     public var isBinary: Bool { binary == true }
@@ -43,18 +46,20 @@ public struct ChangedFile: Codable, Equatable, Hashable, Identifiable, Sendable 
         return String(path[..<slash])
     }
 
-    public init(path: String, oldPath: String? = nil, status: String, added: Int = 0, deleted: Int = 0, binary: Bool? = nil) {
+    public init(path: String, oldPath: String? = nil, status: String, added: Int = 0, deleted: Int = 0, binary: Bool? = nil, diffHash: String? = nil) {
         self.path = path
         self.oldPath = oldPath
         self.status = status
         self.added = added
         self.deleted = deleted
         self.binary = binary
+        self.diffHash = diffHash
     }
 
     enum CodingKeys: String, CodingKey {
         case path, status, added, deleted, binary
         case oldPath = "old_path"
+        case diffHash = "hash"
     }
 }
 
@@ -70,8 +75,10 @@ public struct AgentChanges: Codable, Equatable, Sendable {
     public var deleted: Int
     public var truncated: Bool?
     public var hidden: Int
+    /// The branch that "This branch" is against; nil when there is no such choice.
+    public var base: String?
 
-    enum CodingKeys: String, CodingKey { case repo, reason, root, branch, files, added, deleted, truncated, hidden }
+    enum CodingKeys: String, CodingKey { case repo, reason, root, branch, files, added, deleted, truncated, hidden, base }
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         repo = try values.decode(Bool.self, forKey: .repo)
@@ -83,9 +90,10 @@ public struct AgentChanges: Codable, Equatable, Sendable {
         deleted = try values.decodeIfPresent(Int.self, forKey: .deleted) ?? 0
         truncated = try values.decodeIfPresent(Bool.self, forKey: .truncated)
         hidden = try values.decodeIfPresent(Int.self, forKey: .hidden) ?? 0
+        base = try values.decodeIfPresent(String.self, forKey: .base)
     }
 
-    public init(repo: Bool, reason: String? = nil, root: String? = nil, branch: String? = nil, files: [ChangedFile] = [], added: Int = 0, deleted: Int = 0, truncated: Bool? = nil, hidden: Int = 0) {
+    public init(repo: Bool, reason: String? = nil, root: String? = nil, branch: String? = nil, files: [ChangedFile] = [], added: Int = 0, deleted: Int = 0, truncated: Bool? = nil, hidden: Int = 0, base: String? = nil) {
         self.repo = repo
         self.reason = reason
         self.root = root
@@ -95,6 +103,7 @@ public struct AgentChanges: Codable, Equatable, Sendable {
         self.deleted = deleted
         self.truncated = truncated
         self.hidden = hidden
+        self.base = base
     }
 
     /// "fix-login · 3 files"
@@ -111,6 +120,101 @@ public struct AgentChanges: Codable, Equatable, Sendable {
         case "no_cwd": return "This agent's folder is not known or no longer exists."
         default: return "This folder is not a git repository."
         }
+    }
+}
+
+/// The two lists of Changes.
+public enum ChangesScope: String, CaseIterable, Identifiable, Hashable, Sendable {
+    case uncommitted, branch
+
+    public var id: String { rawValue }
+    public var title: String { self == .branch ? "This branch" : "Not committed" }
+
+    var query: [URLQueryItem] { self == .branch ? [URLQueryItem(name: "view", value: "branch")] : [] }
+}
+
+/// What one reading of Changes got: what is not committed, and where the daemon names a base,
+/// everything since the branch left it.
+public struct ChangesRead: Equatable, Sendable {
+    public var uncommitted: AgentChanges
+    public var branch: AgentChanges?
+    /// Why the branch's list could not be read.
+    public var failure: String?
+
+    public init(uncommitted: AgentChanges, branch: AgentChanges? = nil, failure: String? = nil) {
+        self.uncommitted = uncommitted
+        self.branch = branch
+        self.failure = failure
+    }
+
+    @MainActor
+    public static func read(_ fetch: @MainActor (ChangesScope) async throws -> AgentChanges) async throws -> ChangesRead {
+        var got = ChangesRead(uncommitted: try await fetch(.uncommitted))
+        guard got.base != nil else { return got }
+        do {
+            got.branch = try await fetch(.branch)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            got.failure = (error as? DaemonError)?.message ?? error.localizedDescription
+        }
+        return got
+    }
+
+    /// nil: there is no choice to show (no base, the base branch itself, or an older daemon).
+    public var base: String? { uncommitted.repo ? uncommitted.base : nil }
+
+    /// This branch's only when there is nothing not committed and the branch has something.
+    public var opening: ChangesScope {
+        base != nil && uncommitted.files.isEmpty && branch?.files.isEmpty == false ? .branch : .uncommitted
+    }
+
+    public func list(_ scope: ChangesScope) -> AgentChanges {
+        scope == .branch ? branch ?? AgentChanges(repo: true, branch: uncommitted.branch) : uncommitted
+    }
+
+    public func emptyTitle(_ scope: ChangesScope) -> String {
+        if base == nil { return "No changes yet" }
+        if list(scope).hidden > 0 { return "No file to show" }
+        return scope == .branch ? "No changes on this branch" : "Nothing to commit"
+    }
+
+    /// The words of a list with no file; each must be true of its case.
+    public func emptyMessage(_ scope: ChangesScope) -> String {
+        let shown = list(scope)
+        let name = shown.branch.flatMap { $0.isEmpty ? nil : $0 }
+        func hidden(_ count: Int) -> String { "\(count) hidden files excluded for safety." }
+        guard let base else {
+            return (name.map { "Nothing has changed on \($0) since the last commit." } ?? "Nothing has changed since the last commit.")
+                + (shown.hidden > 0 ? " " + hidden(shown.hidden) : "")
+        }
+        if shown.hidden > 0 { return "No file to show. " + hidden(shown.hidden) }
+        let here = name.map { " on \($0)" } ?? " here"
+        if scope == .branch { return "Nothing\(here) differs from where it left \(base)." }
+        let waiting = "Nothing\(here) is waiting to be committed."
+        guard let branch else { return waiting }
+        if !branch.files.isEmpty { return waiting + " What changed since it left \(base) is under This branch." }
+        if branch.hidden > 0 { return waiting + " " + hidden(branch.hidden) }
+        return "Nothing\(here) differs from where it left \(base), and nothing is waiting to be committed."
+    }
+}
+
+/// The files marked as viewed, each with its diff's hash then: the mark goes when the diff
+/// changes. In memory only.
+@MainActor
+@Observable
+public final class ViewedFiles {
+    private var marks: [[String]: String] = [:]
+
+    public init() {}
+
+    /// `place`: what tells this list from others (the computer, the repository, the base).
+    public func contains(_ file: ChangedFile, at place: [String]) -> Bool {
+        file.diffHash != nil && marks[place + [file.path]] == file.diffHash
+    }
+
+    public func toggle(_ file: ChangedFile, at place: [String]) {
+        marks[place + [file.path]] = contains(file, at: place) ? nil : file.diffHash
     }
 }
 
@@ -212,17 +316,17 @@ public enum Attachments {
 
 extension DaemonClient {
     /// `GET /api/agents/{pane}/changes`.
-    public func agentChanges(paneID: String) async throws -> AgentChanges {
-        let request = try request(encodedPath: DaemonClient.agentPath(paneID: paneID, suffix: "changes"))
+    public func agentChanges(paneID: String, scope: ChangesScope = .uncommitted) async throws -> AgentChanges {
+        let request = try request(encodedPath: DaemonClient.agentPath(paneID: paneID, suffix: "changes"), query: scope.query)
         let (data, response) = try await perform(request)
         try throwChangesRefusal(data: data, response: response)
         return try decodeAgentReply(AgentChanges.self, data: data, response: response, what: "the changes")
     }
 
     /// `GET /api/agents/{pane}/changes/{path}`.
-    public func agentDiff(paneID: String, path: String) async throws -> FileDiff {
+    public func agentDiff(paneID: String, path: String, scope: ChangesScope = .uncommitted) async throws -> FileDiff {
         let escaped = Self.escapedFilePath(path)
-        let request = try request(encodedPath: DaemonClient.agentPath(paneID: paneID, suffix: "changes/" + escaped))
+        let request = try request(encodedPath: DaemonClient.agentPath(paneID: paneID, suffix: "changes/" + escaped), query: scope.query)
         let (data, response) = try await perform(request)
         try throwChangesRefusal(data: data, response: response)
         return try decodeAgentReply(FileDiff.self, data: data, response: response, what: "the diff")

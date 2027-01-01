@@ -86,6 +86,36 @@ final class AttachmentsTests: XCTestCase {
     }
 }
 
+@MainActor
+final class ChangesReadTests: XCTestCase {
+    /// Catches the sheet opening on an empty list while the branch has the work, asking an older
+    /// daemon for a second list, and words that say nothing changed when commits did.
+    func testOpensOnTheListThatHasSomething() async throws {
+        let file = ChangedFile(path: "a", status: "modified", diffHash: "1")
+        let clean = AgentChanges(repo: true, branch: "work", base: "main")
+        let read = try await ChangesRead.read { $0 == .branch ? AgentChanges(repo: true, branch: "work", files: [file]) : clean }
+        XCTAssertEqual(read.opening, .branch)
+        XCTAssertEqual(read.emptyMessage(.uncommitted), "Nothing on work is waiting to be committed. What changed since it left main is under This branch.")
+
+        var asked: [ChangesScope] = []
+        let older = try await ChangesRead.read { scope in
+            asked.append(scope)
+            return AgentChanges(repo: true, branch: "work")
+        }
+        XCTAssertEqual(asked, [.uncommitted])
+        XCTAssertNil(older.base)
+        XCTAssertEqual(older.emptyMessage(.uncommitted), "Nothing has changed on work since the last commit.")
+    }
+
+    /// Catches a "Viewed" mark that stays on a file whose diff changed.
+    func testAViewedMarkGoesWithTheDiff() {
+        let viewed = ViewedFiles()
+        viewed.toggle(ChangedFile(path: "a", status: "modified", diffHash: "1"), at: ["mac"])
+        XCTAssertTrue(viewed.contains(ChangedFile(path: "a", status: "modified", diffHash: "1"), at: ["mac"]))
+        XCTAssertFalse(viewed.contains(ChangedFile(path: "a", status: "modified", diffHash: "2"), at: ["mac"]))
+    }
+}
+
 /// The demo serves the changes view and accepts uploads, through the
 /// app's own client.
 final class DemoChangesTests: XCTestCase {

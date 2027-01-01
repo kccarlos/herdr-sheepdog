@@ -40,6 +40,8 @@ const (
 	// emptyTree is git's empty tree, the base of a repository with no
 	// commit yet.
 	emptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+	// viewBranch is the ?view= of "This branch".
+	viewBranch = "branch"
 )
 
 // ChangedFile is one file in the changes list.
@@ -53,6 +55,8 @@ type ChangedFile struct {
 	Added   int    `json:"added"`
 	Deleted int    `json:"deleted"`
 	Binary  bool   `json:"binary,omitempty"`
+	// Hash changes when the file's diff does.
+	Hash string `json:"hash,omitempty"`
 }
 
 // ChangesResponse is the body of GET /api/agents/{pane_id}/changes.
@@ -65,6 +69,10 @@ type ChangesResponse struct {
 	// Branch is the checked-out branch ("" when detached).
 	Branch string        `json:"branch,omitempty"`
 	Files  []ChangedFile `json:"files"`
+	// View is "branch" for the changes since the branch left Base.
+	View string `json:"view,omitempty"`
+	// Base is the branch that view is against; absent when there is none.
+	Base string `json:"base,omitempty"`
 	// Hidden counts the changed files the Files rule left out (a sensitive
 	// name on the path, or on either side of a rename).
 	Hidden    int  `json:"hidden,omitempty"`
@@ -230,11 +238,16 @@ func listChanges(ctx context.Context, g gitRunner) (resp ChangesResponse, base s
 		return resp, base, hidden, err
 	}
 	resp.Truncated = resp.Truncated || nsTrunc
-	counts := parseNumstat(ns)
+	addCounts(&resp, files, parseNumstat(ns))
+	return resp, base, hidden, nil
+}
+
+// addCounts counts each file's lines into it and into resp, and lists them there.
+func addCounts(resp *ChangesResponse, files []ChangedFile, counts map[string]numstat) {
 	for i := range files {
 		f := &files[i]
 		if f.Status == "untracked" {
-			f.Added, f.Binary = countUntracked(g.dir, f.Path)
+			f.Added, f.Binary = countUntracked(resp.Root, f.Path)
 		} else if c, ok := counts[f.Path]; ok {
 			f.Added, f.Deleted, f.Binary = c.Added, c.Deleted, c.Binary
 		}
@@ -242,7 +255,44 @@ func listChanges(ctx context.Context, g gitRunner) (resp ChangesResponse, base s
 		resp.Deleted += f.Deleted
 	}
 	resp.Files = files
-	return resp, base, hidden, nil
+}
+
+// changesView is one of the two choices: its files, and how to show one.
+type changesView struct {
+	resp   ChangesResponse
+	g      gitRunner
+	base   string
+	hidden []ChangedFile
+}
+
+// listView reads the choice that ?view= names; errNoBase when "This branch" has
+// no base.
+func listView(ctx context.Context, g gitRunner, view string) (v changesView, err error) {
+	if view != viewBranch {
+		v.g = g
+		v.resp, v.base, v.hidden, err = listChanges(ctx, g)
+		return v, err
+	}
+	// A detached HEAD has no name, and its own commits all the same.
+	ref, _, _ := g.strict().run(ctx, 1<<10, false, "symbolic-ref", "--quiet", "HEAD")
+	name, _ := strings.CutPrefix(strings.TrimSpace(string(ref)), "refs/heads/")
+	b, ok := g.branchBase(ctx, name)
+	if !ok {
+		return v, errNoBase
+	}
+	v.g, v.base = b.g, b.fork
+	v.resp, v.hidden, err = listBranch(ctx, b, g.dir)
+	return v, err
+}
+
+var errNoBase = errors.New("no base branch to compare with")
+
+func refuseView(w http.ResponseWriter, err error) {
+	if errors.Is(err, errNoBase) {
+		writeError(w, http.StatusNotFound, err.Error())
+		return
+	}
+	writeError(w, http.StatusBadGateway, "git failed")
 }
 
 // sensitiveChange says the Files rule hides a changed file: either side of
@@ -265,11 +315,18 @@ func (s *Server) handleChanges(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, none)
 		return
 	}
-	resp, _, _, err := listChanges(r.Context(), g)
+	v, err := listView(r.Context(), g, r.URL.Query().Get("view"))
 	if err != nil {
-		writeError(w, http.StatusBadGateway, "git failed")
+		refuseView(w, err)
 		return
 	}
+	resp := v.resp
+	if resp.View == "" {
+		if b, ok := g.branchBase(r.Context(), resp.Branch); ok {
+			resp.Base = b.name
+		}
+	}
+	markDiffs(r.Context(), v.g, v.base, resp.Files)
 	s.log.Log(logSource, "web.changes", pane, map[string]any{"repo": true, "files": len(resp.Files), "hidden": resp.Hidden, "truncated": resp.Truncated, "dur_ms": s.deps.Now().Sub(start).Milliseconds()})
 	writeJSON(w, http.StatusOK, resp)
 }
@@ -287,11 +344,12 @@ func (s *Server) handleChangeDiff(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not a git repository")
 		return
 	}
-	list, base, hidden, err := listChanges(r.Context(), g)
+	v, err := listView(r.Context(), g, r.URL.Query().Get("view"))
 	if err != nil {
-		writeError(w, http.StatusBadGateway, "git failed")
+		refuseView(w, err)
 		return
 	}
+	g, list, base, hidden := v.g, v.resp, v.base, v.hidden
 	if files.SensitivePath(path) || slices.ContainsFunc(hidden, func(f ChangedFile) bool { return f.Path == path }) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "hidden for safety", "reason": "sensitive"})
 		return
@@ -314,11 +372,16 @@ func (s *Server) handleChangeDiff(w http.ResponseWriter, r *http.Request) {
 			args = []string{"diff", "--no-index", "--no-ext-diff", "--no-textconv", "--no-color", "--", "/dev/null", file.Path}
 		} else {
 			args = []string{"diff", base, "-M", "--no-ext-diff", "--no-textconv", "--no-color", "--"}
+			if list.View == viewBranch {
+				args = diffArgs(base, "--")
+			}
 			if file.OldPath != "" {
 				args = append(args, file.OldPath)
 			}
 			args = append(args, file.Path)
 		}
+		// A name such as "*" must mean that file, not every file.
+		g.env = append(g.env, "GIT_LITERAL_PATHSPECS=1")
 		out, trunc, err := g.run(r.Context(), changesDiffMax, file.Status == "untracked", args...)
 		if err != nil {
 			writeError(w, http.StatusBadGateway, "git failed")

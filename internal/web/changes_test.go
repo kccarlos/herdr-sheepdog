@@ -81,6 +81,7 @@ func TestChangesList(t *testing.T) {
 	}
 	byPath := map[string]ChangedFile{}
 	for _, f := range got.Files {
+		f.Hash = "" // TestChangesBranch's
 		byPath[f.Path] = f
 	}
 	want := map[string]ChangedFile{
