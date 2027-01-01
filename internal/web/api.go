@@ -91,6 +91,13 @@ type SettingsResponse struct {
 	// LanguageOptions is the catalog a client offers (internal/lang):
 	// languages both voice providers support, each with the providers.
 	LanguageOptions []lang.Language `json:"language_options"`
+	// KeepAwake keeps the computer awake while agents work (internal/awake);
+	// omitted when the daemon does not offer it (mock herdr).
+	KeepAwake *bool `json:"keep_awake,omitempty"`
+	// KeepingAwake: it does so now.
+	KeepingAwake bool `json:"keeping_awake,omitempty"`
+	// KeepAwakeProblem says why this computer cannot do it.
+	KeepAwakeProblem string `json:"keep_awake_problem,omitempty"`
 }
 
 func (s *Server) settings() *SettingsResponse {
@@ -102,7 +109,12 @@ func (s *Server) settings() *SettingsResponse {
 	if langs == nil {
 		langs = []string{}
 	}
-	return &SettingsResponse{Chattiness: cur.Chattiness, Levels: supervisor.Levels, Languages: langs, LanguageOptions: lang.Catalog}
+	out := &SettingsResponse{Chattiness: cur.Chattiness, Levels: supervisor.Levels, Languages: langs, LanguageOptions: lang.Catalog}
+	if s.deps.Awake != nil {
+		out.KeepAwake = cur.KeepAwake
+		out.KeepingAwake, out.KeepAwakeProblem = s.deps.Awake()
+	}
+	return out
 }
 
 func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
@@ -115,8 +127,9 @@ func (s *Server) handleGetSettings(w http.ResponseWriter, r *http.Request) {
 }
 
 // handlePutSettings changes the runtime settings ({"chattiness": …},
-// {"languages": [...]}, or both; a field left out is unchanged); the
-// supervisor validates, persists and logs the change.
+// {"languages": [...]}, {"keep_awake": …}, or several; a field left out is
+// unchanged); the supervisor validates, persists and logs the change.
+// Turning keep_awake on is refused where the computer cannot do it.
 func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 	if s.deps.Supervisor == nil {
 		writeError(w, http.StatusServiceUnavailable, "no supervisor")
@@ -126,6 +139,16 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 	if err := readJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "bad body: "+err.Error())
 		return
+	}
+	if req.KeepAwake != nil && *req.KeepAwake {
+		problem := "this Sheepdog watches no real agents"
+		if s.deps.Awake != nil {
+			_, problem = s.deps.Awake()
+		}
+		if problem != "" {
+			writeError(w, http.StatusBadRequest, "this computer cannot be kept awake: "+problem)
+			return
+		}
 	}
 	if err := s.deps.Supervisor.SetSettings(req); err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())

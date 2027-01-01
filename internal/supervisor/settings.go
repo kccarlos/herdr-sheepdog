@@ -86,8 +86,8 @@ func (l Chattiness) allows(k pushKind) bool {
 //
 // As an update (SetSettings) a zero field means "unchanged": an empty
 // Chattiness keeps the level, a nil Languages keeps the preference (a
-// non-nil empty one clears it), so a client can change one setting
-// without knowing the other.
+// non-nil empty one clears it), a nil KeepAwake keeps that choice, so a
+// client can change one setting without knowing the others.
 type Settings struct {
 	Chattiness Chattiness `json:"chattiness,omitempty"`
 	// Languages is the user's language preference, most preferred
@@ -95,12 +95,20 @@ type Settings struct {
 	// orchestrator's state block and the voice's system instruction say
 	// it, and a change reaches a running voice session as silent context.
 	Languages []string `json:"languages"`
+	// KeepAwake keeps the computer awake while agents work
+	// (internal/awake).
+	KeepAwake *bool `json:"keep_awake,omitempty"`
 }
 
 // Settings returns the current runtime settings.
 func (s *Supervisor) Settings() Settings {
-	return Settings{Chattiness: s.chattiness(), Languages: s.Languages()}
+	awake := s.KeepAwake()
+	return Settings{Chattiness: s.chattiness(), Languages: s.Languages(), KeepAwake: &awake}
 }
+
+// KeepAwake reports whether the user wants the computer kept awake while
+// agents work.
+func (s *Supervisor) KeepAwake() bool { return s.store.Snapshot().Session.KeepAwake }
 
 // SetSettings applies new runtime settings: each given field is
 // validated, persisted in the state file's session (so a restart keeps
@@ -124,7 +132,7 @@ func (s *Supervisor) SetSettings(in Settings) error {
 		langs = l
 	}
 	oldLevel, oldLangs := s.chattiness(), s.Languages()
-	if level == "" && in.Languages == nil {
+	if level == "" && in.Languages == nil && in.KeepAwake == nil {
 		return nil
 	}
 	if err := s.store.UpdateSession(func(ss *state.Session) {
@@ -133,6 +141,9 @@ func (s *Supervisor) SetSettings(in Settings) error {
 		}
 		if in.Languages != nil {
 			ss.Languages = langs
+		}
+		if in.KeepAwake != nil {
+			ss.KeepAwake = *in.KeepAwake
 		}
 	}); err != nil {
 		return err
@@ -143,6 +154,9 @@ func (s *Supervisor) SetSettings(in Settings) error {
 	}
 	if in.Languages != nil {
 		p["languages"], p["previous_languages"] = langs, oldLangs
+	}
+	if in.KeepAwake != nil {
+		p["keep_awake"] = *in.KeepAwake
 	}
 	s.log.Log(logSource, "supervisor.settings", "", p)
 	if in.Languages != nil && !slices.Equal(langs, oldLangs) {

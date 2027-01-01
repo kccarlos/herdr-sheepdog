@@ -580,6 +580,12 @@ public final class DaemonClient: @unchecked Sendable {
         return try await sendJSON(DaemonSettings.self, path: "/api/settings", method: "PUT", body: data, what: "the settings reply")
     }
 
+    /// `PUT /api/settings {"keep_awake": on}`.
+    public func setKeepAwake(_ on: Bool) async throws -> DaemonSettings {
+        let data = try JSONSerialization.data(withJSONObject: ["keep_awake": on])
+        return try await sendJSON(DaemonSettings.self, path: "/api/settings", method: "PUT", body: data, what: "the settings reply")
+    }
+
     /// `PUT /api/settings {"languages": codes}` — the language preference,
     /// most preferred first (an empty list clears it). The chattiness is
     /// left as it is.

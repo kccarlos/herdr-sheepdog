@@ -5,10 +5,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"time"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/awake"
 	"github.com/kccarlos/herdr-sheepdog/internal/brain"
 	"github.com/kccarlos/herdr-sheepdog/internal/brain/braintest"
 	"github.com/kccarlos/herdr-sheepdog/internal/cli"
@@ -318,6 +320,10 @@ func (a *App) wire() error {
 	if a.wref != nil {
 		deps.Watcher = a.wref
 	}
+	if a.backend != nil {
+		a.awake = awake.New(sup.KeepAwake, func(ctx context.Context) bool { return worksHere(ctx, a.backend) }, a.log)
+		deps.Awake = a.awake.Status
+	}
 	deps.Term, deps.HerdrBackend = a.term, a.herdrBackend
 	deps.HerdrBackends, deps.HerdrOverride = a.herdrBackends, a.herdrOverride()
 	deps.DemoOpened = opts.DemoOpened
@@ -366,6 +372,17 @@ func (a *App) wire() error {
 		a.assistants.Files = srv
 	}
 	return nil
+}
+
+// worksHere says whether an agent on this computer works now. It asks herdr,
+// not the state table, which leaves out the factory's agents.
+func worksHere(ctx context.Context, b herdr.Backend) bool {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	snap, err := b.Snapshot(ctx)
+	return err == nil && slices.ContainsFunc(snap.Agents, func(a herdr.AgentInfo) bool {
+		return a.Status == herdr.StateWorking && !hc.IsRemote(a.PaneID)
+	})
 }
 
 // replyWait is supervisor.Config.ReplyWait: brain.reply_wait_s, except

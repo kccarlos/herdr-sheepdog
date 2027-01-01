@@ -44,7 +44,10 @@ type statusReport struct {
 	Orchestrator statusOrchestrator `json:"orchestrator"`
 	Herdr        statusHerdr        `json:"herdr"`
 	// Phones is known only while the daemon runs.
-	Phones    *statusPhones    `json:"phones,omitempty"`
+	Phones *statusPhones `json:"phones,omitempty"`
+	// KeepAwake is set while the setting "Keep the computer awake while
+	// agents work" is on.
+	KeepAwake *statusKeepAwake `json:"keep_awake,omitempty"`
 	LastError *statusLastError `json:"last_error,omitempty"`
 	// Update is the update notice: from the running daemon, else from the
 	// cache (omitted with update.check off).
@@ -129,6 +132,13 @@ type statusPhones struct {
 	// VoiceClientConnected is true while a phone or browser holds the
 	// voice connection.
 	VoiceClientConnected bool `json:"voice_client_connected"`
+}
+
+type statusKeepAwake struct {
+	// Now: an agent works, and the computer does not fall asleep.
+	Now bool `json:"now"`
+	// Problem says why this computer cannot do it.
+	Problem string `json:"problem,omitempty"`
 }
 
 type statusLastError struct {
@@ -237,6 +247,11 @@ func (l *lifecycle) status(ctx context.Context) statusReport {
 				ClientConnected bool   `json:"client_connected"`
 				Problem         string `json:"problem"`
 			} `json:"voice"`
+			Settings struct {
+				On      bool   `json:"keep_awake"`
+				Now     bool   `json:"keeping_awake"`
+				Problem string `json:"keep_awake_problem"`
+			} `json:"settings"`
 			Update *update.Status `json:"update"`
 		}
 		if err := getJSON(ctx, r.URL, "/api/state", &st); err == nil {
@@ -255,6 +270,9 @@ func (l *lifecycle) status(ctx context.Context) statusReport {
 			_ = getJSON(ctx, r.URL, "/api/push/status", &push)
 			r.Phones = &statusPhones{PushDevices: push.Devices, VoiceClientConnected: st.Voice.ClientConnected}
 			r.Voice.Problem = st.Voice.Problem
+			if st.Settings.On {
+				r.KeepAwake = &statusKeepAwake{Now: st.Settings.Now, Problem: st.Settings.Problem}
+			}
 			r.Update = st.Update
 		}
 	}
@@ -362,6 +380,16 @@ func printStatus(w io.Writer, r statusReport, now time.Time) {
 			conn = "a voice client is connected"
 		}
 		row("phones", fmt.Sprintf("%d registered for push; %s", r.Phones.PushDevices, conn))
+	}
+	if k := r.KeepAwake; k != nil {
+		switch {
+		case k.Problem != "":
+			row("keep awake", "NOT possible on this computer: "+k.Problem)
+		case k.Now:
+			row("keep awake", "on, and this computer stays awake now")
+		default:
+			row("keep awake", "on, no agent works now")
+		}
 	}
 	if k := r.Keys; k != nil {
 		switch {

@@ -1103,14 +1103,21 @@ included). Too many bad signatures or codes block the address for 5 minutes
   alphabetical); `providers` lists the voice providers that support each
   entry (today every entry is supported by both;
   [`../design/0005-language-preference.md`](../design/0005-language-preference.md)).
-- `PUT /api/settings` takes either field or both; a field left out is
+- `keep_awake` (`true` or `false`, off by default) is the setting "Keep
+  the computer awake while agents work"; it is left out by a daemon without
+  real agents (mock herdr). `keeping_awake: true` is there while the daemon
+  holds the computer awake, and `keep_awake_problem` says why this computer
+  cannot do it.
+- `PUT /api/settings` takes one or more of `chattiness`, `languages` and
+  `keep_awake`; a field left out is
   unchanged (`{"chattiness":"quiet"}` keeps the languages,
   `{"languages":["zh-Hans","en"]}` keeps the level, `{"languages":[]}`
   clears the preference). Codes match case-insensitively and come back
   in catalog spelling, duplicates dropped. It answers with the GET shape;
-  `400 {"error":…}` for an unknown level or language code (nothing is
+  `400 {"error":…}` for an unknown level or language code, or
+  `"keep_awake":true` on a computer that cannot do it (nothing is
   changed). The choice is kept in the state file (`session.chattiness`,
-  `session.languages`) and logged as `supervisor.settings`.
+  `session.languages`, `session.keep_awake`) and logged as `supervisor.settings`.
 - A changed language preference is information for the voice and the orchestrator: the
   orchestrator's state block gets it on its next call, the running voice
   session gets it at once as silent context (`supervisor.languages`,

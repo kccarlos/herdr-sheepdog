@@ -529,7 +529,8 @@ choice stays as it was and the reason shows in red under the list.
 the orchestrator answer in the language you use. **herdr** switches the computer
 between herdr-tui (`tui`) and herdr-core (`core`) when the other one is running,
 after confirming. **Diagnostics ▸ Health ▸ Chattiness** chooses Quiet, Normal or Chatty
-([config.md](config.md#supervisor)).
+([config.md](config.md#supervisor)), and the switch below it
+[keeps the computer awake while agents work](config.md#keep-the-computer-awake).
 
 <p align="center">
   <img src="../assets/docs/settings-iphone.webp" alt="The app's Settings: the computer, its models, and the settings of this phone" width="240">

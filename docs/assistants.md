@@ -198,7 +198,7 @@ To turn AI personal assistants off altogether, set
 
 | What you see | What to do |
 |---|---|
-| It says the computer is not reachable | It may be asleep: wake it and ask again. If it is awake, run `sheepdog start` |
+| It says the computer is not reachable | It may be asleep: wake it and ask again. If it is awake, run `sheepdog start`. Sheepdog can [keep it awake while agents work](config.md#keep-the-computer-awake) |
 | "Your computer did not answer" | Ask again. After a plan, look in Sheepdog first: it may have arrived |
 | "Too many questions in a short time" | Wait a minute |
 | No popup opens | Allow popups for that website in your browser, then connect again there |
