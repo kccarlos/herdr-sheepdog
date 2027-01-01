@@ -8,6 +8,7 @@ import (
 
 	"github.com/kccarlos/herdr-sheepdog/internal/attention"
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
+	"github.com/kccarlos/herdr-sheepdog/internal/projects"
 	"github.com/kccarlos/herdr-sheepdog/internal/state"
 	"github.com/kccarlos/herdr-sheepdog/internal/supervisor"
 )
@@ -52,6 +53,8 @@ type AgentView struct {
 	PullRequest *PullRequest `json:"pull_request,omitempty"`
 	// HeldMessage waits until the agent is done (held.go).
 	HeldMessage *supervisor.HeldMessage `json:"held_message,omitempty"`
+	// Project is the one it is the lead or a thread of (projects.go).
+	Project *projects.Tag `json:"project,omitempty"`
 }
 
 // attentionHost is the supervisor's attention half, when it has one.
@@ -79,7 +82,7 @@ func (s *Server) agentViews(ctx context.Context, agents []state.Agent) ([]AgentV
 	held := s.heldMessages()
 	for _, a := range agents {
 		code := s.code.of(a, agents)
-		view := AgentView{Agent: a, Sessions: carried[a.PaneID], CodeState: code.line}
+		view := AgentView{Agent: a, Sessions: carried[a.PaneID], CodeState: code.line, Project: s.projectTag(a.PaneID)}
 		if pr := code.pr.shown(s.code.clock()); pr != (PullRequest{}) {
 			view.PullRequest = &pr
 		}

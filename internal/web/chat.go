@@ -32,19 +32,32 @@ func (s *Server) handleAgentChat(w http.ResponseWriter, r *http.Request) {
 	if s.chatRefused(w, pane) {
 		return
 	}
+	q, ok := chatQuery(w, r)
+	if !ok {
+		return
+	}
+	page, err := s.deps.Supervisor.Chat(r.Context(), pane, q)
+	writeChat(w, page, err)
+}
+
+// chatQuery reads ?rev=&from=&before=; ok is false when it answered a bad one.
+func chatQuery(w http.ResponseWriter, r *http.Request) (q workerlog.ChatQuery, ok bool) {
 	in := r.URL.Query()
-	q := workerlog.ChatQuery{Rev: in.Get("rev")}
+	q = workerlog.ChatQuery{Rev: in.Get("rev")}
 	for name, to := range map[string]**int64{"from": &q.From, "before": &q.Before} {
 		if v := in.Get(name); v != "" {
 			n, err := strconv.ParseInt(v, 10, 64)
 			if err != nil || n < 0 {
 				writeError(w, http.StatusBadRequest, name+" must be a line")
-				return
+				return q, false
 			}
 			*to = &n
 		}
 	}
-	page, err := s.deps.Supervisor.Chat(r.Context(), pane, q)
+	return q, true
+}
+
+func writeChat(w http.ResponseWriter, page workerlog.ChatPage, err error) {
 	if err != nil {
 		writeJSON(w, http.StatusNotFound, actionErrorBody(err))
 		return
@@ -62,6 +75,10 @@ func (s *Server) handleChatImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pic, err := s.deps.Supervisor.ChatPicture(r.Context(), pane, r.URL.Query().Get("ref"))
+	s.writePicture(w, pic, err)
+}
+
+func (s *Server) writePicture(w http.ResponseWriter, pic workerlog.Picture, err error) {
 	switch {
 	case errors.Is(err, workerlog.ErrPictureGone):
 		pictureError(w, files.ErrNotFound)

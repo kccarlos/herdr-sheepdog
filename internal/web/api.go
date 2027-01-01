@@ -17,6 +17,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/lang"
 	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
 	"github.com/kccarlos/herdr-sheepdog/internal/panelsync"
+	"github.com/kccarlos/herdr-sheepdog/internal/projects"
 	"github.com/kccarlos/herdr-sheepdog/internal/state"
 	"github.com/kccarlos/herdr-sheepdog/internal/supervisor"
 	"github.com/kccarlos/herdr-sheepdog/internal/update"
@@ -39,9 +40,11 @@ type StateResponse struct {
 	// button is the word that goes on.
 	TickQuestions []PendingView         `json:"tick_questions,omitempty"`
 	Factory       []factory.ProjectHead `json:"factory,omitempty"`
-	Session       state.Session         `json:"session"`
-	Voice         VoiceInfo             `json:"voice"`
-	Settings      *SettingsResponse     `json:"settings,omitempty"`
+	// Projects are those not archived; left out without the feature.
+	Projects []projects.Head   `json:"projects,omitzero"`
+	Session  state.Session     `json:"session"`
+	Voice    VoiceInfo         `json:"voice"`
+	Settings *SettingsResponse `json:"settings,omitempty"`
 	// Brain is the orchestrator's provider and current model; omitted
 	// when the orchestrator is off.
 	Brain   *BrainInfo `json:"brain,omitempty"`
@@ -253,6 +256,7 @@ func (s *Server) handleState(w http.ResponseWriter, r *http.Request) {
 		Questions:             qs,
 		TickQuestions:         ticks,
 		Factory:               heads,
+		Projects:              s.projectHeads(),
 		Session:               snap.Session,
 		Voice:                 s.voiceInfo(hs),
 		Settings:              s.settings(),

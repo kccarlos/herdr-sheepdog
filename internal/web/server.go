@@ -27,6 +27,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/logging"
 	"github.com/kccarlos/herdr-sheepdog/internal/panelsync"
 	"github.com/kccarlos/herdr-sheepdog/internal/plans"
+	"github.com/kccarlos/herdr-sheepdog/internal/projects"
 	"github.com/kccarlos/herdr-sheepdog/internal/state"
 	"github.com/kccarlos/herdr-sheepdog/internal/supervisor"
 	"github.com/kccarlos/herdr-sheepdog/internal/update"
@@ -317,6 +318,8 @@ type Deps struct {
 	GitBin string
 	// Factory backs POST /api/factory/{start,stop,setting,report}; nil answers 503.
 	Factory Factory
+	// Projects backs /api/projects and the feature projects; nil answers 503.
+	Projects projects.API
 	// Plans backs /api/plans; nil answers 503.
 	Plans *plans.Store
 	// Repos finds and clones the repository of a plan that names one; set with Plans.
@@ -709,6 +712,23 @@ func (s *Server) routeTable() ([]route, error) {
 		route{"POST /api/plans/{id}/decline", accessDevice, s.handlePlan("decline")},
 		route{"POST /api/plans/{id}/files", accessDevice, s.handlePlanFile},
 		route{"DELETE /api/plans/{id}/files/{n}", accessDevice, s.handlePlanFile},
+		route{"GET /api/projects", accessDevice, s.projectRead(s.handleProjects)},
+		route{"POST /api/projects", accessDevice, s.projectOwner(s.handleProjectCreate)},
+		route{"GET /api/projects/{id}", accessDevice, s.projectRead(s.handleProject)},
+		route{"GET /api/projects/{id}/chat", accessDevice, s.projectRead(s.handleProjectChat)},
+		route{"GET /api/projects/{id}/chat/image", accessDevice, s.projectRead(s.handleProjectImage)},
+		route{"POST /api/projects/{id}/say", accessDevice, s.projectOwner(s.handleProjectSay)},
+		route{"POST /api/projects/{id}/stop", accessDevice, s.handleProjectAct(projects.ActStop)},
+		route{"POST /api/projects/{id}/continue", accessDevice, s.handleProjectAct(projects.ActContinue)},
+		route{"POST /api/projects/{id}/lead", accessDevice, s.handleProjectAct(projects.ActLead)},
+		route{"POST /api/projects/{id}/settings", accessDevice, s.handleProjectAct(projects.ActSettings)},
+		route{"POST /api/projects/{id}/archive", accessDevice, s.handleProjectAct(projects.ActArchive)},
+		route{"POST /api/projects/{id}/decisions/{n}", accessDevice, s.handleProjectAct(projects.ActDecide)},
+		route{"POST /api/projects/{id}/notes", accessDevice, s.handleProjectAct(projects.ActNote)},
+		route{"POST /api/projects/{id}/notes/{n}", accessDevice, s.handleProjectAct(projects.ActNotePin)},
+		route{"DELETE /api/projects/{id}/notes/{n}", accessDevice, s.handleProjectAct(projects.ActNoteDelete)},
+		route{"POST /api/projects/{id}/threads/{t}/stop", accessDevice, s.handleProjectAct(projects.ActThreadStop)},
+		route{"POST /api/projects/{id}/threads/{t}/close", accessDevice, s.handleProjectAct(projects.ActThreadClose)},
 		route{"GET /api/assistants", accessDevice, s.handleAssistants("read")},
 		route{"POST /api/assistants/open", accessDevice, s.handleAssistants("open")},
 		route{"POST /api/assistants/not-now", accessDevice, s.handleAssistants("not-now")},
@@ -744,6 +764,7 @@ func (s *Server) routeTable() ([]route, error) {
 		route{"POST /api/factory/stop", accessLoopback, s.handleFactory("stop")},
 		route{"POST /api/factory/setting", accessLoopback, s.handleFactory("setting")},
 		route{"POST /api/factory/report", accessLoopback, s.handleFactory("report")},
+		route{"POST /api/projects/report", accessLoopback, s.projectRead(s.handleProjectReport)},
 		route{"POST /mcp", accessSetup, s.handleMCP},
 	)
 	setup, err := s.setupRoutes()
