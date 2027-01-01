@@ -14,11 +14,14 @@
   "line": "Stopped",
   "line_kind": "stopped",
   "needs_you": 0,
+  "question_ids": [],
   "threads": {
     "working": 1,
     "waiting": 0,
     "returned": 2
   },
+  "results": 2,
+  "left_out": 2,
   "last_at": "2027-01-02T10:50:03Z",
   "say": "Theme is in.",
   "goal": "Move the garden site to the new theme and check every page.",
@@ -242,7 +245,6 @@
       "checked": null
     }
   ],
-  "question_ids": [],
   "decisions": [],
   "notes": [
     {

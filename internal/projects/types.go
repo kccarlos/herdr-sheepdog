@@ -670,10 +670,23 @@ type Head struct {
 	Line       string   `json:"line"` // design 5.1
 	// LineKind is what Line is about, one of the constants: the sign beside it.
 	LineKind string `json:"line_kind"`
+	// LineRun is the one thread Line names: it needs the owner, failed or went
+	// quiet.
+	LineRun string `json:"line_run,omitempty"`
 	// NeedsYou counts the open questions on screens and the open decisions.
-	NeedsYou int         `json:"needs_you"`
-	Threads  HeadThreads `json:"threads"`
-	LastAt   time.Time   `json:"last_at"` // of the last event
+	NeedsYou int `json:"needs_you"`
+	// QuestionIDs are of questions in /api/state, the lead's included.
+	QuestionIDs []string `json:"question_ids"`
+	// Asks is who asks the oldest thing that needs the owner.
+	Asks    *Asks       `json:"asks,omitempty"`
+	Threads HeadThreads `json:"threads"`
+	// Steps are those of the open threads together, nil when none gave any.
+	Steps *HeadSteps `json:"steps,omitempty"`
+	// Results counts the threads with a result, LeftOut the not-done lines of
+	// the results since the owner last wrote.
+	Results int       `json:"results"`
+	LeftOut int       `json:"left_out,omitempty"`
+	LastAt  time.Time `json:"last_at"` // of the last event
 	// OpenDecision is the oldest open decision without an answer.
 	OpenDecision *OpenDecision `json:"open_decision,omitempty"`
 	// Say is the first sentence of the state note, cut to MaxHeadSay.
@@ -687,7 +700,22 @@ type Head struct {
 	HoldUntil *time.Time `json:"hold_until,omitempty"`
 }
 
-// The values of Head.LineKind. An unsent message of the owner is LineNeedsYou.
+// Asks is a run that needs the owner. Title is that of a thread, "" for the
+// lead. QuestionID is "" when it is Head.OpenDecision.
+type Asks struct {
+	Run        string `json:"run"`
+	Title      string `json:"title"`
+	Role       string `json:"role"`
+	QuestionID string `json:"question_id,omitempty"`
+}
+
+// HeadSteps are steps done, of all.
+type HeadSteps struct {
+	Done int `json:"done"`
+	Of   int `json:"of"`
+}
+
+// The values of Head.LineKind. An unsent message of the owner is LineHeld.
 const (
 	LineNeedsYou = "needs_you"
 	LineStopped  = "stopped" // Stop all, and the archive
@@ -724,15 +752,13 @@ type View struct {
 	Limits    Limits     `json:"limits"`
 	StateNote *StateNote `json:"state_note"`
 	// Runs are the threads, the first started first, closed ones included.
-	Runs []RunView `json:"runs"`
-	// QuestionIDs are of questions in /api/state, the lead's included.
-	QuestionIDs []string       `json:"question_ids"`
-	Decisions   []OpenDecision `json:"decisions"`
-	Notes       []Note         `json:"notes"`
-	Events      []Event        `json:"events"` // oldest first
-	Waiting     Waiting        `json:"waiting"`
-	Stop        *StopResult    `json:"stop,omitempty"` // from Stop all until Continue
-	Leads       []LeadView     `json:"leads"`          // the first first
+	Runs      []RunView      `json:"runs"`
+	Decisions []OpenDecision `json:"decisions"`
+	Notes     []Note         `json:"notes"`
+	Events    []Event        `json:"events"` // oldest first
+	Waiting   Waiting        `json:"waiting"`
+	Stop      *StopResult    `json:"stop,omitempty"` // from Stop all until Continue
+	Leads     []LeadView     `json:"leads"`          // the first first
 }
 
 // Limits are what the settings may show.

@@ -202,7 +202,7 @@ A refusal is `{"code","error","fix"}`, the shape `writeFactoryRefusal` gives:
 | `hold` = `stopped`, or archived | "Stopped", "Archived" | `stopped` |
 | `hold` = `restart` / `quota` | "Waiting since a restart" / "The lead is out of quota until 14:10", or the thread's title (without the time when it is not known) | `held` |
 | the lead is gone | "The lead is not running · 2 results wait" | `gone` |
-| a held message of the owner no longer goes by itself | "A message of yours was not sent"; after a hold: "Stopped · a message of yours was not sent" | `needs_you` |
+| a held message of the owner no longer goes by itself | "A message of yours was not sent"; after a hold: "Stopped · a message of yours was not sent" | `held` |
 | a thread failed or went quiet since the owner last wrote | "New header stopped with an error · 1 working", "New header went quiet · 1 working", "2 threads did not finish" | `failed` |
 | a delivery is unsure, or a text could not be sent | "A message may not have arrived", or the reason | `held` |
 | the hourly cap is reached | "2 results wait until 11:05" | `held` |
@@ -210,6 +210,8 @@ A refusal is `{"code","error","fix"}`, the shape `writeFactoryRefusal` gives:
 | nothing is open and the lead rests | "Ready · 4 results": the threads with a result | `ready` |
 | no thread is open | "The lead is working" | `working` |
 | otherwise | "2 working · 1 waiting · 2 returned" | `working` |
+
+For the list, Head also has `question_ids`; `asks`, who asks the oldest thing that needs the owner, `{run, title, role, question_id}`, without `question_id` when it is the open decision; `line_run`, the one thread that `line` names (it needs the owner, failed or went quiet); `steps`, `{done, of}` over the open threads that gave steps; `results`, the number of threads with a result; and `left_out`, the not-done lines of the results since the owner last wrote. All but `question_ids` and `results` are left out when they say nothing.
 
 Four more fields are left out when they say nothing. `open_decision` is the oldest open decision, `{n, at, text, options, reason}`, so that a list can take the answer. `say` is the first sentence of the state note, at most 120 characters. `ready_at` is when everything was done, the last thread and the lead's own turn; it is there only while nothing is open, nothing waits and there is no hold, and it is kept in the record, so that a note or a look at the terminal does not move it. `hold_until` is when the quota starts again, if the program gave a time that can be read; a clock without a date is the next one after the turn ended.
 

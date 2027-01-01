@@ -2800,6 +2800,10 @@ device: this computer itself gets `403 proof_required`.
   decision, which a list may answer in place; `say`, one sentence of the lead on where the project stands; `ready_at`,
   when everything was done (absent while anything is open, waits or is on hold); `hold_until`, with `hold` `quota`, when
   the quota starts again if the program said so. `head-ready.json` and `head-quota.json` have the last two.
+  `question_ids` and `results`, the number of threads with a result, are always there. Left out when empty: `asks`, who
+  asks the oldest thing that needs the person (`title` is `""` for the `role` `lead`; without
+  `question_id` it is `open_decision`); `line_run`, the one thread `line` names; `steps`, `{"done","of"}` over the open threads;
+  `left_out`, how many things the results since the person last wrote name as not done.
 - **View** is Head and the rest of the page. `question_ids`, and `question_id` of a thread, are ids of
   `questions` in `/api/state`: draw that card. `status` of a thread is `starting`, `working`, `waiting`, `asked`,
   `blocked`, `returned`, `silent`, `stopped`, `failed` or `closed`. `result` is the thread's word, `checked` the

@@ -14,11 +14,13 @@
   "line": "Ready · 4 results",
   "line_kind": "ready",
   "needs_you": 0,
+  "question_ids": [],
   "threads": {
     "working": 0,
     "waiting": 0,
     "returned": 4
   },
+  "results": 4,
   "last_at": "2027-01-02T11:29:00Z",
   "say": "Theme is in.",
   "ready_at": "2027-01-02T11:30:00Z"
