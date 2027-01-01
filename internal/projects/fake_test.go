@@ -163,7 +163,11 @@ func (h *fakeHost) heldBack(pane string) {
 
 // Chat has pages of four items.
 func (h *fakeHost) Chat(_ context.Context, r Run, q workerlog.ChatQuery) (workerlog.ChatPage, error) {
-	all, rev := h.chats[r.ID], h.revs[r.ID]
+	id := r.ID
+	if h.chats[r.Session] != nil { // the record of one session of it
+		id = r.Session
+	}
+	all, rev := h.chats[id], h.revs[id]
 	switch {
 	case all == nil:
 		return workerlog.ChatPage{}, errors.New("no record")
@@ -181,7 +185,7 @@ func (h *fakeHost) Chat(_ context.Context, r Run, q workerlog.ChatQuery) (worker
 }
 
 func (h *fakeHost) Picture(_ context.Context, r Run, ref string) (workerlog.Picture, error) {
-	return workerlog.Picture{Name: r.ID + "/" + ref}, nil
+	return workerlog.Picture{Name: r.ID + "/" + r.Session + ref}, nil
 }
 
 func (h *fakeHost) Usage(context.Context, string) []cli.UsageWindow { return h.windows }

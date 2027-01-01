@@ -299,10 +299,7 @@ func (e *Engine) observe(id string, at map[string]seen, looks int) {
 				r.FirstSeen, changed = s.FirstSeen, true
 			}
 			if s.ok && s.Session != "" && s.Session != r.Session {
-				r.Session = s.Session
-				if r.Briefed == briefedUnknown {
-					r.Briefed = s.Session
-				}
+				r.inSession(s.Session)
 				changed = true
 			}
 			if s.ok {

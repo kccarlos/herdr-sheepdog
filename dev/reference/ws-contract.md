@@ -2813,8 +2813,9 @@ device: this computer itself gets `403 proof_required`.
   message is taken back. `waiting.why` `message`: an unsent message of the person goes first. `stop` has the `roles`
   of the runs it names, run to `lead` or `thread`; while `done` is below `of`, Stop all still runs and its lists are not
   full. An event `included` has the number of reports in `count`.
-- **The chat.** `line` is the lead's number times 2^40 plus the line in its record, and `id`, `ref` and `rev` begin
-  with `<number>~`. A client needs to know neither. `more` is also true while an earlier lead exists.
+- **The chat** goes over all leads, and over what a lead wrote before `/clear`. `line` is the number of the record times
+  2^40 plus the line in it, and `id`, `ref` and `rev` begin with `<number>~`. A client needs to know neither. `more` is
+  also true while an earlier record exists.
 - **Rows.** `events` stand between the chat's items by time. The chat keeps its order; an item without `at`, or with
   an earlier one than the item before, has that one's time. An event comes after every item of its own
   second, and events of one second go by `n`. While `more` is true, leave out the events before the chat's first

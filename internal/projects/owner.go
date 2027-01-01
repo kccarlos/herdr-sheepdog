@@ -262,10 +262,7 @@ func (e *Engine) say(ctx context.Context, dev, id string, w HeldWords) (Said, er
 		included, words := 0, int64(0)
 		err = e.send(ctx, id, lead, true, func(_ *entry, p *Project, r *Run, n int64) (draft, error) {
 			if s.Session != "" && r.Session != s.Session {
-				if r.Briefed == briefedUnknown {
-					r.Briefed = s.Session
-				}
-				r.Session = s.Session
+				r.inSession(s.Session)
 			}
 			d := draft{text: full}
 			if alone {

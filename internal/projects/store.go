@@ -504,6 +504,18 @@ func (p *Project) unsure(run string) []int64 {
 // yet.
 const briefedUnknown = "?"
 
+// inSession notes which session the run is in now.
+func (r *Run) inSession(id string) {
+	if r.Role == RoleLead && r.Session != "" && r.Phase != PhaseStarting {
+		// Back in an earlier one it is not earlier any more.
+		r.Earlier = append(slices.DeleteFunc(r.Earlier, func(s string) bool { return s == id }), r.Session)
+	}
+	r.Session = id
+	if r.Briefed == briefedUnknown {
+		r.Briefed = id
+	}
+}
+
 func (r *Run) needsBrief() bool {
 	return r.Briefed == "" || r.Briefed != briefedUnknown && r.Session != r.Briefed
 }
