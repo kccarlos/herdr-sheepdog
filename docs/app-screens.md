@@ -298,7 +298,7 @@ checked out elsewhere, it took too long) and, when a pane was left open, offers
 
 ### The folder picker
 
-New agent, New space and New shell use it ("Choose another folder…"). It starts
+New agent, New project, New space and New shell use it ("Choose another folder…"). It starts
 at your computer's project folders (`supervisor.project_roots`) and lists the
 folders inside, one level at a time, marked **repo** (a git checkout) or
 **space**. Hidden folders are left out, and Up never goes above a project
@@ -544,6 +544,56 @@ The shell is on unless **Shell from your phone** is turned off on your
 computer's setup page ([remote-access.md](remote-access.md#the-phone-shell)).
 Where it is off, + ▸ New shell is greyed out, and Settings says why. The shell
 opens only in your project folders or an agent's own folder.
+
+## Projects
+
+Give a goal to one agent, the **lead**. It splits the work, starts up to three
+other agents at once, called **threads**, and brings the results back into one
+conversation with you. The lead and the threads run on your computer with your
+own Claude Code or Codex subscription. Projects show when that computer's
+Sheepdog is up to date. They are not [factory projects](#factory-projects),
+which take tasks from a plan to merged pull requests.
+
+**Start one:** **New project** in **Agents**. Say what should be done, choose a
+folder and tap **Start**. **Change** has the agent, the project's name, the model
+and the effort. Two projects cannot work in one folder: the sheet says so, offers
+the project that has it, and keeps your words. You can leave at once; the work
+goes on without the app.
+
+**In Agents** the projects stand over your agents. One that needs you is under
+**Needs you**, with the question and its answers on the card. The lead and the
+threads are not listed again as agents.
+
+**A project's page** is the conversation with the lead. What a thread brought back
+is a card between the messages: tap it for the whole result, its files, what it
+did not do, and whether the lead checked it.
+
+- **The line under the title** says how the project stands. Tap it for the
+  threads. A thread's page has what it was asked, its steps, its **Chat** and
+  **Terminal**, and **Stop**.
+- **What needs you** stands over the message field, one question at a time; tap
+  "1 of 2" for the next. The lead's own question has its answers as buttons, and
+  **Say something else** and **Dismiss**. A permission is the same
+  [approval](#approvals) as everywhere. A card that has just come takes no touch
+  for half a second.
+- **Write to the lead** whenever you want. If the lead is busy, your words wait
+  on the computer, and until they go you can **Change** or **Take back** them. Words
+  that did not reach the computer stay on the page with **Try again**.
+- **Results and notes** has every result and the notes that all threads get. Add a
+  note for a fact that every thread must know.
+- **⋯** has **Stop all**, the lead's terminal, **Start a fresh lead** (a new one
+  reads the goal, the results and the notes, and goes on), **Project settings**
+  (the name, and how many threads work at once) and **Archive**. An archived
+  project keeps everything and runs nothing; **Undo** stands for five seconds, and
+  **Archived** under the projects has it later.
+- **When it does not go on** a card says why, such as a stop, a restart of the
+  computer or a used-up subscription, and has the button that continues it.
+
+The voice button on the page opens the voice as anywhere else. It is not tied to
+the project you are looking at.
+
+On iPad the projects are in the sidebar. In a wide window the threads, results and
+notes stand beside the conversation; the button at the top right hides them.
 
 ## Factory projects
 
@@ -840,6 +890,9 @@ With both, you hear when the work you asked for yourself is done: what you told 
 pass on, what you typed to an agent in the app, and what you said to tell you about. The choice
 shows only when your computer's Sheepdog knows it; update Sheepdog there if it is missing.
 
+A [project](#projects) notifies you when it needs an answer, cannot go on or is ready.
+Tap the notification to open the project.
+
 A factory question has no Approve or Decline on the
 notification: tap it to open the card and pick an option, or say the option.
 
@@ -890,8 +943,8 @@ Everything else here is for a wider window.
 
 ### Sidebar and detail
 
-- **Sidebar:** Conversation, All agents (with how many are waiting), active
-  factory projects, then your agents under their spaces. On the computer the
+- **Sidebar:** Conversation, All agents (with how many are waiting), your
+  [projects](#projects), active factory projects, then your agents under their spaces. On the computer the
   voice is on, tap a space's name to open its page in Spaces. A waiting agent
   shows a hand and "waiting"; the others show how long they have been in their
   state. Tapping a factory project opens it directly, even on another computer,
@@ -899,6 +952,8 @@ Everything else here is for a wider window.
 - **Detail:** what you picked in the sidebar.
   - An agent's window: its terminal, its question above the keys, the keys and
     a box to send it a prompt.
+  - A project: its conversation, with the threads, results and notes beside it in
+    a wide window.
   - A factory project: its coordinator's terminal with the Board beside it, or
     in a narrow window the Board one tap away. The Board shows the task graph
     under its tasks, or beside them when there is room. In the graph, choose

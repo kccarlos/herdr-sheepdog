@@ -27,6 +27,14 @@ words is [`roles.md`](roles.md); the models read the same words in
 | **Rail** | A check in code that no model can talk its way past, for example "an approval prompt is answered only on the user's own fresh words". Rails make the orchestrator safe to give tools. |
 | **Chattiness** | The user's setting (`quiet`, `normal`, `chatty`) that caps how much the voice volunteers unasked. |
 
+## Projects
+
+| Term | Meaning |
+|---|---|
+| **Project** | One conversation with a lead about one goal in one folder (`internal/projects`, [0026](../design/0026-projects.md)). Not a *factory project*, which always has that whole name. |
+| **Lead** | The one agent of a project the user talks to. It starts threads and checks what they bring back. |
+| **Thread** | An agent the lead started for one part of the work. It returns a **result**. |
+
 ## Factory (engine v2)
 
 Terms used by `internal/factory` and [`dev/reference/factory/design.md`](factory/design.md).
