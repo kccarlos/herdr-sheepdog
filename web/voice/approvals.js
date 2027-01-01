@@ -8,6 +8,7 @@ import { b64url } from './pairing.js';
 
 export const LINGER_MS = 4000;
 export const GONE = 'That question was already answered or has gone.';
+const KEPT = "Your words are in the agent's message field.";
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -86,6 +87,7 @@ export function createApprovals({
   canSay = () => false, // the voice is set up and this is the only open question
   refresh = async () => {},
   onChange = () => {},
+  left = () => {}, // words written on a card that went before they were sent
 }) {
   let phases = {};
   let ticks = {}; // what the user ticked here, by question; until then the screen's own
@@ -98,6 +100,16 @@ export function createApprovals({
     const now = ticksOf(q);
     ticks = { ...ticks, [q.id]: now.includes(index) ? now.filter((i) => i !== index) : [...now, index].sort((a, b) => a - b) };
     notify();
+  }
+
+  let words = {}; // what the user writes on a card (own_words), by question
+  const written = (id) => words[id]?.text || '';
+  const write = (q, text) => { words[q.id] = { q, text }; };
+
+  /** Sends the words on the card; its index is the text. */
+  async function send(q) {
+    const index = written(q.id).trim();
+    if (index) await answer(q, { index, label: index });
   }
 
   /** All ticked options as one answer; its index is the list. */
@@ -125,20 +137,22 @@ export function createApprovals({
           ? await postAnswer(q.id, option.index, newKey())
           : { status: 403, body: { error: `Not sent: this browser is not paired. ${say} on the factory page, which pairs it.` } };
       }
+      const own = typeof option.index === 'string';
       if (res.status >= 200 && res.status < 300) {
+        if (own) delete words[q.id];
         phases = {
           ...phases,
           [q.id]: {
             phase: 'answered',
             option,
-            outcome: `You chose ${labelOf(option)}`,
+            outcome: own ? `You ${q.own_words === 'decline' ? 'declined' : 'answered'}: ${option.label}` : `You chose ${labelOf(option)}`,
             spoken: (res.body && res.body.spoken) || null,
             pending: q,
             at: now(),
           },
         };
       } else if (res.status === 409) {
-        phases = { ...phases, [q.id]: { phase: 'gone', message: GONE, pending: q, at: now() } };
+        phases = { ...phases, [q.id]: { phase: 'gone', message: own ? `${GONE} ${KEPT}` : GONE, pending: q, at: now() } };
       } else {
         const msg = (res.body && res.body.error) || `Sheepdog refused (${res.status}).`;
         phases = { ...phases, [q.id]: { phase: 'open', error: msg } };
@@ -170,6 +184,11 @@ export function createApprovals({
   function prune(app) {
     const ids = new Set(openQuestions(app).map((q) => q.id));
     ticks = Object.fromEntries(Object.entries(ticks).filter(([id]) => ids.has(id) || phaseOf(id).phase === 'sending'));
+    for (const [id, { q, text }] of Object.entries(words)) {
+      if (ids.has(id) || phaseOf(id).phase === 'sending') continue;
+      delete words[id];
+      if (text.trim()) left(q, text.trim());
+    }
     const t = now();
     const kept = Object.entries(phases).filter(([id, p]) => {
       if (p.phase === 'sending') return true;
@@ -181,7 +200,7 @@ export function createApprovals({
     notify();
   }
 
-  return { answer, toggle, chosen, cards, prune, settle, busy };
+  return { answer, toggle, chosen, cards, prune, settle, busy, write, written, send };
 }
 
 /** The options of a question that takes several answers, and the button that goes on. */
@@ -194,6 +213,15 @@ export function ticksHTML({ pending: q, phase, ticks }, busy) {
       + `<span class="box" aria-hidden="true">${on ? '✓' : ''}</span><span class="grow">${esc(labelOf(o))}${more ? `<small>${esc(more)}</small>` : ''}</span></button>`;
   }).join('');
   return rows + `<button type="button" class="o approval-opt rec" data-pending-id="${esc(q.id)}" data-go="1"${off || !ticks.length ? ' disabled' : ''}><span class="grow">${esc(q.button)}</span>${phase === 'sending' ? '<span class="sm">Sending</span>' : ''}</button>`;
+}
+
+/** The field for the user's own words, under the options. What is in it is not part
+ * of the page's text: drawing it again would take the cursor out of it. */
+export function ownWordsHTML({ pending: q, phase }, busy) {
+  if (q.own_words !== 'answer' && q.own_words !== 'decline') return '';
+  const no = q.own_words === 'decline', off = phase !== 'open' || busy ? ' disabled' : '';
+  return `<label class="own">${no ? 'Say what to do instead' : 'Your own answer'}<textarea rows="1" data-words="${esc(q.id)}"${off}></textarea></label>`
+    + `<button type="button" class="o approval-opt" data-pending-id="${esc(q.id)}" data-send-words="1"${off}><span class="grow">${no ? 'Decline and send<small>Answers No. Then your words go as its next message.</small>' : 'Send'}</span></button>`;
 }
 
 /** Renders the stack of open / lingering question cards as escaped HTML. */

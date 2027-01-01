@@ -22,6 +22,18 @@ public final class PromptDraft {
     }
 }
 
+/// What the user writes on question cards and has not sent, by question. One question can be on
+/// several cards at once, which share it. Only in memory.
+@MainActor
+@Observable
+public final class OwnWordsDrafts {
+    public var words: [String: String] = [:]
+    /// The keyboard is in one of the fields.
+    public var typing = false
+
+    public init() {}
+}
+
 /// The unsent words of each agent's window, kept while the app runs: closing the window, or showing
 /// another agent in it, keeps them. Every window on an agent shares one draft. Only in memory:
 /// the words can be private.

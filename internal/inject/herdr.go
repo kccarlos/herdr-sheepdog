@@ -433,6 +433,24 @@ func tailLines(s string, n int) string {
 
 var _ supervisor.SpaceHost = (*Herdr)(nil)
 
+// CanType implements supervisor.TextTyper: herdr-core types no text without Enter.
+func (h *Herdr) CanType(paneID string) bool {
+	h.mu.Lock()
+	_, synthetic := h.panes[paneID]
+	h.mu.Unlock()
+	t, ok := h.inner.(supervisor.TextTyper)
+	return ok && !synthetic && t.CanType(paneID)
+}
+
+// TypeText implements supervisor.TextTyper.
+func (h *Herdr) TypeText(ctx context.Context, paneID, text string) error {
+	t, ok := h.inner.(supervisor.TextTyper)
+	if !ok || !h.CanType(paneID) {
+		return fmt.Errorf("herdr: cannot type text here")
+	}
+	return t.TypeText(ctx, paneID, text)
+}
+
 // spaceHost is the inner client's workspace half, or an error (mock
 // herdr has none).
 func (h *Herdr) spaceHost() (supervisor.SpaceHost, error) {

@@ -171,6 +171,8 @@ type Prompt struct {
 	// word on the row that goes on, "Next" or "Submit". An option's keys then
 	// tick or untick it and answer nothing, and no keys are a yes or a no.
 	Button string
+	// Typing: the cursor is on the row that takes text, which is open and empty.
+	Typing bool
 	// Tool is the tool the prompt is about, as the screen names it ("Read",
 	// MCP's "shop — Add Item"); Command is then the call with its arguments.
 	Tool string
@@ -275,6 +277,9 @@ func (k Screens) ParsePrompt(screen string) (Prompt, bool) {
 	}
 	opts = kept
 	p := Prompt{Options: opts, Default: def}
+	if numbered && k.reads("claude") {
+		p.readTextRow(lines)
+	}
 	from := 0
 	if k.reads("agy") {
 		from = agyTitle(lines[:first]) + 1

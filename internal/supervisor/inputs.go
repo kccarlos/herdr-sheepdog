@@ -10,6 +10,7 @@ import (
 	"unicode"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/hc"
+	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
 	"github.com/kccarlos/herdr-sheepdog/internal/state"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice"
 )
@@ -622,16 +623,18 @@ func (s *Supervisor) AnswerTapDevice(ctx context.Context, id string, option int,
 	if strings.HasPrefix(id, factoryAskPrefix) {
 		return s.answerFactoryTap(id, option, deviceID)
 	}
-	return s.answerTap(ctx, id, []int{option}, false)
+	return s.answerTap(ctx, id, []int{option}, false, "")
 }
 
 // AnswerTicks is AnswerTap for a question with several answers: options are all
 // that are to be ticked (ticks.go).
 func (s *Supervisor) AnswerTicks(ctx context.Context, id string, options []int) (voice.ToolResult, error) {
-	return s.answerTap(ctx, id, options, true)
+	return s.answerTap(ctx, id, options, true, "")
 }
 
-func (s *Supervisor) answerTap(ctx context.Context, id string, options []int, several bool) (voice.ToolResult, error) {
+// answerTap is AnswerTap with options, or with words for the row that takes text
+// (AnswerWords).
+func (s *Supervisor) answerTap(ctx context.Context, id string, options []int, several bool, words string) (voice.ToolResult, error) {
 	s.mu.Lock()
 	p, _, has := s.questionByID(id)
 	s.mu.Unlock()
@@ -693,7 +696,16 @@ func (s *Supervisor) answerTap(ctx context.Context, id string, options []int, se
 		}
 		keys, label = append(keys, p.Options[at].Keys...), p.Options[at].Label
 	}
-	if !several {
+	did := "tapped"
+	if words != "" {
+		row := len(p.Options) - 1
+		if p.OwnWords != string(herdr.OwnAnswer) || row < 0 || !p.Options[row].Meta {
+			s.mu.Unlock()
+			return voice.ToolResult{}, fmt.Errorf("%w: the question takes no words", ErrNoSuchOption)
+		}
+		p.PayloadText, did = words, "typed"
+		keys, label, extra = p.Options[row].Keys, s.cfg.Redactor.String(words), map[string]any{"own_words": true}
+	} else if !several {
 		extra = map[string]any{"option": options[0]}
 	} else if label = keysLabel(p, keys); !picks(p, keys) {
 		s.mu.Unlock()
@@ -723,9 +735,13 @@ func (s *Supervisor) answerTap(ctx context.Context, id string, options []int, se
 	if !sent {
 		return res, ErrNotSent
 	}
-	s.push(p.PaneID, fmt.Sprintf("The user tapped %s on %s's question.", strings.TrimRight(label, "."), alias), voice.UrgencySilent)
+	told := strings.TrimRight(label, ".")
+	if words != "" {
+		told = "an answer of their own" // the voice needs no more
+	}
+	s.push(p.PaneID, fmt.Sprintf("The user %s %s on %s's question.", did, told, alias), voice.UrgencySilent)
 	if s.brain != nil {
-		s.brain.Daemon(fmt.Sprintf("the user tapped %q on %s's question; %s", label, alias, lowerFirst(res.Spoken)))
+		s.brain.Daemon(fmt.Sprintf("the user %s %q on %s's question; %s", did, label, alias, lowerFirst(res.Spoken)))
 	}
 	return res, nil
 }

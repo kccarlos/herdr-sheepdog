@@ -26,7 +26,7 @@ mostly carry the name of the type. How to run them is in
 | several computers | `ComputerFleet`, `ComputerModel`, `ActionRunner` | `ComputerRuntimeTests`, `ComputersUITests` | [0009](../design/0009-ios-state-architecture.md) |
 | pairing and keys | `PairingFlow.swift`, `DeviceCredentials`, `PinnedTrustDelegate` | `PairingE2ETests`, `PairingLinkUITests` | [0008](../design/0008-security.md) |
 | conversation | `ConversationHistory`, `ConversationTimeline` | `ConversationHistoryTests` | [0010](../design/0010-conversation-timeline.md) |
-| questions and approvals | `ApprovalFlow` | `ApprovalFlowTests` | [ws-contract.md](ws-contract.md) |
+| questions and approvals, with own words (`OwnWordsField.swift`) | `ApprovalFlow` | `ApprovalFlowTests` | [ws-contract.md](ws-contract.md) |
 | agent list, unread, mute | `Flock`, `Attention.swift`, `FlockView` | `FlockTests`, `AttentionTests.swift` | [ws-contract.md](ws-contract.md#attention) |
 | agents that ended, Open again (only when the daemon lists `agent-reopen`), and earlier conversations (`agent-earlier`) | `EndedAgent.swift`, `EndedAgentsSection.swift` | `EndedAgentTests` | [ws-contract.md](ws-contract.md#open-again) |
 | search over the agent lists (in the chats only when the daemon lists `search`) | `AgentSearch.swift`, `AgentSearchView.swift` | `AgentSearchTests` | [ws-contract.md](ws-contract.md#search-in-the-chats) |

@@ -216,6 +216,7 @@ export function createUI({ state, approvals, openCard, misread, say, loadOlder, 
     const place = $(chat ? 'ask-chat' : 'ask-now');
     if ($('approvals').parentElement !== place) place.prepend?.($('approvals'));
     const inCard = $('approvals').contains?.(document.activeElement);
+    const was = inCard && document.activeElement.dataset.words ? document.activeElement : null;
     put($('approvals'), () => {
       if (!card) return '';
       const n = openQuestions(app).length;
@@ -223,6 +224,11 @@ export function createUI({ state, approvals, openCard, misread, say, loadOlder, 
       const pager = here ? { here } : chat ? { at, of: all.length } : {};
       return head + questionCard(card, { busy: approvals.busy(), report: !app?.demo, ...pager }) + (chat ? '' : otherQuestions(list.slice(1)));
     });
+    const field = $('approvals').querySelector('[data-words]');
+    if (field && field !== was) { // drawn anew
+      field.value = approvals.written(field.dataset.words);
+      if (was?.dataset.words === field.dataset.words) { field.focus({ preventScroll: true }); field.setSelectionRange(was.selectionStart, was.selectionEnd); }
+    }
     const drawn = card ? [card.pending.id, card.phase, place.id].join() : '';
     if (drawn !== seen) { seen = drawn; seenAt = performance.now(); }
     if (inCard && !$('approvals').contains(document.activeElement)) $(view + '-title').focus({ preventScroll: true });
@@ -403,5 +409,5 @@ export function createUI({ state, approvals, openCard, misread, say, loadOlder, 
     $('text-input').focus();
     paintLink();
   }
-  return { paint, tick, go, cards, tooSoon, tell, held, agent, drafts: () => Object.entries(drafts).some(([to, words]) => to !== aim && words.trim()) || files.unsent() };
+  return { paint, tick, fill, go, cards, tooSoon, tell, held, agent, drafts: () => Object.entries(drafts).some(([to, words]) => to !== aim && words.trim()) || files.unsent() };
 }

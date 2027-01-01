@@ -47,6 +47,7 @@ struct ApprovalCardView: View {
     @State private var questionFull: CGFloat = 0
     @ScaledMetric(relativeTo: .body) private var fadeHeight: CGFloat = 22
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.ownWords) private var ownWords
 
     private var pending: PendingAction { card.pending }
     private var factory: FactoryAskCardPresentation? { FactoryAskCardPresentation(pending) }
@@ -321,6 +322,10 @@ struct ApprovalCardView: View {
                 }
             }
             if let button = pending.button { goButton(button, sending: sending != nil) }
+            if let way = pending.ownWords, let ownWords {
+                OwnWordsField(question: pending.id, way: way, sender: ownWords, enabled: sending == nil,
+                              sending: sending?.index == ApprovalFlow.ownWordsIndex, idPrefix: idPrefix)
+            }
         }
     }
 

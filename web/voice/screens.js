@@ -2,7 +2,7 @@
 // node --test covers it (screens.test.mjs); ui.js puts it on the page.
 
 import { esc, renderMarkdown } from '../static/markdown.js';
-import { askerOf, askOf, labelOf, openQuestions, ticksHTML } from './approvals.js';
+import { askerOf, askOf, labelOf, openQuestions, ownWordsHTML, ticksHTML } from './approvals.js';
 import { ago, findAgents, nameOf, nobodyAnswers, nowGroups, progress, WAITS_SAYS, waitsElsewhere } from './model.js';
 import { SAYS, unreadSays } from './misread.js';
 
@@ -43,7 +43,7 @@ export function questionCard(card, { busy = false, at = 0, of = 1, now, here = f
   }).join('');
   return `<section class="q" tabindex="-1" aria-label="Question from ${who}"><div class="h"><span class="grow">${q.pane_id && !q.factory && !here ? `<button data-agent="${esc(q.pane_id)}"><b>${who}</b></button>` : `<b>${who}</b>`} asks</span>${pager}</div><p class="t">${esc(askOf(q))}</p>`
     + (q.command ? `<pre>${esc(String(q.command).trim())}</pre>` : '')
-    + `<div class="opts">${options}</div>${card.message ? `<p class="mu">${esc(card.message)}</p>` : ''}${card.error ? `<p class="bad approval-error" role="alert">${esc(card.error)}</p>` : ''}${report && q.pane_id && !q.factory ? misreadButton(q.pane_id) : ''}</section>`;
+    + `<div class="opts">${options}${ownWordsHTML(card, busy)}</div>${card.message ? `<p class="mu">${esc(card.message)}</p>` : ''}${card.error ? `<p class="bad approval-error" role="alert">${esc(card.error)}</p>` : ''}${report && q.pane_id && !q.factory ? misreadButton(q.pane_id) : ''}</section>`;
 }
 
 export const misreadButton = (pane) => `<button class="misread" data-misread="${esc(pane)}">${esc(SAYS.button)}</button>`;

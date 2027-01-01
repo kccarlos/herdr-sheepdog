@@ -32,6 +32,26 @@ final class ApprovalFlowTests: XCTestCase {
         XCTAssertNil(flow.tap(single, options: [1, 2]), "one answer only")
     }
 
+    /// Own words go only where the daemon offers a way this app knows, and the card says where
+    /// they are when the question has gone.
+    func testOwnWords() throws {
+        func question(_ way: String) throws -> PendingAction {
+            try DaemonClient.decoder.decode(PendingAction.self, from: Data(#"{"id":"ap-7","pane_id":"w1:p1","kind":"answer_prompt","own_words":"\#(way)","options":[{"index":1,"label":"Yes"},{"index":2,"label":"No"}]}"#.utf8))
+        }
+        var flow = ApprovalFlow()
+        XCTAssertNil(flow.write(try pending(), words: "use make"), "an older daemon")
+        XCTAssertNil(flow.write(try question("later"), words: "use make"), "a newer daemon")
+        let asked = try question("decline")
+        XCTAssertEqual(asked.ownWords, .decline)
+        XCTAssertNotNil(flow.write(asked, words: "use make"))
+        XCTAssertNil(flow.tap(asked, index: 1), "the words are on their way")
+        flow.failed(pendingID: "ap-7", message: "Answer it in the terminal.")
+        XCTAssertEqual(flow.phase("ap-7"), .open(error: "Answer it in the terminal."))
+        XCTAssertNotNil(flow.write(asked, words: "use make"))
+        flow.gone(pendingID: "ap-7")
+        XCTAssertEqual(flow.phase("ap-7"), .gone(message: ApprovalFlow.goneWithWordsMessage))
+    }
+
     func testShownThenTappedThenAnswered() throws {
         var flow = ApprovalFlow()
         let question = try pending()

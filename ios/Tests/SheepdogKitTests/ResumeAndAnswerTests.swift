@@ -101,6 +101,15 @@ final class ConversationAndAnswerClientTests: XCTestCase {
         XCTAssertNil(body["option"])
     }
 
+    /// Words sent as an option would answer something else.
+    func testAnswerPostsOwnWordsAlone() async throws {
+        StubProtocol.handler = { _ in (200, Data(#"{"ok":true,"spoken":"Told auth No."}"#.utf8)) }
+        _ = try await StubProtocol.client().answerPending(id: "ap-7", text: "2 use make")
+        let request = try XCTUnwrap(StubProtocol.seen.last { $0.url?.path == "/api/pending/answer" })
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: request.httpBody ?? Data()) as? [String: String])
+        XCTAssertEqual(body, ["id": "ap-7", "text": "2 use make"])
+    }
+
     func testAnswerPostsTheOptionIndexAndReturnsSpoken() async throws {
         StubProtocol.handler = { _ in (200, Data(#"{"ok":true,"spoken":"Told billing Yes, proceed."}"#.utf8)) }
         let spoken = try await StubProtocol.client().answerPending(id: "ap-tlsnbh-1", option: 1)

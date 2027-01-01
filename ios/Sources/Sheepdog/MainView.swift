@@ -768,6 +768,7 @@ struct SessionChrome: ViewModifier {
                 scenes.request(from: sceneID)
                 presentation.present(.misread(pane, computerID: computer ?? model.currentComputerID))
             })
+            .environment(\.ownWords, model.isDemo ? nil : OwnWordsSender(drafts: model.ownWords) { model.sendOwnWords(question: $0) })
             // Only the window that shows the session's sheets shows it.
             .overlay { if presents { CardLabelOverlay(model: model.cardLabel) { model.openCard($0) } } }
             #if DEBUG

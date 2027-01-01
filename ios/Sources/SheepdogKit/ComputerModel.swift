@@ -674,17 +674,27 @@ public final class ComputerModel {
 
     @discardableResult
     public func answer(_ question: PendingAction, options indexes: [Int]) -> Task<Void, Never>? {
+        answer(question, ticks: question.button == nil ? nil : indexes) { $0.tap(question, options: indexes) }
+    }
+
+    /// The same with the user's own words (`PendingAction.ownWords`).
+    @discardableResult
+    public func answer(_ question: PendingAction, words: String) -> Task<Void, Never>? {
+        answer(question, words: words) { $0.write(question, words: words) }
+    }
+
+    private func answer(_ question: PendingAction, ticks: [Int]? = nil, words: String? = nil,
+                        begin: (inout ApprovalFlow) -> PendingOption?) -> Task<Void, Never>? {
         let id = question.id
         guard !stopped, !actions.isInFlight(ActionRunner.Key.answer(self.id, id)) else { return nil }
         var option: PendingOption?
-        updateFlow { option = $0.tap(question, options: indexes) }
+        updateFlow { option = begin(&$0) }
         guard let option else { return nil }
-        let ticks = question.button == nil ? nil : indexes
         onAnswerFeedback?(.tapped)
         return Task { [weak self] in
             guard let self else { return }
             do {
-                _ = try await self.send(id, option: option, ticks: ticks, feedback: true)
+                _ = try await self.send(id, option: option, ticks: ticks, words: words, feedback: true)
             } catch is Stale {
                 return
             } catch {}
@@ -710,11 +720,12 @@ public final class ComputerModel {
 
     /// Sends one answer under its question's key (joining one in flight)
     /// and settles the question's phase with the outcome.
-    private func send(_ id: String, option: PendingOption, ticks: [Int]? = nil, feedback: Bool) async throws -> String {
+    private func send(_ id: String, option: PendingOption, ticks: [Int]? = nil, words: String? = nil, feedback: Bool) async throws -> String {
         let key = ActionRunner.Key.answer(self.id, id)
         let pinned = flow.pinned?.id == id
         do {
             let spoken: String = try await actions.run(key, .answer, as: ComputerRequests.self) { client in
+                if let words { return try await client.answerPending(id: id, text: words) }
                 if let ticks { return try await client.answerPending(id: id, options: ticks) }
                 return try await client.answerPending(id: id, option: option.index)
             }

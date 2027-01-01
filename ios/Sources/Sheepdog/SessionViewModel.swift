@@ -81,6 +81,8 @@ final class SessionViewModel: ObservableObject {
     var screenCredentials: ScreenCredentialStore = ScreenEntryShared.store
     /// What was typed in the agents' windows and not sent.
     let agentDrafts = AgentDrafts()
+    /// What is written on question cards and not sent.
+    let ownWords = OwnWordsDrafts()
     /// The agents as the screen groups them: running (blocked, working,
     /// idle and done) and the rest.
     var flock: Flock { agentsModel.flock }
@@ -2158,7 +2160,7 @@ final class SessionViewModel: ObservableObject {
 
     // MARK: - Banners
 
-    private func show(_ banner: Banner) {
+    func show(_ banner: Banner) {
         notices.banner = banner
     }
 

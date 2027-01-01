@@ -50,36 +50,18 @@ func picked(p state.PendingAction, keys []string) []string {
 
 // sendAnswer presses the answer to p. Caller holds s.paneSend(p.PaneID), not s.mu.
 func (s *Supervisor) sendAnswer(ctx context.Context, p state.PendingAction, keys []string) error {
+	if p.PayloadText != "" {
+		return s.typeAnswer(ctx, p)
+	}
 	if p.Button == "" {
 		return s.herdr.SendKeys(ctx, p.PaneID, keys...)
-	}
-	sig := pendingSignature(p)
-	look := func() (now herdr.Prompt, same bool, err error) {
-		read, err := s.herdr.Read(ctx, p.PaneID, herdr.SourceRecentUnwrapped, s.cfg.ReadLines)
-		if err != nil {
-			return now, false, err
-		}
-		now, ok := s.parsePrompt(ctx, p.PaneID, read.Text)
-		return now, ok && now.Button == p.Button && s.promptSignature(now) == sig, nil
 	}
 	// press sends one key and waits for a screen where done says it worked.
 	press := func(key string, done func(now herdr.Prompt, same bool) bool) (herdr.Prompt, error) {
 		if err := s.herdr.SendKeys(ctx, p.PaneID, key); err != nil {
 			return herdr.Prompt{}, err
 		}
-		for end := time.Now().Add(s.cfg.tickWait); ; {
-			if now, same, err := look(); err == nil && done(now, same) {
-				return now, nil
-			}
-			if time.Now().After(end) {
-				return herdr.Prompt{}, errTicks
-			}
-			select {
-			case <-ctx.Done():
-				return herdr.Prompt{}, ctx.Err()
-			case <-time.After(tickLook):
-			}
-		}
+		return s.waitAnswer(ctx, p, func(now herdr.Prompt, same bool, _ string) bool { return done(now, same) })
 	}
 	ticks := func(now herdr.Prompt) []bool {
 		var out []bool
@@ -88,7 +70,7 @@ func (s *Supervisor) sendAnswer(ctx context.Context, p state.PendingAction, keys
 		}
 		return out
 	}
-	now, same, err := look()
+	now, same, _, err := s.lookAnswer(ctx, p)
 	if err != nil {
 		return err
 	}
@@ -129,6 +111,34 @@ func (s *Supervisor) sendAnswer(ctx context.Context, p state.PendingAction, keys
 	}
 	_, err = press("enter", func(_ herdr.Prompt, same bool) bool { return !same })
 	return err
+}
+
+// lookAnswer reads the screen while p is being answered: what it asks now, and
+// whether that is still p's question.
+func (s *Supervisor) lookAnswer(ctx context.Context, p state.PendingAction) (now herdr.Prompt, same bool, screen string, err error) {
+	read, err := s.herdr.Read(ctx, p.PaneID, herdr.SourceRecentUnwrapped, s.cfg.ReadLines)
+	if err != nil {
+		return now, false, "", err
+	}
+	now, ok := s.parsePrompt(ctx, p.PaneID, read.Text)
+	return now, ok && now.Button == p.Button && s.promptSignature(now) == pendingSignature(p), read.Text, nil
+}
+
+// waitAnswer looks until done says that the screen is as expected.
+func (s *Supervisor) waitAnswer(ctx context.Context, p state.PendingAction, done func(now herdr.Prompt, same bool, screen string) bool) (herdr.Prompt, error) {
+	for end := time.Now().Add(s.cfg.tickWait); ; {
+		if now, same, screen, err := s.lookAnswer(ctx, p); err == nil && done(now, same, screen) {
+			return now, nil
+		}
+		if time.Now().After(end) {
+			return herdr.Prompt{}, errTicks
+		}
+		select {
+		case <-ctx.Done():
+			return herdr.Prompt{}, ctx.Err()
+		case <-time.After(tickLook):
+		}
+	}
 }
 
 // retickLocked takes the ticks on the screen into the open question p. The

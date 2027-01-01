@@ -187,3 +187,29 @@ test('a question with several answers ticks here and sends every tick with one b
   assert.equal(flow.chosen(q), null);
   assert.match(questionCard(card()), /data-go="1" disabled/);
 });
+
+// The words of a refused answer were the only copy: they stay on the card, and when
+// the card goes they go on in the agent's message field.
+test('own words are sent for the question on the card and are never lost', async () => {
+  const q = { ...sampleQuestion('ap-7'), own_words: 'decline' };
+  const app = { questions: [q] }, sent = [], left = [], replies = [502, 409, 200];
+  const flow = createApprovals({ newKey: () => 'k', left: (of, text) => left.push([of.pane_id, text]), postAnswer: async (id, index) => { sent.push([id, index]); return { status: replies.shift(), body: { error: 'Answer it in the terminal.' } }; } });
+  const card = (app_ = app) => flow.cards(app_)[0];
+  assert.match(questionCard(card()), /Say what to do instead<textarea[^>]* data-words="ap-7">.*Decline and send/s);
+  assert.doesNotMatch(questionCard({ phase: 'open', pending: sampleQuestion() }), /textarea/, 'an older daemon');
+  assert.doesNotMatch(questionCard({ phase: 'open', pending: { ...q, own_words: 'later' } }), /textarea/, 'a newer daemon');
+  await flow.send(q);
+  assert.deepEqual(sent, [], 'no words');
+  flow.write(q, ' 2 use make\n');
+  await flow.send(q);
+  assert.deepEqual([sent, card().error, flow.written('ap-7')], [[['ap-7', '2 use make']], 'Answer it in the terminal.', ' 2 use make\n']);
+  await flow.send(q);
+  flow.prune({ questions: [] });
+  assert.match(card({ questions: [] }).message, /in the agent's message field/);
+  assert.deepEqual([left, flow.written('ap-7')], [[['w1:p1', '2 use make']], '']);
+  const q2 = { ...q, id: 'ap-8' };
+  flow.write(q2, 'use make');
+  await flow.send(q2);
+  flow.prune({ questions: [] });
+  assert.equal(left.length, 1, 'sent words do not come back');
+});

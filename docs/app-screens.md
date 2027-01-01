@@ -167,6 +167,15 @@ works on.
   When Claude Code takes several answers, each has a box: tick what you want, then
   tap the last button, **Next** or **Submit**. To type an answer of your own there,
   use the agent's terminal.
+- **Answer Claude Code in your own words** in the field under the buttons.
+  **Your own answer** is there when its question has a row to type on: tap **Send**.
+  It is sent as one line of at most 800 characters, and not on herdr-core.
+  **Say what to do instead** is there when it asks for permission: **Decline and
+  send** answers No, and your words then go as its next message, once it has stopped.
+  Until then they wait on [the agent's page](#send-when-done). If something does not
+  fit, the card says so and keeps your words; look at the terminal then. When the
+  question has gone, they are in the agent's message field. Other agents have no such
+  field.
 - **The round button** opens the agent's window ([Agent window](#agent-window)).
 - **Search agents**, above the cards, finds an agent by its name, title, space or
   folder as you type. From two characters on, **In chats** below lists the agents

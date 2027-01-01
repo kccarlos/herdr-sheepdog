@@ -601,6 +601,9 @@ func (s *Supervisor) answerKeys(ctx context.Context, p state.PendingAction, keys
 		if p.Button != "" {
 			otherwise = pickLang(s.ceoChineseLocked(), "I could not finish the answer to "+alias+", so I stopped. Look at the boxes and answer it in the terminal.", "我没能答完"+alias+"的问题，所以停下了。请在终端里查看选项并回答。")
 		}
+		if p.PayloadText != "" {
+			otherwise = pickLang(s.ceoChineseLocked(), "I could not finish the answer to "+alias+", so I stopped. Look at the question and answer it in the terminal.", "我没能答完"+alias+"的问题，所以停下了。请在终端里查看问题并回答。")
+		}
 		return voice.ToolResult{Spoken: notSentLine(err, otherwise), Scheduling: voice.UrgencyInterrupt}, false
 	}
 	// The voice's slot is cleared only when it held this question: a
