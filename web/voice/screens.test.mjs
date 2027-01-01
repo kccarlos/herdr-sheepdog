@@ -221,3 +221,12 @@ test('a card of another agent says who hears you, and one opened over the call h
   assert.match(html, /data-vc="next"[^>]*>1 of 2.*data-vc="close"/);
   assert.doesNotMatch(questionCard(card, { over: { at: 0, of: 1 } }), /data-vc="next"/);
 });
+
+// Catches: a call with a project's lead or thread that stands nowhere, for these have no row of their own.
+test('a call with the lead of a project has its row, and the project keeps its own', () => {
+  const app = { agents: [{ pane_id: 'lead', spoken: 'The garden', attention: { group: 'working' }, project: { id: 'p1', role: 'lead' }, call: { can: true } }], projects: [{ id: 'p1', name: 'Garden site', line: '1 working', line_kind: 'working' }] };
+  assert.doesNotMatch(nowList({ app, asked: [] }), /data-agent="lead"/);
+  const html = nowList({ app, asked: [], call: 'lead' });
+  assert.match(html, /On a call<\/h2><button class="row on-call" data-agent="lead"/);
+  assert.match(html, /data-lead="p1"[^]*Garden site/);
+});
