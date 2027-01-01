@@ -183,6 +183,7 @@ targets:
       # The widget's views, for the DEBUG Live Activity gallery
       # (LiveActivityGallery.swift); the @main bundle stays extension-only.
       - path: Sources/SheepdogWidgets/VoiceSessionLiveActivity.swift
+      - path: Sources/SheepdogWidgets/CallLiveActivity.swift
     dependencies:
       - target: SheepdogKit
       # Screen Sharing with the paired Mac (Vendor/Marionette).
