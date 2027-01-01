@@ -51,11 +51,15 @@ struct BrowserServices {
 /// The read-only sheet: the folder's files and what changed in it, behind
 /// a Files | Changes switch. On the phone a tapped file or diff opens on top
 /// of the list; on an iPad it opens beside it. Nothing here writes a file
-/// or keeps one on the phone.
+/// or keeps one on the phone. A diff's lines take comments, which go to the
+/// agent as one message.
 struct BrowserSheet: View {
     let target: BrowserTarget
     let services: BrowserServices
+    /// nil where there is no one agent to send them to.
+    let comments: BrowserComments?
 
+    @State private var showsComments = false
     @State private var tab: BrowserTab
     @State private var selection: BrowserSelection?
     @State private var files: FileBrowserModel
@@ -64,9 +68,10 @@ struct BrowserSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var sizeClass
 
-    init(target: BrowserTarget, services: BrowserServices, start: BrowserTab) {
+    init(target: BrowserTarget, services: BrowserServices, start: BrowserTab, comments: BrowserComments? = nil) {
         self.target = target
         self.services = services
+        self.comments = comments
         let hasChanges = services.changes != nil
         // A sheet asked for what it cannot show opens on what it can.
         _tab = State(initialValue: !target.filesAvailable ? .changes : (!hasChanges ? .files : start))
@@ -94,7 +99,7 @@ struct BrowserSheet: View {
     }
 
     var body: some View {
-        Group {
+        VStack(spacing: 0) {
             if isCompact {
                 NavigationStack {
                     sidebar.navigationDestination(item: $selection) { detail($0) }
@@ -106,8 +111,13 @@ struct BrowserSheet: View {
                     NavigationStack { regularDetail }
                 }
             }
+            if let comments { DiffCommentsBar(comments: comments.comments) { showsComments = true } }
         }
         .tint(Theme.primaryText)
+        .sheet(isPresented: $showsComments) {
+            if let comments { DiffCommentsSheet(name: target.title, target: comments) }
+        }
+        .onDisappear { comments?.comments.closed() }
         .task { await files.start() }
         .task { await loadChanges() }
     }
@@ -128,7 +138,8 @@ struct BrowserSheet: View {
                 ChangesListView(
                     phase: changes, name: target.title, selectedPath: selectedChange,
                     open: { selection = .change($0) }, reload: { await loadChanges() },
-                    showFiles: target.filesAvailable ? { tab = .files } : nil
+                    showFiles: target.filesAvailable ? { tab = .files } : nil,
+                    takesComments: comments != nil
                 )
             }
         }
@@ -205,7 +216,8 @@ struct BrowserSheet: View {
         case let .change(file):
             DiffView(
                 file: file, load: { try await services.diff(file.path) },
-                files: changedFiles, jump: { self.selection = .change($0) }
+                files: changedFiles, jump: { self.selection = .change($0) },
+                comments: comments?.comments
             )
             .id(file.path)
         }

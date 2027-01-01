@@ -161,8 +161,8 @@ export function createAgent({ state, read, act, note, showError, files, chat, go
   /** What still waits is not sent; how much that was. */
   const empty = (queue = []) => queue.splice(0).map((it) => it.resolve({ error: 'dropped', dropped: true })).length;
 
-  /** Tells the agent the words in the field. They stay there until it has
-   * them; the same words again are not typed twice. */
+  /** Tells the agent the words in the field, or comments on its changes; true when
+   * it has them. They stay until then; the same words again are not typed twice. */
   async function tell(text) {
     if (!agent()) return showError('Not sent. ' + (state.notStarted?.[id] ? 'This agent did not start.' : 'This agent has ended or was closed.'));
     const of = id;
@@ -182,6 +182,7 @@ export function createAgent({ state, read, act, note, showError, files, chat, go
     if (told[of] === line) delete told[of];
     arrived(of, text);
     note(r.spoken || 'Sent.');
+    return true;
   }
 
   /** part and where: what files.js shows of it, if anything. */

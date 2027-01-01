@@ -561,6 +561,23 @@ final class MultiComputerIsolationTests: XCTestCase {
         XCTAssertEqual(IsolationStub.recordedHostPaths, ["198.51.100.20:/api/agents/%1/changes"])
     }
 
+    /// Catches: comments on a diff lost when the browser closes, sent to the current computer's agent in
+    /// the same pane, or offered for a session that takes no words.
+    func testCommentsOnADiffStayWithTheirAgentAndGoToItsComputer() async throws {
+        let (model, work, home) = try twoComputersWithAttention()
+        defer { work.stop(); home.stop() }
+        let agent = Agent(paneID: "%1", alias: "home-auth", state: .idle)
+
+        let comment = DiffComment(path: "a", number: 1, place: 1, deleted: false, text: "x", comment: "Why?")
+        model.browserComments(for: agent, computer: "home-id")?.comments.save(comment)
+        let again = try XCTUnwrap(model.browserComments(for: agent, computer: "home-id"))
+        XCTAssertEqual(again.comments.list, [comment])
+        _ = try await again.send("words")
+        XCTAssertEqual(IsolationStub.recordedHostPaths, ["198.51.100.20:/api/agents/%1/input"])
+
+        XCTAssertNil(model.browserComments(for: Agent(paneID: "%3", alias: "phone", state: .idle, viewOnly: true), computer: "home-id"))
+    }
+
     // MARK: - Helpers
 
     private func makeStubbedComputerModel(id: String, name: String, endpoint: DaemonEndpoint) -> ComputerModel {

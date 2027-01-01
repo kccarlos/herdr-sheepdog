@@ -336,7 +336,9 @@ project, and sends them only to your paired device; nothing of it is kept or log
 an agent's or space's working directory and git diffs; secret filenames
 (`.env`, `.ssh`, `.aws`, `.gnupg`, `.netrc`, private keys and certificates) are
 hidden in code (`403 hidden for safety`), and the event log records only the
-path, size and line count read (`files.read`), never file contents. The line on where a stopped
+path, size and line count read (`files.read`), never file contents. Comments you write on a diff stay in the app's
+or the browser page's memory until you send them. They then go to the agent like any prompt you type, each with the
+line of code it is on, and the start of the message is noted for the orchestrator as with any prompt. The line on where a stopped
 agent's code stands ("3 files not committed") is worked out by git on your computer, without
 the network, when the agent stops and when you open it. It is a count and the name of
 the main branch, goes only to your paired devices, and is not stored or logged.

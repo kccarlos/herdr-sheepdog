@@ -76,6 +76,17 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 .diff .part { padding-block: 8px 4px; color: var(--muted); }
 .diff .plus { background: color-mix(in srgb, var(--done) 16%, var(--card)); }
 .diff .minus { background: color-mix(in srgb, var(--danger) 14%, var(--card)); }
+.diff .ln { display: block; position: relative; min-height: 1.5em; cursor: pointer; }
+.diff .ln button { position: absolute; top: 0; left: -14px; width: 14px; height: 1.5em; }
+.diff .ln button::before { content: ""; display: block; width: 8px; height: 8px; margin: auto 2px; border: 2px solid var(--fg); border-radius: 50%; opacity: 0; }
+.diff .ln:hover button::before, .diff .ln button:focus-visible::before, .diff .ln .on::before { opacity: 1; }
+.diff .ln .on::before { background: var(--fg); }
+#comments-open { position: sticky; bottom: 0; margin-top: 12px; }
+#comments-list { padding: 0; margin: 0; font-family: inherit; }
+#comments-list span span { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
+#comments-list .mu { font-size: .875em; }
+#comments-list .words { padding: 0; font-size: 1rem; }
+#comment-line { max-height: 6rem; overflow: auto; overflow-wrap: anywhere; }
 .lines code { display: block; font: inherit; content-visibility: auto; contain-intrinsic-height: auto calc(var(--h) * 1.5em); }
 .lines code > span { display: block; position: relative; min-height: 1.5em; padding: 0 16px 0 calc(5ch + 14px); counter-increment: line; }
 .lines code > span:first-child { counter-reset: line var(--n); } /* on the code itself, content-visibility would hide it from the lines */
