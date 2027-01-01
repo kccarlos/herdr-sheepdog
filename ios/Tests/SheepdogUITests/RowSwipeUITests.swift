@@ -27,7 +27,7 @@ final class RowSwipeUITests: UITestCase {
     }
 
     /// The Agents page of a computer that serves `agent-later` as the daemon does.
-    private func launch() throws -> XCUIApplication {
+    private func launch(_ more: [String] = []) throws -> XCUIApplication {
         stub = try StubDaemon(.computer(name: "Work Mac", agents: Self.agents(), questions: "[\(Self.question)]"))
         stub.helloFeatures = ["agent-later"]
         stub.routeHandler = { [unowned stub = stub!] method, path, body in
@@ -40,7 +40,7 @@ final class RowSwipeUITests: UITestCase {
             return nil
         }
         let app = XCUIApplication()
-        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogComputers", "Work Mac=\(try stub.start())"]
+        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogComputers", "Work Mac=\(try stub.start())"] + more
         app.launch()
         if UIDevice.current.userInterfaceIdiom == .pad {
             tapWhenTappable(app.descendants(matching: .any)["sidebar.allAgents"].firstMatch, "All agents")
@@ -59,27 +59,36 @@ final class RowSwipeUITests: UITestCase {
     /// closing it. The button is wide: each of these drags also ends on it, where
     /// a plain SwiftUI button fires.
     // ui-only: a real touch on a real button inside a scroll view, which no unit test has; the way back to the button is `RowSwipeTests`'.
-    // slow: one launch and eight touches.
+    // slow: one launch and nine touches.
     func testATouchThatMovedNeverAnswers() throws {
         let app = try launch()
         let yes = yes(app)
         XCTAssertTrue(yes.waitForExistence(timeout: 20))
         XCTAssertTrue(yes.waitUntilTappable(timeout: 10))
         let later = app.buttons["flock.agent.shop.swipe"].firstMatch
+        let times = app.buttons["later.hour"].firstMatch
         for (dx, dy) in [(-20.0, 0.0), (-60, 0), (-200, 0), (20, 0), (0, 18), (-14, 12)] {
             let start = yes.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5))
             start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: dx, dy: dy)), withVelocity: .slow, thenHoldForDuration: 0.1)
-            if later.waitForExistence(timeout: 1) {
+            if dx == -200 {
+                // The long one opens the times. They lie over the answers, so a tap on Yes would choose one: tap beside them.
+                XCTAssertTrue(times.waitUntilTappable(timeout: 5), "over half of the row opens the times")
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
+                XCTAssertTrue(times.waitForNonExistence(timeout: 5), "a tap beside the times closes them")
+            } else if later.waitForExistence(timeout: 1) {
                 // It is open. The first tap, on the pale answer, only closes it.
+                XCTAssertFalse(times.exists, "no times after (\(dx), \(dy))")
                 yes.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-                XCTAssertTrue(later.waitForNonExistence(timeout: 5), "a tap closes the row after (\(dx), \(dy))")
             }
-            let times = app.buttons["later.hour"].firstMatch
-            if times.exists { // the long one opens the times
-                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.02)).tap()
-                XCTAssertTrue(times.waitForNonExistence(timeout: 5))
-            }
+            XCTAssertTrue(later.waitForNonExistence(timeout: 5), "the row is closed after (\(dx), \(dy))")
+            XCTAssertEqual(stub.requests("POST /api/agents/p1/later"), 0, "no drag put it off, here (\(dx), \(dy))")
         }
+        // A flick: its last step passes the 10 pt as the finger leaves.
+        XCTAssertTrue(yes.waitUntilTappable(timeout: 10))
+        let middle = yes.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        middle.press(forDuration: 0, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: 14)), withVelocity: .fast, thenHoldForDuration: 0)
+        XCTAssertFalse(yes.waitForNonExistence(timeout: 1), "the card still asks after a flick")
+        XCTAssertEqual(stub.answerBodies(), [], "a flick does not answer")
         // A tap that stands still answers, and it is the only answer there was:
         // whatever a drag had sent would be here before it.
         XCTAssertTrue(yes.waitUntilTappable(timeout: 10))
@@ -148,7 +157,8 @@ final class RowSwipeUITests: UITestCase {
     /// Catches: ⌘Z in the search field takes back a Put away instead of the letters.
     // ui-only: who has the keyboard.
     func testCommandZIsTheFieldsWhileOneHasTheKeyboard() throws {
-        let app = try launch()
+        // The line stays longer than its 5 seconds: on a slow Mac it was gone before the keys came.
+        let app = try launch(["-sheepdogUndoSeconds", "60"])
         func putAway() {
             let row = scrollToVisible(app, app.buttons["flock.agent.migrate.toggle"].firstMatch)
             let start = row.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5))
@@ -158,6 +168,9 @@ final class RowSwipeUITests: UITestCase {
         let undo = app.buttons["rowMoves.action"].firstMatch
         putAway()
         XCTAssertTrue(undo.waitForExistence(timeout: 5))
+        // iOS drops a ⌘Z that is the very first key an app gets, in the simulator at least; after any
+        // other key, as here, each one comes.
+        app.typeKey("j", modifierFlags: [])
         app.typeKey("z", modifierFlags: .command)
         XCTAssertTrue(app.buttons["flock.agent.migrate.toggle"].firstMatch.waitForExistence(timeout: 10), "⌘Z brings it back")
         XCTAssertEqual(stub.requests("POST /api/agents/p2/put-away"), 2)
@@ -166,6 +179,7 @@ final class RowSwipeUITests: UITestCase {
         search.tap()
         search.typeText("x")
         app.typeKey("z", modifierFlags: .command)
+        XCTAssertNotEqual(search.value as? String, "x", "the letter is taken back")
         XCTAssertTrue(undo.exists, "the line with Undo is still there, so the key could have pressed it")
         XCTAssertFalse(undo.waitForNonExistence(timeout: 1))
         XCTAssertEqual(stub.requests("POST /api/agents/p2/put-away"), 3, "the field had the keyboard")

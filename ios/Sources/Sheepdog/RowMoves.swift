@@ -16,7 +16,11 @@ final class RowMoves {
         let action: String?
     }
 
+    #if DEBUG
+    static var stands: Duration { .seconds(DebugLaunch.undoSeconds) }
+    #else
     static let stands: Duration = .seconds(5)
+    #endif
 
     private(set) var bar: Bar?
     /// The row whose button shows: the first tap anywhere closes it.
