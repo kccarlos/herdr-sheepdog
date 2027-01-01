@@ -14,11 +14,26 @@
   "line": "2 things need you · 1 working",
   "line_kind": "needs_you",
   "needs_you": 2,
+  "question_ids": [
+    "act-12"
+  ],
+  "asks": {
+    "run": "t3",
+    "title": "New header",
+    "role": "thread",
+    "question_id": "act-12"
+  },
   "threads": {
     "working": 1,
     "waiting": 2,
     "returned": 2
   },
+  "steps": {
+    "done": 1,
+    "of": 2
+  },
+  "results": 2,
+  "left_out": 2,
   "last_at": "2027-01-02T10:44:00Z",
   "open_decision": {
     "n": 1,

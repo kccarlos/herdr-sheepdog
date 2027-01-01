@@ -712,7 +712,7 @@ func TestUnsentMessage(t *testing.T) {
 	}
 	r.act(Act{Verb: ActContinue})
 	r.tick(time.Minute)
-	if v := r.view(); v.Line != "A message of yours was not sent" || v.LineKind != LineNeedsYou || v.Waiting != (Waiting{1, WhyMessage}) {
+	if v := r.view(); v.Line != "A message of yours was not sent" || v.LineKind != LineHeld || v.Waiting != (Waiting{1, WhyMessage}) {
 		t.Fatalf("line %q %s, waiting %+v", v.Line, v.LineKind, v.Waiting)
 	}
 	_, err := r.e.Say(t.Context(), "phone", r.id, Words{Text: "More."})
@@ -898,8 +898,15 @@ func TestLineOfAProject(t *testing.T) {
 	line("2 working", LineWorking)
 	r.set(r.pane(b), func(a *AgentNow) { a.Question = "act-1" })
 	line("New header needs you · 1 working", LineNeedsYou)
+	if v := r.view(); v.LineRun != b || v.Asks == nil || *v.Asks != (Asks{b, "New header", RoleThread, "act-1"}) {
+		t.Errorf("names %q, asks %+v", v.LineRun, v.Asks)
+	}
+	r.tick(time.Minute)
 	r.ok("l1", VerbDecide, "", "Keep the blog?")
 	line("2 things need you · 1 working", LineNeedsYou)
+	if v := r.view(); v.LineRun != "" || v.Asks.Run != b { // the older one
+		t.Errorf("names %q, asks %+v", v.LineRun, v.Asks)
+	}
 	r.act(Act{Verb: ActDecide, N: 1, On: true})
 	r.set(r.pane(b), func(a *AgentNow) { a.Question = "" })
 	_ = r.e.change(r.id, 0, func(_ *entry, p *Project) error {
@@ -908,11 +915,23 @@ func TestLineOfAProject(t *testing.T) {
 		return nil
 	})
 	line("New header went quiet · 1 working", LineFailed)
-	r.ok(b, VerbResult, "", found)
+	r.ok(a, VerbSteps, "", "", "step", "Build", "step", "Crawl")
+	r.ok(a, VerbStep, "", "1")
+	if v := r.view(); v.LineRun != b || v.Steps == nil || *v.Steps != (HeadSteps{1, 2}) {
+		t.Errorf("names %q, steps %+v", v.LineRun, v.Steps)
+	}
+	r.ok(b, VerbResult, "", found, "not-done", "The blog", "not-done", "The shop")
 	r.ok(a, VerbResult, "", found)
 	r.tick(WakeDelay)
 	line("The lead is working", LineWorking)
 	r.rest("l1")
 	r.tick(0)
 	line("Ready · 2 results", LineReady)
+	if v := r.view(); v.LeftOut != 2 || v.Results != 2 || v.Steps != nil {
+		t.Errorf("left out %d, results %d, steps %+v", v.LeftOut, v.Results, v.Steps)
+	}
+	r.tick(time.Second)
+	if _, err := r.e.Say(t.Context(), "phone", r.id, Words{Text: "Leave them."}); err != nil || r.view().LeftOut != 0 {
+		t.Errorf("after the owner wrote: %v, left out %d", err, r.view().LeftOut)
+	}
 }
