@@ -620,7 +620,6 @@ $('needs-you').addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && needsOpen) { e.preventDefault(); needsOpen = false; render(); $('ni-btn')?.focus({ preventScroll: true }); }
 });
 $('retry').addEventListener('click', poll);
-fetch('/api/hello').then((r) => r.json()).then((h) => { $('projects-link').hidden = !h.features?.includes('projects'); }, () => {});
 $('gate-reload').addEventListener('click', () => location.reload());
 offerScan($('gate-scan'), { without: () => { $('gate-paste').hidden = false; }, paired: async (p) => {
   const say = (title, text) => { gate = { title, text }; render(); };
