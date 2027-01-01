@@ -9,6 +9,8 @@ import { nameOf } from './model.js';
 const $ = (id) => document.getElementById(id);
 const TEXT_MAX = 80;
 const INTRO = 'Comments on the changes that are not committed. Paths start at the top of the repository.';
+// base: the branch of "This branch"; its old lines are another version's.
+const introOf = (base) => (base ? 'Comments on the changes of this branch since it left ' + base + ', committed or not. Paths start at the top of the repository. Old line numbers are those of the file where the branch left ' + base + '.' : INTRO);
 
 /** The lines of a diff a comment can be on. number: the new side's, or the old
  * side's of a deleted line; place: where it is on the new side, for the order. */
@@ -36,11 +38,13 @@ function short(text) {
 const whereOf = (c) => c.path + (c.deleted ? ', old line ' + c.number + ' (deleted)' : ', line ' + c.number) + ': ' + short(c.text);
 const inOrder = (list) => [...list].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : a.place - b.place || b.deleted - a.deleted || a.number - b.number));
 
-/** All comments as the one message the agent gets. */
+/** All comments as the one message the agent gets, those of each view under
+ * their own first line. */
 export function commentsText(list, general = '') {
-  const parts = inOrder(list).map((c) => whereOf(c) + '\n' + c.comment.trim());
+  const parts = [...new Set(list.map((c) => c.base || ''))].sort().flatMap((base) =>
+    [introOf(base), ...inOrder(list.filter((c) => (c.base || '') === base)).map((c) => whereOf(c) + '\n' + c.comment.trim())]);
   if (general.trim()) parts.push('In general:\n' + general.trim());
-  return [INTRO, ...parts].join('\n\n');
+  return parts.join('\n\n');
 }
 
 /** The comment on this line, of those on its file. A line that changed is another one. */
@@ -65,7 +69,7 @@ export function createComments({ send, changed }) {
 
   function edit(on) {
     if (!now || !on) return;
-    line = { ...on, had: commentOn(now.list.filter((c) => c.path === on.path), on) };
+    line = { ...on, had: commentOn(now.list.filter((c) => c.path === on.path && (c.base || '') === (on.base || '')), on) };
     $('comment-title').textContent = 'Comment on ' + (on.deleted ? 'deleted line ' : 'line ') + on.number;
     $('comment-path').textContent = on.path;
     $('comment-line').textContent = on.text.trim() || '(blank line)';
@@ -78,7 +82,7 @@ export function createComments({ send, changed }) {
 
   function list() {
     $('comments-title').textContent = now.list.length ? count(now.list.length) : 'No comments';
-    $('comments-list').innerHTML = inOrder(now.list).map((c) => '<li><button type="button" data-edit="' + now.list.indexOf(c) + '"><span class="grow"><span class="mu">' + esc(whereOf(c)) + '</span><span class="words">' + esc(c.comment) + '</span></span></button></li>').join('');
+    $('comments-list').innerHTML = inOrder(now.list).map((c) => '<li><button type="button" data-edit="' + now.list.indexOf(c) + '"><span class="grow"><span class="mu">' + esc((c.base ? 'This branch: ' : '') + whereOf(c)) + '</span><span class="words">' + esc(c.comment) + '</span></span></button></li>').join('');
     $('comments-send').disabled = !now.list.length;
   }
 

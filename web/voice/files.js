@@ -39,18 +39,54 @@ export function sizeOf(bytes) {
   return n < 1000 ? n + ' B' : n < 999_500 ? Math.round(n / 1000) + ' KB' : (n / 1e6).toFixed(1) + ' MB';
 }
 
-/** One changed file; a tap opens its lines. at: the agent's address. */
-export function changeRow(f, at) {
+/** One changed file; a tap opens its lines. at: the agent's address. viewed:
+ * whether it is marked so; left out, the row takes no mark. */
+export function changeRow(f, at, viewed) {
   const n = (cls, sign, count) => (count ? '<span class="' + cls + '">' + sign + Number(count) + '</span>' : '');
-  return '<li><button data-go="' + esc(at + '/changes/' + steps(f.path)) + '"><span class="grow">' + esc(f.path) + '</span>' + (f.binary ? '' : n('add', '+', f.added) + n('del', '−', f.deleted)) + '</button></li>';
+  const mark = viewed === undefined || !f.hash ? '' : '<button class="see" data-files="seen:' + esc(f.path) + '" aria-pressed="' + viewed + '" aria-label="Viewed: ' + esc(f.path) + '">' + (viewed ? '✓ Viewed' : 'Viewed') + '</button>';
+  return '<li' + (mark ? ' class="viewable' + (viewed ? ' viewed' : '') + '"' : '') + '><button data-go="' + esc(at + '/changes/' + steps(f.path)) + '"><span class="grow">' + esc(f.path) + '</span>' + (f.binary ? '' : n('add', '+', f.added) + n('del', '−', f.deleted)) + '</button>' + mark + '</li>';
 }
 
-function changesList(got, at) {
+/** The list the choice shows. got: what is not committed, with got.since, this
+ * branch's, where there is one. */
+const shown = (got, view) => (view && got.since ? got.since : got);
+
+/** Which of the two opens: this branch's only when nothing else has something;
+ * path: the file that a diff's address names. */
+export function viewFor(got, path = '') {
+  const has = (list) => list?.files?.some((f) => !path || f.path === path);
+  return !has(got) && has(got.since) ? 'branch' : '';
+}
+
+function choice(got, view) {
+  if (!got.since) return '';
+  const one = (to, name, list) => '<button data-files="view:' + to + '" aria-pressed="' + (view === to) + '">' + name + (list.files?.length ? ' ' + list.files.length : '') + '</button>';
+  return '<div class="tabs" role="group" aria-label="Changes to show">' + one('', 'Not committed', got) + one('branch', 'This branch', got.since) + '</div>';
+}
+
+/** The words of a list with no file; each must be true of its case. */
+function none(got, view) {
+  const list = shown(got, view);
+  const on = list.branch ? ' on ' + list.branch : '';
+  if (!got.since) return 'Nothing has changed' + on + ' since the last commit. ' + secrets(list.hidden);
+  if (list.hidden) return 'No file to show. ' + secrets(list.hidden);
+  if (view) return 'Nothing' + (on || ' here') + ' differs from where it left ' + got.base + '.';
+  const since = got.since;
+  if (since.failed) return 'Nothing' + (on || ' here') + ' is waiting to be committed.';
+  if (since.files.length) return 'Nothing' + (on || ' here') + ' is waiting to be committed. What changed since it left ' + got.base + ' is under This branch.';
+  if (since.hidden) return 'Nothing' + (on || ' here') + ' is waiting to be committed. ' + secrets(since.hidden);
+  return 'Nothing' + (on || ' here') + ' differs from where it left ' + got.base + ', and nothing is waiting to be committed.';
+}
+
+function changesList(got, at, view, viewed) {
   if (!got.repo) return empty(NO_REPO[got.reason] || NO_REPO.not_repo);
-  const n = got.files.length;
-  if (!n) return empty('Nothing has changed' + (got.branch ? ' on ' + got.branch : '') + ' since the last commit. ' + secrets(got.hidden));
-  return '<ul class="files">' + got.files.map((f) => changeRow(f, at)).join('') + '</ul>'
-    + say(['By any agent, in the whole repository' + (got.branch ? ', on ' + got.branch : '') + '.', got.truncated && 'Not all are shown.', secrets(got.hidden)].filter(Boolean).join(' '));
+  const list = shown(got, view);
+  if (list.failed) return choice(got, view) + empty(list.failed);
+  if (!list.files.length) return choice(got, view) + empty(none(got, view).trim());
+  const about = view ? 'Everything since ' + (list.branch || 'this checkout') + ' left ' + got.base + ', committed or not, in the whole repository.'
+    : 'By any agent, in the whole repository' + (list.branch ? ', on ' + list.branch : '') + '.';
+  return choice(got, view) + '<ul class="files">' + list.files.map((f) => changeRow(f, at, viewed(f))).join('') + '</ul>'
+    + say([about, list.truncated && 'Not all are shown.', secrets(list.hidden)].filter(Boolean).join(' '));
 }
 
 /** A unified diff as HTML: what git says about the file is left out, and lines
@@ -77,9 +113,9 @@ export function diffHTML(diff, bare = false, comments = null) {
   return blocks.map((b) => '<span class="' + b.kind + '">' + (heard[b.kind] ? '<span class="sr">' + heard[b.kind] + ' </span>' : '') + b.lines.join(at ? '' : '\n') + '</span>').join('');
 }
 
-function change(got, inFiles, comments) {
+function change(got, inFiles, comments, which) {
   const lines = diffHTML(got.diff, false, comments);
-  const about = [STATUS[got.status], got.old_path && 'before: ' + got.old_path, !got.binary && (got.added || got.deleted) && got.added + ' added, ' + got.deleted + ' removed'].filter(Boolean).join(', ');
+  const about = [which, STATUS[got.status], got.old_path && 'before: ' + got.old_path, !got.binary && (got.added || got.deleted) && got.added + ' added, ' + got.deleted + ' removed'].filter(Boolean).join(', ');
   return say([about, comments && lines && 'Press a line to comment on it.'].filter(Boolean).join('. '))
     + (lines ? '<pre class="diff">' + lines + '</pre>' : empty(got.binary ? 'This file is not text, or too large, so there are no lines to show.' : got.added || got.deleted ? 'Its lines could not be read.' : STATUS[got.status] === 'New file' ? 'This file is empty.' : 'No line of it changed.'))
     + (got.truncated ? say('The rest is too long to show here.') : '')
@@ -114,22 +150,23 @@ function fileView(got, src, raw) {
 }
 
 /** The page: where it is, and what was read; got: undefined until then. */
-export function filesPage({ part, path = '', at, src = '', root = 'Files', cwd = '', got, asked = '', raw = false, comments = null }) {
+export function filesPage({ part, path = '', at, src = '', root = 'Files', cwd = '', got, asked = '', raw = false, comments = null, view = '', viewed = () => false }) {
   const up = (to, name) => '<button data-go="' + esc(to) + '">' + esc(name) + '</button>';
   const folders = path.split('/').filter(Boolean).slice(0, -1);
   const above = part === 'changes' ? (path ? [up(at + '/changes', 'All changes')] : [])
     : path ? [up(at + '/files', root), ...folders.map((name, i) => up(at + '/files/' + steps(folders.slice(0, i + 1).join('/')), name))] : [];
-  const count = part === 'changes' && !path && got?.files?.length;
+  const count = part === 'changes' && !path && got && shown(got, view).files?.length;
   const head = (above.length ? '<nav class="crumbs" aria-label="Up">' + above.join('<span aria-hidden="true">/</span>') + '</nav>' : '')
-    + title(part !== 'changes' ? nameOf(path) || root : path || (count ? count + (count === 1 ? ' file' : ' files') + ' changed, not committed' : 'Changes'));
+    + title(part !== 'changes' ? nameOf(path) || root : path || (count ? count + (count === 1 ? ' file' : ' files') + ' changed' + (view ? ' on this branch' : ', not committed') : 'Changes'));
   if (!got) return head + empty(asked ? 'Searching' : 'Reading');
   if (got.failed) return head + empty(got.failed) + button('again', 'Try again');
   if (part === 'changes' && path) {
     // Paths are from the top of the repository; the agent may work in a folder of it.
     const top = got.root && got.root + '/' + path;
-    return head + change(got, top && cwd && top.startsWith(cwd + '/') ? at + '/file/' + steps(top.slice(cwd.length + 1)) : '', comments?.filter((c) => c.path === path));
+    const which = got.base && (view ? 'Since it left ' + got.base : 'Not committed');
+    return head + change(got, top && cwd && top.startsWith(cwd + '/') ? at + '/file/' + steps(top.slice(cwd.length + 1)) : '', comments?.filter((c) => c.path === path && (c.base || '') === (view ? got.base : '')), which);
   }
-  return head + (part === 'changes' ? changesList(got, at) : got.entries ? filesList(got, at, asked) : fileView(got, src, raw)) + button('again', 'Read again');
+  return head + (part === 'changes' ? changesList(got, at, view, viewed) : got.entries ? filesList(got, at, asked) : fileView(got, src, raw)) + button('again', 'Read again');
 }
 
 /** send: gives the agent on the screen a message; whether it has it. */
@@ -138,16 +175,21 @@ export function createFiles({ state, authedFetch, tell, changed, send }) {
   let pane = '', part = '', path = '';
   let folder = '', asked = ''; // the folder that is searched, and for what
   let raw = false, typing;
+  let view = null; // 'branch' or '' (not committed); not chosen before the lists are read
+  const seen = new Map(); // the files marked as viewed, with their hash then
+  let marks = 0; // counts the marks, so the page is drawn again
   let kept = {}; // by address, of this agent: back shows it at once
   let readFor = '', no = 0; // what the last reading was for; only the newest counts
   let drawn = []; // what the page was last made of, and the page: a long file is not made twice
 
   const base = () => '/api/agents/' + encodeURIComponent(pane);
   const list = () => base() + '/files?path=' + encodeURIComponent(path);
-  const url = () => (part === 'files' ? list() + (asked ? '&q=' + encodeURIComponent(asked) : '') : base() + (part === 'file' ? '/files/' : '/changes') + (part === 'changes' && path ? '/' : '') + steps(path));
+  const url = () => (part === 'files' ? list() + (asked ? '&q=' + encodeURIComponent(asked) : '') : base() + (part === 'file' ? '/files/' : '/changes') + (part === 'changes' && path ? '/' : '') + steps(path) + (part === 'changes' && path && view ? '?view=branch' : ''));
+  const markKey = (got, f) => JSON.stringify([got.root, view ? got.base : '', f.path]);
+  const viewed = (got) => (f) => seen.get(markKey(got, f)) === f.hash;
 
   function open(of, to = '', where = '') {
-    if (of !== pane) { kept = {}; comments.close(); }
+    if (of !== pane) { kept = {}; view = null; comments.close(); }
     if (of !== pane || (to === 'files' && where !== folder)) {
       folder = where;
       $('files-search').value = asked = '';
@@ -165,15 +207,39 @@ export function createFiles({ state, authedFetch, tell, changed, send }) {
     return { failed: why, reason: got.reason };
   }
 
+  /** What is not committed, and where there is a base what the branch changed. */
+  async function readChanges() {
+    const got = await read(base() + '/changes');
+    if (got.failed || !got.base) return got;
+    got.since = await read(base() + '/changes?view=branch');
+    return got;
+  }
+
   async function load() {
-    const mine = ++no, to = url(), search = part === 'files' && asked;
+    const mine = ++no, search = part === 'files' && asked;
+    let to = url();
     let got;
     try {
       // The browser itself would follow these steps, to another address of the computer.
-      got = path.split('/').some((s) => s === '.' || s === '..') ? { failed: WHY.outside } : await read(to);
-      if (part === 'file' && mine === no && got.reason === 'not_file') got = await read(list()); // a link to a folder
-      const all = base() + '/changes';
-      if (part === 'changes' && path && !got.failed && mine === no) got.root = (kept[all] ||= await read(all)).root;
+      if (path.split('/').some((s) => s === '.' || s === '..')) got = { failed: WHY.outside };
+      else if (part === 'changes') {
+        const all = base() + '/changes';
+        const lists = (path && kept[all]) || await readChanges();
+        if (mine !== no) return;
+        if (!lists.failed) {
+          kept[all] = lists;
+          view = lists.since ? view ?? viewFor(lists, path) : view && '';
+        }
+        to = url();
+        got = lists;
+        if (path && !lists.failed) {
+          got = await read(to);
+          if (!got.failed) [got.root, got.base] = [lists.root, lists.since ? lists.base : ''];
+        }
+      } else {
+        got = await read(to);
+        if (part === 'file' && mine === no && got.reason === 'not_file') got = await read(list()); // a link to a folder
+      }
     } catch (_) {
       got = { failed: (state.host || 'Your computer') + ' did not answer.' };
     }
@@ -192,14 +258,21 @@ export function createFiles({ state, authedFetch, tell, changed, send }) {
     comments.paint(agent);
     const got = kept[url()] || (state.offline ? { failed: (state.host || 'Your computer') + ' does not answer.' } : undefined);
     const cwd = String(agent.cwd || '').replace(/\/+$/, '');
-    const from = [url(), got?.failed && state.offline ? got.failed : got, raw, cwd, comments.list()];
-    if (from.some((x, i) => x !== drawn[i])) drawn = [...from, filesPage({ part, path, at: 'agent/' + encodeURIComponent(pane), src: url(), root: nameOf(cwd) || undefined, cwd, got, asked: part === 'files' ? asked : '', raw, comments: comments.list() })];
+    const from = [url(), got?.failed && state.offline ? got.failed : got, raw, cwd, comments.list(), view, marks];
+    if (from.some((x, i) => x !== drawn[i])) drawn = [...from, filesPage({ part, path, at: 'agent/' + encodeURIComponent(pane), src: url(), root: nameOf(cwd) || undefined, cwd, got, asked: part === 'files' ? asked : '', raw, comments: comments.list(), view: view || '', viewed: got?.files && viewed(got) })];
     const box = $('agent-files'), top = box.scrollTop; // Safari starts again at the top
     if (put($('files-body'), () => drawn.at(-1)) && top) box.scrollTop = top;
   }
 
   function press(what) {
     if (what === 'raw') raw = !raw;
+    else if (what.startsWith('view:')) view = what.slice(5);
+    else if (what.startsWith('seen:')) {
+      const got = kept[url()], f = shown(got, view).files.find((x) => x.path === what.slice(5));
+      if (f && viewed(got)(f)) seen.delete(markKey(got, f));
+      else if (f) seen.set(markKey(got, f), f.hash);
+      marks++;
+    }
     else { delete kept[url()]; readFor = ''; }
     changed();
   }
@@ -216,7 +289,8 @@ export function createFiles({ state, authedFetch, tell, changed, send }) {
   $('files-body').addEventListener('click', (e) => {
     const on = e.target.closest('[data-line]');
     // Words that were just marked, to copy them, are no press.
-    if (on && (e.target.closest('button') || getSelection().isCollapsed)) comments.edit({ path, ...diffLines(kept[url()]?.diff)[on.dataset.line] });
+    const got = on && kept[url()];
+    if (on && (e.target.closest('button') || getSelection().isCollapsed)) comments.edit({ path, base: view ? got?.base : '', ...diffLines(got?.diff)[on.dataset.line] });
   });
   $('files-body').addEventListener('keydown', (e) => { // one stop for Tab, the arrows go from line to line
     const by = { ArrowUp: -1, ArrowDown: 1 }[e.key], on = e.target.closest('[data-comment]');

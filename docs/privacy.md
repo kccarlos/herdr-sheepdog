@@ -351,7 +351,7 @@ service; a line of each chat that has the words comes back, masked, and neither
 is kept or logged. When you type **/** to a Claude Code agent, your computer reads the names and
 descriptions of your own commands and skills in `~/.claude` and in the `.claude` folder of the agent's
 project, and sends them only to your paired device; nothing of it is kept or logged. The read-only **Changes** and **Files** views let a paired phone browse
-an agent's or space's working directory and git diffs; secret filenames
+an agent's or space's working directory and git diffs, also the diff of everything its branch changed; secret filenames
 (`.env`, `.ssh`, `.aws`, `.gnupg`, `.netrc`, private keys and certificates) are
 hidden in code (`403 hidden for safety`), and the event log records only the
 path, size and line count read (`files.read`), never file contents. Comments you write on a diff stay in the app's

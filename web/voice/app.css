@@ -73,6 +73,10 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 .files li { border-bottom: 1px solid var(--line); }
 .files li > * { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 46px; padding: 10px 0; }
 .files svg.i { width: 20px; height: 20px; color: var(--muted); }
+.files li.viewable { display: flex; gap: 10px; }
+.files li.viewable > :first-child { flex: 1; min-width: 0; }
+.files li > .see { flex: none; width: auto; color: var(--muted); }
+.files li.viewed > :first-child, .files li.viewed > :first-child span { color: var(--muted); }
 #files-search, #find { width: 100%; min-height: 46px; margin-top: 10px; padding: 0 16px; border: 1px solid var(--edge); border-radius: 23px; background: var(--card); -webkit-appearance: none; appearance: none; }
 #files-search:focus, #find:focus { border-color: var(--fg); box-shadow: 0 0 0 1px var(--fg); }
 .name { margin: 14px 0 6px; color: inherit; outline: 0; box-shadow: none; }

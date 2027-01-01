@@ -13,8 +13,10 @@ public struct DiffComment: Codable, Equatable, Identifiable, Sendable {
     public var deleted: Bool
     public var text: String
     public var comment: String
+    /// Of a line of "This branch", the branch it is against: the old side is another one there.
+    public var base: String?
 
-    public init(path: String, number: Int, place: Int, deleted: Bool, text: String, comment: String) {
+    public init(path: String, number: Int, place: Int, deleted: Bool, text: String, comment: String, base: String? = nil) {
         id = UUID()
         self.path = path
         self.number = number
@@ -22,13 +24,14 @@ public struct DiffComment: Codable, Equatable, Identifiable, Sendable {
         self.deleted = deleted
         self.text = text
         self.comment = comment
+        self.base = base
     }
 
     /// An empty comment on this line; nil for what is no line of the file, such as a section's header.
-    public init?(path: String, line: DiffLine) {
+    public init?(path: String, line: DiffLine, base: String? = nil) {
         guard let number = line.newNumber ?? line.oldNumber else { return nil }
         self.init(path: path, number: number, place: line.newNumber ?? line.before ?? number,
-                  deleted: line.kind == .removed, text: line.text, comment: "")
+                  deleted: line.kind == .removed, text: line.text, comment: "", base: base)
     }
 
     /// "line 12" or "deleted line 12".
@@ -41,8 +44,16 @@ public enum DiffCommentsText {
     static let intro = "Comments on the changes that are not committed. Paths start at the top of the repository."
     static let textMax = 80
 
+    static func firstLine(of base: String) -> String {
+        if base.isEmpty { return intro }
+        return "Comments on the changes of this branch since it left \(base), committed or not. Paths start at the top of the repository. Old line numbers are those of the file where the branch left \(base)."
+    }
+
+    /// Those of each view under their own first line.
     public static func message(_ comments: [DiffComment], general: String) -> String {
-        var parts = [intro] + inOrder(comments).map { heading($0) + "\n" + $0.comment.trimmed }
+        var parts = Set(comments.map { $0.base ?? "" }).sorted().flatMap { base -> [String] in
+            [firstLine(of: base)] + inOrder(comments.filter { ($0.base ?? "") == base }).map { heading($0) + "\n" + $0.comment.trimmed }
+        }
         if !general.trimmed.isEmpty { parts.append("In general:\n" + general.trimmed) }
         return parts.joined(separator: "\n\n")
     }
@@ -110,9 +121,9 @@ public final class DiffComments {
     /// "2 comments"
     public var title: String { list.count == 1 ? "1 comment" : "\(list.count) comments" }
 
-    /// The comment on this line of a file, if it has one. A line that changed is another one.
+    /// The comment on this line of a file in the same view, if it has one. A line that changed is another one.
     public func on(_ line: DiffComment) -> DiffComment? {
-        list.first { $0.path == line.path && $0.number == line.number && $0.deleted == line.deleted && $0.text == line.text }
+        list.first { $0.path == line.path && $0.number == line.number && $0.deleted == line.deleted && $0.text == line.text && $0.base == line.base }
     }
 
     public func save(_ comment: DiffComment) {

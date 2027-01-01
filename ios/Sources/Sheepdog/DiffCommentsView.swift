@@ -137,7 +137,8 @@ struct DiffCommentsSheet: View {
                     ForEach(DiffCommentsText.inOrder(comments.list)) { comment in
                         Button { editing = comment } label: {
                             VStack(alignment: .leading, spacing: 4) {
-                                Text(DiffCommentsText.heading(comment)).font(.footnote.monospaced()).foregroundStyle(Theme.muted)
+                                Text((comment.base == nil ? "" : "This branch: ") + DiffCommentsText.heading(comment))
+                                    .font(.footnote.monospaced()).foregroundStyle(Theme.muted)
                                 Text(comment.comment).foregroundStyle(Theme.ink)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)

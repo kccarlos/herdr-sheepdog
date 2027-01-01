@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { changeRow, diffHTML, filesPage, sizeOf } from './files.js';
+import { changeRow, diffHTML, filesPage, sizeOf, viewFor } from './files.js';
 
 const evil = '<img src=x onerror=alert(1)>"';
 const at = 'agent/m%3Apay';
@@ -60,6 +60,19 @@ test('a long file keeps its line numbers over its parts, and its blank lines', (
   assert.deepEqual([...html.matchAll(/--n:(\d+);--h:(\d+)/g)].map((m) => m.slice(1).map(Number)), [[0, 200], [200, 200], [400, 1]]);
   assert.match(html, /<span>l0<\/span><span><\/span><span>l2</);
   assert.equal(html.match(/<span>/g).length, 401);
+});
+
+test('this branch opens only when nothing else has something, and an empty list says what is true of it', () => {
+  const files = [{ path: 'a', status: 'modified' }], none = { repo: true, branch: 'work', files: [] };
+  const got = (a, b, more) => ({ repo: true, branch: 'work', base: 'main', files: a, since: { ...none, files: b, ...more } });
+  assert.deepEqual([got(files, files), got([], files), got([], [])].map((g) => viewFor(g)), ['', 'branch', '']);
+  assert.equal(viewFor(got(files, [{ path: 'b' }]), 'b'), 'branch'); // a diff's address, after a reload
+  const said = (g, view = '') => page({ part: 'changes', got: g, view });
+  assert.match(said(got([], files)), /is waiting to be committed\. What changed since it left main is under This branch/);
+  assert.match(said(got([], [])), /differs from where it left main, and nothing is waiting/);
+  assert.match(said(got([], [], { hidden: 1 })), /waiting to be committed\. 1 hidden/);
+  assert.match(said(got(files, []), 'branch'), /Nothing on work differs from where it left main\./);
+  assert.doesNotMatch(said(none), /This branch/); // no base, or an older computer
 });
 
 test('sizes and counts are short, and a count of nothing is left out', () => {

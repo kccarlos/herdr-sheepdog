@@ -21,6 +21,7 @@ final class DiffCommentsTests: XCTestCase {
             var deleted: Bool
             var text: String
             var comment: String
+            var base: String?
         }
 
         var cases: [Case]
@@ -34,7 +35,7 @@ final class DiffCommentsTests: XCTestCase {
         XCTAssertFalse(cases.isEmpty)
         for c in cases {
             let comments = c.comments.map {
-                DiffComment(path: $0.path, number: $0.number, place: $0.place, deleted: $0.deleted, text: $0.text, comment: $0.comment)
+                DiffComment(path: $0.path, number: $0.number, place: $0.place, deleted: $0.deleted, text: $0.text, comment: $0.comment, base: $0.base)
             }
             XCTAssertEqual(DiffCommentsText.message(comments, general: c.general), c.text, c.name)
         }
@@ -46,6 +47,18 @@ final class DiffCommentsTests: XCTestCase {
         let comments = lines.compactMap { DiffComment(path: "x", line: $0) }
         XCTAssertEqual(comments.map(\.lineName), ["line 41", "deleted line 41", "line 42"], "the header and git's own line take none")
         XCTAssertEqual(comments.map(\.place), [41, 42, 42])
+    }
+
+    /// Catches a comment on "This branch" that shows on the same line of what is not committed,
+    /// where an old line number means another version.
+    func testACommentStaysInTheViewItWasWrittenIn() throws {
+        let line = try XCTUnwrap(DiffParser.parse("@@ -4 +4 @@\n-old\n").last)
+        let comments = DiffComments()
+        let onBranch = try XCTUnwrap(DiffComment(path: "x", line: line, base: "main"))
+        let uncommitted = try XCTUnwrap(DiffComment(path: "x", line: line))
+        comments.save(onBranch)
+        XCTAssertNil(comments.on(uncommitted))
+        XCTAssertNotNil(comments.on(onBranch))
     }
 
     /// Catches comments lost with a send that failed, sent ones that stay, and one written

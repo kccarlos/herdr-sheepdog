@@ -2095,7 +2095,8 @@ A read-only look at what the agent changed in its working directory
 with an argument list (no shell), a 5 s timeout per call,
 `--no-optional-locks` and `GIT_OPTIONAL_LOCKS=0` (so it never takes the
 index lock the agent's own git needs), `core.fsmonitor=false`,
-`--no-ext-diff` and `--no-textconv`.
+`--no-ext-diff` and `--no-textconv`. A file's diff takes its path as a name,
+never as a pattern (`GIT_LITERAL_PATHSPECS`).
 
 - **`GET /api/agents/{pane_id}/changes`** — the changed files against
   `HEAD` (staged, unstaged and untracked together):
@@ -2124,6 +2125,20 @@ index lock the agent's own git needs), `core.fsmonitor=false`,
   the home folder, an ancestor of it, or the daemon's data folder (or an
   ancestor or child of it) it is `403` with `reason` `home_root` or
   `private_root`.
+
+  Each file also has `hash`, which changes when its diff does: a client keeps
+  it to know that a file marked as viewed is unchanged. It is absent where that
+  is not known, such as a submodule. The list has `base` (`"main"`) when
+  `?view=branch` can be asked; a client offers no second list without it, so an
+  older daemon looks as before.
+- **`GET /api/agents/{pane_id}/changes?view=branch`** — the same shape, with
+  `"view": "branch"` and `"base"`: everything since the branch left its base,
+  committed or not, and untracked files. The base is the one of *Code state*:
+  the default branch, here or on `origin` as last fetched, whichever the branch
+  left last. It is `404 {"error"}` on the default branch itself, when that
+  branch is not known, without common history and in a shallow clone. Its git
+  calls also run no hook and no filter program, fetch nothing, and do not look
+  inside a submodule. Limits and hidden files are as above.
 - **`GET /api/agents/{pane_id}/changes/{path}`** — one file's unified
   diff: the file's fields plus `"diff": "…"` (empty for a binary file)
   and `truncated` past 512 KB. `path` is the file's `path` from the list,
@@ -2131,7 +2146,8 @@ index lock the agent's own git needs), `core.fsmonitor=false`,
   other file, inside or outside the repository, can be read; anything else
   is `404`. A hidden file, or a path with a sensitive segment, is `403`
   `{"error", "reason": "sensitive"}`. An untracked symlink is listed as
-  binary and never followed.
+  binary and never followed. With `?view=branch` the diff, and the paths that
+  are served, are those of that list.
 
 Both are logged as metadata only: `web.changes {repo, files, hidden, truncated,
 dur_ms}` and `web.changes.diff {bytes, truncated, status}`, never a path or
@@ -2139,7 +2155,9 @@ a line of the diff.
 
 Comments on a diff's lines have no route: the app and the web page keep them in
 memory and send them as one prompt with `POST /api/agents/{pane_id}/input`. Both
-write the same text (`DiffCommentsText`, `commentsText`); the cases are in
+write the same text (`DiffCommentsText`, `commentsText`). A comment belongs to
+the list it was written in, and those of `?view=branch` go under their own first
+line, which says where their old line numbers count. The cases are in
 `ios/Tests/Fixtures/diff-comments.json`.
 
 ## Code state

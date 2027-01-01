@@ -281,19 +281,40 @@ func (g gitRunner) strict() gitRunner {
 // a card as it is.
 var plainName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9._/-]{0,39}$`)
 
-// codeLine says where the work in g's repository stands, "" when that is not
-// certain.
-func codeLine(ctx context.Context, g gitRunner) string {
+// inert is g with the strict rules and no filter program either; filtered
+// names the files of those filters as pathspecs.
+func (g gitRunner) inert(ctx context.Context) (_ gitRunner, filtered, remotes []string, ok bool) {
 	g = g.strict()
 	filters, remotes, ok := g.configured(ctx)
-	if !ok {
-		return ""
-	}
-	// No filter program runs either.
-	var filtered []string
 	for _, f := range filters {
 		g.conf = append(g.conf, "filter."+f+".clean=", "filter."+f+".process=", "filter."+f+".required=false")
 		filtered = append(filtered, ":(attr:filter="+f+")")
+	}
+	return g, filtered, remotes, ok
+}
+
+// baseRefs is the default branch's name and the refs that hold it, origin's
+// first; name "" when there is none to go by.
+func (g gitRunner) baseRefs(ctx context.Context, remotes []string) (name string, refs []string) {
+	name, there := g.defaultBranch(ctx)
+	local, origin := "refs/heads/"+name, "refs/remotes/origin/"+name
+	if name == "" || (len(remotes) > 0 && !there[origin]) {
+		return "", nil // the remote's default branch is not known here
+	}
+	for _, ref := range []string{origin, local} {
+		if there[ref] {
+			refs = append(refs, ref)
+		}
+	}
+	return name, refs
+}
+
+// codeLine says where the work in g's repository stands, "" when that is not
+// certain.
+func codeLine(ctx context.Context, g gitRunner) string {
+	g, filtered, remotes, ok := g.inert(ctx)
+	if !ok {
+		return ""
 	}
 	// A submodule's own changes are not looked for: git would run in it,
 	// with its own settings.
@@ -315,16 +336,13 @@ func codeLine(ctx context.Context, g gitRunner) string {
 	if strings.Contains(head, "# branch.oid (initial)") {
 		return ""
 	}
-	name, there := g.defaultBranch(ctx)
-	local, origin := "refs/heads/"+name, "refs/remotes/origin/"+name
-	if name == "" || (len(remotes) > 0 && !there[origin]) {
-		return "" // the remote's default branch is not known here
+	name, refs := g.baseRefs(ctx, remotes)
+	if name == "" {
+		return ""
 	}
+	local := "refs/heads/" + name
 	missing, where := -1, "main"
-	for _, base := range []string{origin, local} {
-		if !there[base] {
-			continue
-		}
+	for _, base := range refs {
 		n, ok := g.notOn(ctx, base)
 		if !ok {
 			return ""

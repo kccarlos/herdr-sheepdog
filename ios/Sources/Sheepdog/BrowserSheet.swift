@@ -43,9 +43,12 @@ struct BrowserServices {
     var list: FileBrowserModel.List
     var read: FileViewerModel.Read
     var image: FileViewerModel.Image
-    var changes: (@MainActor () async throws -> AgentChanges)?
-    var diff: @MainActor (String) async throws -> FileDiff
+    var changes: (@MainActor (ChangesScope) async throws -> AgentChanges)?
+    var diff: @MainActor (String, ChangesScope) async throws -> FileDiff
     var describe: (Error) -> RequestFailure
+    /// The files marked as viewed, and the id of the computer they are on.
+    var viewed: ViewedFiles
+    var computer: String
 }
 
 /// The read-only sheet: the folder's files and what changed in it, behind
@@ -64,6 +67,8 @@ struct BrowserSheet: View {
     @State private var selection: BrowserSelection?
     @State private var files: FileBrowserModel
     @State private var changes: ChangesPhase = .loading
+    /// Not chosen before a reading names a base.
+    @State private var chosen: ChangesScope?
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -82,19 +87,29 @@ struct BrowserSheet: View {
     private var showsSwitch: Bool { target.filesAvailable && hasChanges }
     private var isCompact: Bool { sizeClass != .regular }
 
+    private var read: ChangesRead? {
+        if case let .loaded(read) = changes { return read }
+        return nil
+    }
+
+    private var scope: ChangesScope { read?.base == nil ? .uncommitted : chosen ?? .uncommitted }
+
+    /// The base that the diff on screen is against; nil for what is not committed.
+    private var diffBase: String? { scope == .branch ? read?.base : nil }
+
     private var changeIndex: ChangeIndex {
-        if case let .loaded(loaded) = changes { return ChangeIndex(loaded, folder: target.folder) }
+        if let read { return ChangeIndex(read.uncommitted, folder: target.folder) }
         return ChangeIndex(nil, folder: nil)
     }
 
     private var changeCount: Int? {
-        if case let .loaded(loaded) = changes, loaded.repo, !loaded.files.isEmpty { return loaded.files.count }
+        if let list = read?.uncommitted, list.repo, !list.files.isEmpty { return list.files.count }
         return nil
     }
 
     /// Every changed file, for the diff's jump to another.
     private var changedFiles: [ChangedFile] {
-        if case let .loaded(loaded) = changes, loaded.repo { return loaded.files }
+        if let list = read?.list(scope), list.repo { return list.files }
         return []
     }
 
@@ -139,7 +154,10 @@ struct BrowserSheet: View {
                     phase: changes, name: target.title, selectedPath: selectedChange,
                     open: { selection = .change($0) }, reload: { await loadChanges() },
                     showFiles: target.filesAvailable ? { tab = .files } : nil,
-                    takesComments: comments != nil
+                    takesComments: comments != nil,
+                    scope: scope, choose: { chosen = $0; selection = nil },
+                    viewed: { services.viewed.contains($0, at: viewedPlace) },
+                    mark: { services.viewed.toggle($0, at: viewedPlace) }
                 )
             }
         }
@@ -196,6 +214,8 @@ struct BrowserSheet: View {
         return nil
     }
 
+    private var viewedPlace: [String] { [services.computer, read?.uncommitted.root ?? "", diffBase ?? ""] }
+
     private var selectedChange: String? {
         if case let .change(file) = selection { return file.path }
         return nil
@@ -215,11 +235,12 @@ struct BrowserSheet: View {
             .id(path)
         case let .change(file):
             DiffView(
-                file: file, load: { try await services.diff(file.path) },
+                file: file, load: { [shown = scope] in try await services.diff(file.path, shown) },
                 files: changedFiles, jump: { self.selection = .change($0) },
-                comments: comments?.comments
+                comments: comments?.comments, base: diffBase
             )
-            .id(file.path)
+            // Another view's diff is another screen: its lines and its comments go together.
+            .id([diffBase ?? "", file.path])
         }
     }
 
@@ -240,6 +261,8 @@ struct BrowserSheet: View {
     }
 
     private func showDiff(_ change: ChangedFile) {
+        // The mark on a file is of what is not committed.
+        chosen = .uncommitted
         tab = .changes
         selection = .change(change)
     }
@@ -249,10 +272,12 @@ struct BrowserSheet: View {
     /// Reads the changes (the tab's list, its count, the marks on the
     /// files). A refresh keeps what is shown until the answer comes.
     private func loadChanges() async {
-        guard let read = services.changes else { return }
+        guard let fetch = services.changes else { return }
         if case .loaded = changes {} else { changes = .loading }
         do {
-            changes = .loaded(try await read())
+            let got = try await ChangesRead.read(fetch)
+            if chosen == nil, got.base != nil { chosen = got.opening }
+            changes = .loaded(got)
         } catch {
             if error is CancellationError { return }
             changes = .failed(error, describe: services.describe)

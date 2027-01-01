@@ -149,7 +149,10 @@ narrow for that, the conversation makes room until you go back or press
   how its pull request is doing; on its page, press that to open it. [When it says nothing](app-screens.md#agents).
 - **See what an agent changed:** **Changes** lists the files that are not
   committed in the whole repository its folder is in, also those another agent
-  changed. Press one to see its lines. **Files** has everything in that folder,
+  changed. On a branch, **This branch** lists everything since the branch left
+  the main branch, committed or not; it opens by itself when nothing is left to
+  commit. Press a file to see its lines. Press **Viewed** to grey a file out until
+  its diff changes or you reload the page. **Files** has everything in that folder,
   with a search by name; it shows text, Markdown and pictures. You cannot edit
   files here. Files that may hold secrets, such as `.env`, are counted but not shown.
   <br><img src="../assets/docs/changes-web-phone.webp" alt="Reading the diff of one file on a phone" width="240">

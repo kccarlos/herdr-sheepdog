@@ -4,7 +4,7 @@ import SwiftUI
 /// What the Changes tab shows while it reads.
 enum ChangesPhase {
     case loading
-    case loaded(AgentChanges)
+    case loaded(ChangesRead)
     /// The words, and the request's own failure when the computer did not
     /// answer at all, or the daemon's folder refusal.
     case failed(String, RequestFailure?, FileProblem? = nil)
@@ -18,8 +18,9 @@ enum ChangesPhase {
 }
 
 /// The agent's changes, read-only (dev/design/0006-phone-terminal.md §5
-/// "Changes view"): what changed in the folder since the last commit, a
-/// file at a time. A tab of the browser sheet beside Files.
+/// "Changes view"): what changed in the folder since the last commit, or
+/// since its branch left the base, a file at a time. A tab of the browser
+/// sheet beside Files.
 struct ChangesListView: View {
     let phase: ChangesPhase
     let name: String
@@ -31,6 +32,10 @@ struct ChangesListView: View {
     let showFiles: (() -> Void)?
     /// A diff's lines take comments for the agent.
     var takesComments = false
+    var scope: ChangesScope = .uncommitted
+    var choose: (ChangesScope) -> Void = { _ in }
+    var viewed: (ChangedFile) -> Bool = { _ in false }
+    var mark: (ChangedFile) -> Void = { _ in }
 
     var body: some View {
         switch phase {
@@ -43,20 +48,39 @@ struct ChangesListView: View {
                 Task { await reload() }
             }
             .scrolling()
-        case let .loaded(changes) where !changes.repo:
-            noRepository(changes)
-        case let .loaded(changes) where changes.files.isEmpty:
-            BrowserState(
-                symbol: "checkmark", title: "No changes yet",
-                message: (changes.branch.flatMap { $0.isEmpty ? nil : $0 }.map { "Nothing has changed on \($0) since the last commit." }
-                    ?? "Nothing has changed since the last commit.") + (changes.hidden > 0 ? " \(changes.hidden) hidden files excluded for safety." : ""),
-                action: .init(title: "Refresh", identifier: "changes.empty.refresh") { Task { await reload() } },
-                identifier: "changes.empty"
-            )
-            .scrolling()
-        case let .loaded(changes):
-            list(changes)
+        case let .loaded(read) where !read.uncommitted.repo:
+            noRepository(read.uncommitted)
+        case let .loaded(read):
+            VStack(spacing: 0) {
+                if read.base != nil { choice(read) }
+                if scope == .branch, let failure = read.failure {
+                    Self.failedState(message: failure, request: nil, name: name) { Task { await reload() } }
+                        .scrolling()
+                } else if read.list(scope).files.isEmpty {
+                    BrowserState(
+                        symbol: "checkmark", title: read.emptyTitle(scope), message: read.emptyMessage(scope),
+                        action: .init(title: "Refresh", identifier: "changes.empty.refresh") { Task { await reload() } },
+                        identifier: "changes.empty"
+                    )
+                    .scrolling()
+                } else {
+                    list(read.list(scope), base: read.base)
+                }
+            }
         }
+    }
+
+    private func choice(_ read: ChangesRead) -> some View {
+        let count: (ChangesScope) -> Int = { read.list($0).files.count }
+        return SegmentedChoice(
+            options: ChangesScope.allCases, selected: scope,
+            title: \.title,
+            detail: { count($0) > 0 ? String(count($0)) : nil },
+            spoken: { count($0) > 0 ? "\($0.title), \(count($0)) \(count($0) == 1 ? "file" : "files")" : nil },
+            identifier: "changes.scope", accessibilityName: "Changes to show", fills: true
+        ) { choose($0) }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 6)
     }
 
     static func failedState(
@@ -87,7 +111,7 @@ struct ChangesListView: View {
         .scrolling()
     }
 
-    private func list(_ changes: AgentChanges) -> some View {
+    private func list(_ changes: AgentChanges, base: String?) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
@@ -104,14 +128,17 @@ struct ChangesListView: View {
                 LazyVStack(spacing: 0) {
                     ForEach(Array(changes.files.enumerated()), id: \.element.id) { index, file in
                         if index > 0 { Divider().overlay(Theme.line) }
-                        Button { open(file) } label: {
-                            ChangeRow(file: file, selected: selectedPath == file.path)
+                        HStack(spacing: 0) {
+                            Button { open(file) } label: {
+                                ChangeRow(file: file, selected: selectedPath == file.path, viewed: viewed(file))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(ChangeRow.spoken(file) + (viewed(file) ? ", viewed" : ""))
+                            .accessibilityAddTraits(.isButton)
+                            .accessibilityIdentifier("changes.file.\(file.path)")
+                            if file.diffHash != nil { viewedButton(file) }
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel(ChangeRow.spoken(file))
-                        .accessibilityAddTraits(.isButton)
-                        .accessibilityIdentifier("changes.file.\(file.path)")
                     }
                 }
                 .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
@@ -123,10 +150,18 @@ struct ChangesListView: View {
                         .foregroundStyle(Theme.muted)
                         .padding(.horizontal, 4)
                 }
-                Text("Everything changed in this folder since the last commit, by any agent. Read only.")
+                Text(scope == .branch
+                    ? "Everything changed since this branch left \(base ?? "its base"), committed or not. Read only."
+                    : "Everything changed in this folder since the last commit, by any agent. Read only.")
                     .font(.footnote)
                     .foregroundStyle(Theme.muted)
                     .padding(.horizontal, 4)
+                if changes.files.contains(where: { $0.diffHash != nil }) {
+                    Text("The circle marks a file as viewed, until its diff changes.")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.muted)
+                        .padding(.horizontal, 4)
+                }
                 if takesComments {
                     Text("To comment for the agent, open a file and tap a line.")
                         .font(.footnote)
@@ -141,6 +176,20 @@ struct ChangesListView: View {
         .refreshable { await reload() }
         .accessibilityIdentifier("changes.list")
     }
+
+    private func viewedButton(_ file: ChangedFile) -> some View {
+        Button { mark(file) } label: {
+            Image(systemName: viewed(file) ? "checkmark.circle.fill" : "circle")
+                .font(.title3)
+                .foregroundStyle(Theme.muted)
+                .frame(minWidth: 44, minHeight: 54)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Viewed, \(file.path)")
+        .accessibilityAddTraits(viewed(file) ? .isSelected : [])
+        .accessibilityIdentifier("changes.viewed.\(file.path)")
+    }
 }
 
 /// One file: its name, folder and status, and its counts. In the list of
@@ -149,18 +198,19 @@ struct ChangeRow: View {
     let file: ChangedFile
     let selected: Bool
     var current = false
+    var viewed = false
 
     var body: some View {
         BrowserRow(chevron: !current) {
             Image(systemName: symbol)
                 .font(.title3)
-                .foregroundStyle(tint)
+                .foregroundStyle(viewed ? Theme.muted : tint)
                 .accessibilityHidden(true)
         } content: {
             VStack(alignment: .leading, spacing: 1) {
                 Text(file.fileName)
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(Theme.ink)
+                    .font(.body.weight(viewed ? .regular : .medium))
+                    .foregroundStyle(viewed ? Theme.muted : Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
                 if !file.detailLine.isEmpty {
                     Text(file.detailLine)
@@ -175,6 +225,7 @@ struct ChangeRow: View {
                     Text("binary").font(.caption).foregroundStyle(Theme.muted)
                 } else {
                     LineCounts(added: file.added, deleted: file.deleted)
+                        .grayscale(viewed ? 1 : 0)
                 }
                 if current {
                     Image(systemName: "checkmark")
@@ -234,6 +285,8 @@ struct DiffView: View {
     var jump: (ChangedFile) -> Void = { _ in }
     /// The agent's; nil when it takes none.
     var comments: DiffComments?
+    /// The base this diff is against; nil for what is not committed.
+    var base: String?
 
     @State private var lines: [DiffLine]?
     @State private var diff: FileDiff?
@@ -303,7 +356,7 @@ struct DiffView: View {
 
     /// A line of the file takes a comment with a tap; a section's header does not.
     @ViewBuilder private func row(_ line: DiffLine) -> some View {
-        if let comments, let new = DiffComment(path: file.path, line: line) {
+        if let comments, let new = DiffComment(path: file.path, line: line, base: base) {
             let had = comments.on(new)
             Button { commenting = had ?? new } label: {
                 DiffRow(line: line, wrap: wrap, commented: had != nil)
