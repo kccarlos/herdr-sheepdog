@@ -80,12 +80,13 @@ func TestShapesAreRedactedWithoutConfig(t *testing.T) {
 		"aws id " + awsKey + " in output",
 		"open https://gateway.example/start/abcdefgh12345678/" + signIn + " in a browser",
 		"relay https://me:hunter2pass" + "@relay.example is up",
+		"run: /opt/sheepdog project --run p3k9.t2.c5n8r2vd6j4p status",
 	} {
 		out := r.String(in)
 		for _, leak := range []string{
 			"AIzaSyA123", "abcdefghijklmnop", "sk-or-v1", "ZZZsecretZZZ", "AIzaSecond",
 			"plainlongtokenvalue", "MIGTAgEAMBMG", "sk-FakeK", "qzxv",
-			ghpTok, ghoTok, ghPat, slackBot, slackUser, awsKey, "hunter2pass", signIn,
+			ghpTok, ghoTok, ghPat, slackBot, slackUser, awsKey, "hunter2pass", signIn, "c5n8r2vd6j4p",
 		} {
 			if strings.Contains(out, leak) {
 				t.Errorf("%q -> %q leaks %q", in, out, leak)
