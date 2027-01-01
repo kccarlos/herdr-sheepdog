@@ -110,6 +110,7 @@ public enum VoiceCallWords {
     public static let idleHint = "Ends in 1 minute if nobody speaks."
     public static let reconnectHint = "The call ends after 30 seconds."
     public static let sentenceHint = "Sheepdog finishes its sentence first."
+    public static let notConnected = "Sheepdog’s voice did not connect, so the call could not start. Try again in a moment."
     public static let soundHint = "You will hear a short sound when it is on."
     public static let resume = "Resume"
     /// A banner's hint in a call, where the orb is not there.

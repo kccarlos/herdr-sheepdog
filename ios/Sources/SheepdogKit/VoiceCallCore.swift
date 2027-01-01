@@ -103,6 +103,8 @@ public struct VoiceCallCore: Equatable, Sendable {
 
     /// How long the daemon waits for a client that went away.
     public static let waitSeconds: TimeInterval = 30
+    /// How long the voice may take to connect before the call is asked for.
+    public static let connectSeconds = 20
     /// Nobody speaks for this long: the daemon ends the call.
     public static let idleSeconds: TimeInterval = 600
     /// From here on the screen says that it ends in a minute.

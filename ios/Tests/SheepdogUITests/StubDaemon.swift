@@ -154,6 +154,9 @@ final class StubDaemon {
     /// The voice's `/ws`: told each text message of the app, it returns the messages to send back; nil is a
     /// stub without a voice. `pushVoice` sends one unasked. Set it before `start()`.
     var voiceHandler: ((String) -> [String])?
+    /// What `/ws` says at once on connect, before the app says anything: the app takes the connection for open
+    /// with the first message (ws-contract.md, "Order"). Nil is a daemon that never answers.
+    var voiceGreeting: String? = #"{"type":"status","voice":"connected","muted":false}"#
     /// Answers any request first (method, path, body); nil leaves it to the mode.
     var routeHandler: ((String, String, String) -> (Int, String)?)?
     /// `/api/state`'s `herdr_backend`. With "hc", `/term` sends a pane's whole
@@ -545,6 +548,7 @@ final class StubDaemon {
         state.buffer = initial
         connection.send(content: Data(response.utf8), completion: .contentProcessed { [weak self] error in
             guard let self, error == nil else { return }
+            if voice, let voiceGreeting = self.voiceGreeting { self.sendWSText(connection, voiceGreeting) }
             self.drainTermFrames(connection, state: state)
             self.receiveTermData(connection, state: state)
         })

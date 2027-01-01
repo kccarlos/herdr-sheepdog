@@ -35,7 +35,6 @@ final class VoiceCallUITests: UITestCase {
             switch message["type"] as? String {
             case "client-ready":
                 return [#"{"type":"bot-ready","protocol":1,"min_protocol":1,"daemon":{"version":"v0.2.26"},"features":["voice-call"]}"#,
-                        #"{"type":"status","voice":"connected"}"#,
                         #"{"type":"call","call":{"state":"desk","can_interrupt":false}}"#]
             case "ping":
                 return [#"{"type":"pong"}"#]
@@ -68,12 +67,13 @@ final class VoiceCallUITests: UITestCase {
 
     override func setUpWithError() throws {
         continueAfterFailure = false
-        // The microphone, on a simulator that was not granted it.
-        addUIInterruptionMonitor(withDescription: "system dialog") { element in
-            guard element.buttons["Allow"].exists else { return false }
-            element.buttons["Allow"].firstMatch.tap()
-            return true
-        }
+    }
+
+    /// The system's question for the microphone, on a simulator that was not granted it. Not an interruption
+    /// monitor: that runs only at the next tap, and the call waits for the answer.
+    private func allowMicrophone() {
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Allow"].firstMatch
+        if allow.exists { allow.tap() }
     }
 
     private func launch(_ stub: StubDaemon, _ desk: Desk) throws -> XCUIApplication {
@@ -95,6 +95,15 @@ final class VoiceCallUITests: UITestCase {
         XCTAssertTrue(done(), what)
     }
 
+    private func waitForTheCall(_ desk: Desk) {
+        let deadline = Date().addingTimeInterval(20)
+        while desk.calls == 0, Date() < deadline {
+            allowMicrophone()
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        }
+        XCTAssertEqual(desk.calls, 1, "the call was asked for, once")
+    }
+
     /// Catches a call that starts without the agreement, an Agree that does not ask for the call again, a
     /// Cancel or Back that ends nothing, and a Back that leaves the large call over the Conversation.
     // ui-only: the message field's button, a sheet, the cover and the way back to the Conversation.
@@ -112,7 +121,7 @@ final class VoiceCallUITests: UITestCase {
         tapWhenTappable(app.buttons["call.agree"].firstMatch, "Agree")
 
         XCTAssertTrue(app.buttons["call.cancel"].waitForExistence(timeout: 20), "Putting you through")
-        wait("the call was asked for after Agree") { desk.calls == 1 }
+        waitForTheCall(desk)
         XCTAssertTrue(desk.agreed)
         stub.pushVoice(#"{"type":"call","call":\#(desk.call("on"))}"#)
         waitForText(app.descendants(matching: .any), "call.who", "value == %@", "Listening to you", timeout: 10)
@@ -135,7 +144,7 @@ final class VoiceCallUITests: UITestCase {
         showAgentsPane(app)
 
         tapWhenTappable(app.buttons["flock.agent.blog.talk"].firstMatch, "the wave button", timeout: 15)
-        wait("the call was asked for", timeout: 20) { desk.calls == 1 }
+        waitForTheCall(desk)
         stub.pushVoice(#"{"type":"call","call":\#(desk.call("on"))}"#)
         waitForText(app.descendants(matching: .any), "call.who", "value == %@", "Listening to you", timeout: 10)
         wait("the microphone is open") { desk.muted == false }
@@ -170,7 +179,7 @@ final class VoiceCallUITests: UITestCase {
 
         let wave = app.buttons["flock.agent.blog.talk"].firstMatch
         tapWhenTappable(scrollToVisible(app, wave), "the wave button", timeout: 15)
-        wait("the call was asked for", timeout: 20) { desk.calls == 1 }
+        waitForTheCall(desk)
         stub.pushVoice(#"{"type":"call","call":\#(desk.call("on"))}"#)
         waitForText(app.descendants(matching: .any), "call.who", "value == %@", "Listening to you", timeout: 10)
         wait("the microphone is open") { desk.muted == false }
@@ -184,5 +193,30 @@ final class VoiceCallUITests: UITestCase {
         wait("the answer went to the project") { daemon.posted("/decisions/1").count == 1 }
         XCTAssertTrue(app.descendants(matching: .any)["project.decision.1"].waitForNonExistence(timeout: 20), "the card closes")
         wait("the microphone is open again") { desk.muted == false }
+    }
+
+    /// Catches "Putting you through" that never ends: a voice that does not connect must say so, and nobody is
+    /// called then.
+    // ui-only: the large call makes way for the sheet.
+    func testAVoiceThatDoesNotConnectSaysSo() throws {
+        let desk = Desk(agreed: true)
+        let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[\(Self.blog)]", questions: "[]"))
+        defer { stub.stop() }
+        stub.voiceGreeting = nil
+        let app = try launch(stub, desk)
+        showAgentsPane(app)
+
+        tapWhenTappable(app.buttons["flock.agent.blog.talk"].firstMatch, "the wave button", timeout: 15)
+        XCTAssertTrue(app.buttons["call.cancel"].waitForExistence(timeout: 10), "Putting you through")
+        let note = app.staticTexts["call.note.text"]
+        let deadline = Date().addingTimeInterval(60)
+        while !note.exists, Date() < deadline {
+            allowMicrophone()
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        }
+        waitForText(app.staticTexts, "call.note.text", "label CONTAINS %@", "did not connect", timeout: 5)
+        XCTAssertEqual(desk.calls, 0)
+        tapWhenTappable(app.buttons["call.note.close"].firstMatch, "OK")
+        XCTAssertFalse(app.descendants(matching: .any)["call.large"].exists)
     }
 }

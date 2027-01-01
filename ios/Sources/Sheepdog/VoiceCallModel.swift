@@ -47,6 +47,11 @@ final class VoiceCallModel {
 
     /// The request for the call is out.
     @ObservationIgnored private var requested = false
+    /// Counts the taps: an answer to the permission question can come after
+    /// another tap.
+    @ObservationIgnored private var attempt = 0
+    /// Until the request is out: nobody waits for a voice that does not connect.
+    @ObservationIgnored private var connecting: Task<Void, Never>?
     /// The person agreed just now: a refusal for want of a line is then news,
     /// not an error.
     @ObservationIgnored private var justAgreed = false
@@ -207,12 +212,32 @@ final class VoiceCallModel {
             return show(.refused(callee, VoiceCallRefusal(reason: .noVoice, text: "")))
         }
         requested = false
+        attempt += 1
         computerID = session.currentComputerID
         send(.asked(callee))
         guard core.stage == .asking else { return }
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         if !session.wantsConnection { session.connect() }
+        watchTheConnection(callee)
         requestWhenReady()
+    }
+
+    /// The voice connects, or the call says why it cannot be. The person may
+    /// take their time over the question for the microphone.
+    private func watchTheConnection(_ callee: VoiceCallee) {
+        connecting?.cancel()
+        connecting = Task { [weak self] in
+            var permission = AVAudioApplication.shared.recordPermission
+            var waited = 0
+            while waited < (permission == .undetermined ? 120 : VoiceCallCore.connectSeconds) {
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled, let self, self.core.stage == .asking, !self.requested else { return }
+                waited += 1
+                let now = AVAudioApplication.shared.recordPermission
+                if now != permission { (permission, waited) = (now, 0) }
+            }
+            self?.refused(VoiceCallRefusal(reason: .unknown, text: VoiceCallWords.notConnected), callee)
+        }
     }
 
     /// The call is asked for once the daemon knows this device as the one with
@@ -222,15 +247,20 @@ final class VoiceCallModel {
         let connection = session.voice.core.connection
         guard connection.socket == .open, case let .ready(_, _, features) = connection.handshake else { return }
         requested = true
-        if AVAudioApplication.shared.recordPermission == .denied {
-            return refused(VoiceCallRefusal(reason: .unknown, text: AudioEngine.Failure.microphoneDenied.errorDescription ?? ""), callee)
-        }
         guard features.contains(VoiceCall.feature) else {
             return refused(VoiceCallRefusal(reason: .unknown, text: ""), callee)
         }
-        send(.requested)
-        let pane = callee.paneID
+        let pane = callee.paneID, mine = attempt
         Task {
+            // iOS asks when nobody has answered yet: the voice also connects
+            // without a microphone, a call makes no sense without one.
+            let allowed = await AudioEngine.requestMicrophone()
+            guard attempt == mine, core.stage == .asking else { return }
+            guard allowed else {
+                return refused(VoiceCallRefusal(reason: .unknown, text: AudioEngine.Failure.microphoneDenied.errorDescription ?? ""), callee)
+            }
+            if session.voice.callAudio == .noMicrophone { session.resumeAudio() }
+            send(.requested)
             do {
                 let call = try await session.action({ "call:\($0):\(pane)" }, .call) { try await $0.startCall(paneID: pane) }
                 justAgreed = false
