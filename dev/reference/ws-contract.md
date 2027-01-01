@@ -60,7 +60,9 @@ binary version.
   ```
 
   `protocol` is required; `client` (`name`, `version`, `platform`) is
-  for the log and should always be sent.
+  for the log and should always be sent. `features` lists what the client knows and
+  the daemon must be told of: today only `voice-call` (*Voice calls*). Without it the field
+  is left out.
 - **`bot-ready`.** The daemon answers with the protocol it will speak on
   this connection (its own: a newer client steps down to it, or closes if
   it cannot), the oldest it serves, its binary version and its
@@ -103,6 +105,7 @@ binary version.
   | `folders.create` | New folder here, `POST /api/folders` (*Folders*) | with `folders` |
   | `plans` | the plans assistants proposed, `/api/plans` (*Plans*) | when `plans.json` can be read (always, in practice) |
   | `projects` | one conversation with a lead and its threads, `/api/projects` (*Projects*) | when the records of projects can be read (always, in practice) |
+  | `voice-call` | a call put through to an agent's own voice: the `call` message, `call` on an agent of `/api/state`, `POST /api/agents/{pane_id}/call`, `POST /api/call/end`, `voice_calls` in the settings (*Voice calls*) | not yet: no daemon serves it |
 
   A new optional part of the contract is a new feature, not a new
   protocol: a client uses it only when `bot-ready` lists it, and a
@@ -209,6 +212,7 @@ Examples (`client-ready` is under *Protocol version and handshake*):
 | `{"type":"screen-error","pane_id":"…","message":"…","ended":true?}`      | The subscribed window could not be read; `ended` means the subscription is over.                                 |
 | `{"type":"card","card":{…}}`                                             | The orchestrator put something on the user's screen (*Cards*). Only sent to a client that reported itself visible (`voice_screen` or not). |
 | `{"type":"voice-command","action":"stop"\|"ptt"\|"mute","on":bool?}`      | Another client of the daemon controls this one's voice (*Voice commands over HTTP*). Requires the `voice-command` feature; a client that does not know the type ignores it. |
+| `{"type":"call","call":{…}}`                                             | The one voice call changed (*Voice calls*). Only sent to a client that listed `voice-call` in its `client-ready`. |
 
 Examples (`bot-ready` is under *Protocol version and handshake*):
 
@@ -2825,6 +2829,60 @@ device: this computer itself gets `403 proof_required`.
 - **`project.changed {project}`** in the event log: read the View again, at most once a second. It has no words,
   nor have `project.command` and `project.delivery`.
 - **A push** of the kind `project` has the project's id in `sheepdog.project` and the lead's pane in `pane_id`.
+
+## Voice calls
+
+Feature `voice-call`. **Frozen, not served yet:** no daemon lists the feature or has these
+routes. The person's call is put through to an agent that has a voice of its own (design
+[0027](../design/0027-voice-transfer.md)); the front desk, the voice of the rest of this page,
+is on hold meanwhile. The structs and constants in `internal/voicecall/types.go` are the
+source of truth for every shape, limit, reason and sentence below, and
+`internal/voicecall/testdata/` has a sample of each, which the clients' tests read too.
+
+| Route | Body | Answer |
+|---|---|---|
+| `POST /api/agents/{pane_id}/call` | | `202` with the call, in state `ringing`. Same access as `/ws`, and only for the client that holds the voice |
+| `POST /api/call/end` | `{"id"}` | `{"ok":true}`, also for a call that is over. Any paired device |
+
+- **A refusal** is `409 {"reason","error"}`: show `error`. The reasons are `agree_first` (show the
+  agreement), `no_line` and `other_computer` (the agent cannot), `in_call`, `question_open`, `no_voice`
+  (this client does not hold the voice: connect it, then ask again) and `not_supported`.
+- **The client says that it knows calls** with `"features":["voice-call"]` in its `client-ready`. To one
+  that does not, no `call` is sent, and a call that is on ends when it takes the voice.
+- **`call {call}`** (daemon → client) comes on every change, and once after `bot-ready` when a
+  client attaches:
+
+  | `state` | Means |
+  |---|---|
+  | `desk` | The front desk has the voice. Without an `id` there is nothing to tell. With one a call has ended: `reason`, and `text`, a sentence to show as it is until it is read; no `text`, nothing to show |
+  | `ringing` | The agent is being reached: **Cancel** is `POST /api/call/end`. The front desk may finish a sentence first, for at most 4 s; then it takes at most 5 s |
+  | `on` | The person talks with the agent |
+  | `waiting` | The call is on and its client is away. Seen only by others; a client that attaches within 30 s gets `on` |
+  | `agree` | No call and no state of one: the person asked for this agent by voice, and must agree on the screen first |
+
+  `since` is the start of the ringing, then the time the agent answered, which `waiting` does not change,
+  and at the desk the end. With `can_interrupt` false the agent listens only when it has finished speaking.
+
+  ```json
+  {"type":"client-ready","protocol":1,"client":{"name":"sheepdog-ios","version":"0.3.0 (20)","platform":"ios"},"features":["voice-call"]}
+  {"type":"call","call":{"state":"desk","can_interrupt":false}}
+  {"type":"call","call":{"id":"c7f3a91b2","pane_id":"w3:p6","spoken":"blog","state":"on","since":"2027-01-02T09:02:00Z","can_interrupt":false}}
+  {"type":"call","call":{"id":"c7f3a91b2","pane_id":"w3:p6","spoken":"blog","state":"desk","since":"2027-01-02T09:06:00Z","can_interrupt":false,"reason":"hung_up","text":"The blog agent hung up."}}
+  ```
+
+- **Reasons of an end:** `back` (the button, and Cancel), `hung_up`, `agent_ended`, `no_answer` (ringing
+  failed: offer **Try again**), `changed`, `offline`, `replaced`, `idle`, `switched_off`, `restarted`, `failed`.
+  A daemon that was killed cannot send `restarted`: a client that had a call and, after it
+  reconnects, gets a `desk` without that call's `id` shows "The call ended because Sheepdog restarted."
+- **Sound** is as always: 16 kHz up, 24 kHz down, `mute`, `silence`, `speaking`, `playback` and `flush` as they
+  are. From `on` until `desk` the playback buffer has a profile of its own: start 250 ms, cap 800 ms.
+- **`/api/state`** has `call` on each agent of a kind with a voice: `{"can":true,"voice":"own"}`, or
+  `{"can":false,"why":"…"}`: the button is dimmed and a tap shows `why`. No `call`: show nothing.
+  `"voice":"sheepdog"` is kept for later.
+- **`/api/settings`** has `voice_calls`: `{"on":false}`, or `{"on":true,"at","device"}` with the time and the
+  device that agreed. `PUT` takes `{"voice_calls":true}` after the person agreed on the screen, or `false`,
+  which ends a call.
+- **`voice.call`** in the event log is metadata only: never sound, words, or a `text`.
 
 ## Demo
 

@@ -1,0 +1,33 @@
+[
+  {
+    "name": "agy with a line",
+    "call": {
+      "can": true,
+      "voice": "own"
+    }
+  },
+  {
+    "name": "agy without a line",
+    "call": {
+      "can": false,
+      "why": "This agent was started without a line to Sheepdog. Start a new one to talk to it."
+    }
+  },
+  {
+    "name": "agy on another computer",
+    "call": {
+      "can": false,
+      "why": "Voice calls work only for agents on the computer you are connected to."
+    }
+  },
+  {
+    "name": "a voice by Sheepdog, later",
+    "call": {
+      "can": true,
+      "voice": "sheepdog"
+    }
+  },
+  {
+    "name": "a kind without a voice, or a factory agent: no call at all"
+  }
+]

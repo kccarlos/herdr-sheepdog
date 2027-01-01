@@ -27,6 +27,7 @@ func TestRoundTrip(t *testing.T) {
 		{"error", Error("boom"), `"message":"boom"`},
 		{"pong", Pong(), `{"type":"pong"}`},
 		{"client-ready", ClientReady(1, ClientInfo{Name: "sheepdog-ios", Version: "0.2.0", Platform: "ios"}), `{"type":"client-ready","protocol":1,"client":{"name":"sheepdog-ios","version":"0.2.0","platform":"ios"}}`},
+		{"call", CallFrame(Call{State: CallDesk}), `{"type":"call","call":{"state":"desk","can_interrupt":false}}`},
 		{"bot-ready", BotReady(1, 1, "0.4.2", []string{FeaturePlayback}), `{"type":"bot-ready","protocol":1,"min_protocol":1,"daemon":{"version":"0.4.2"},"features":["playback"]}`},
 	}
 	for _, tc := range cases {
@@ -70,6 +71,11 @@ func TestParseRejects(t *testing.T) {
 		`{"type":"nope"}`,
 		`{"type":"client-ready"}`,
 		`{"type":"bot-ready","protocol":1}`,
+		`{"type":"call"}`,
+		`{"type":"call","call":{"state":"busy"}}`,
+		`{"type":"call","call":{"state":"on","pane_id":"w1:p1","spoken":"blog","since":"2027-01-02T09:02:00Z"}}`,
+		`{"type":"call","call":{"state":"on","id":"c1","spoken":"blog","since":"2027-01-02T09:02:00Z"}}`,
+		`{"type":"call","call":{"state":"desk","id":"c1","pane_id":"w1:p1","spoken":"blog","since":"2027-01-02T09:02:00Z"}}`,
 		`not json`,
 	}
 	for _, in := range bad {
