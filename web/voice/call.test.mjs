@@ -7,7 +7,7 @@ import { cardInCall, clockOf, consentSheet, createCall, endButton, FEATURE, lett
 import { clientReady } from './handshake.js';
 import { PLAYBACK_POLICY } from './audio-util.js';
 
-const read = (name) => JSON.parse(readFileSync(new URL(`../../internal/voicecall/testdata/${name}.json`, import.meta.url), 'utf8'));
+const read = (name) => JSON.parse(readFileSync(new URL(`../../internal/voicecall/testdata/voicecall/${name}.json`, import.meta.url), 'utf8'));
 const messages = Object.fromEntries(read('messages').map((m) => [m.name, m.message.call || m.message]));
 const { ringing, on, 'no call before': desk, 'the client was away': waiting } = messages;
 const PANE = 'w3:p6';
