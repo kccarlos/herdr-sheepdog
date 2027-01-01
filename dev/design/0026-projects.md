@@ -245,10 +245,11 @@ The event log gets `project.changed {"project":"p3k9"}` after each change of the
 
 The project's chat has the shape of an agent's chat, so clients keep their chat code. The daemon joins the leads' records:
 
-- `line` is `number<<40 | line` and `id` and `ref` get the prefix `<number>~`. `rev` is `<number>~<rev>`. The numbers stay exact in JavaScript up to lead 8,191.
-- No `rev`, or a `rev` of an earlier lead: the newest page of the present lead (with `reset` when a `rev` was given).
-- `before`: take the lead number from it and read that lead. When nothing is left before that line, go on with the newest page of the lead before. For an earlier lead the daemon first reads its newest page to learn its `rev`, since `workerlog` needs one. The answer keeps the `rev` the client sent.
-- `more` is also true when an earlier lead exists. An earlier record that is gone is passed over.
+- There is one record for each session of each lead, since `/clear` begins another (`earlier` in the run). They are numbered from 1, the oldest first, so while nobody used `/clear` the number is the lead's.
+- `line` is `number<<40 | line` and `id` and `ref` get the prefix `<number>~`. `rev` is `<number>~<rev>`. The numbers stay exact in JavaScript up to record 8,191.
+- No `rev`, or a `rev` of an earlier record: the newest page of the present one (with `reset` when a `rev` was given).
+- `before`: take the number from it and read that record. When nothing is left before that line, go on with the newest page of the one before. For an earlier one the daemon first reads its newest page to learn its `rev`, since `workerlog` needs one. The answer keeps the `rev` the client sent.
+- `more` is also true when an earlier record exists. An earlier record that is gone is passed over.
 
 A delivery stands in the program's record as if the user had typed it. The daemon knows it by its first line, `[sheepdog p3k9 #7]`, with a number not above `last.delivery`:
 
@@ -431,7 +432,7 @@ Answering a decision is `say` with the text `About "Keep the blog?": Keep`.
 
 **Fresh lead**, by the owner's tap: start a new run `l2` with its own key; when it is at rest, deliver the handover text (section 9.2) made from the record; then end `l1`'s key and close its terminal. If the start fails, `l1` stays the lead. Queued items move to `l2`. While `l1` works it is refused with `lead_busy`. Nothing is asked of the old lead: the state note, threads, decisions, last words and pinned notes are all in the record.
 
-**Open again** is `UserReopen` of the lead's session; the run keeps its key and gets the new pane.
+**Open again** is `UserReopen` of the lead's session, in a tab of the space that works in the folder; the run keeps its key and gets the new pane.
 
 **`/clear` in the lead's terminal** gives its session another id. The lead has lost its text, so the next delivery begins with the handover text. `briefed` is the session that has it.
 
@@ -655,7 +656,7 @@ To a thread: `[sheepdog {id} #{n}] The lead says:`, the text on `> ` lines, and 
 |---|---|
 | Folder | `resolveSpawnDir`: inside `supervisor.project_roots` or an open workspace, as for New agent |
 | Lead | new workspace in the folder, named after the project |
-| Thread that reads, or writes without git | a pane beside the lead's |
+| Thread that reads, or writes without git | a tab of its own in the lead's space; a split only where herdr has no tabs. Three splits leave screens too narrow to read |
 | Thread that writes in git | `CreateWorktree`, branch `sheepdog/<project id>/<run id>`, from the folder's present commit, kept as `base`. Changes of the folder that are not committed are not in it; the answer to `start` says so when there are any |
 | Agent's name | the thread's title, at most 40 characters; the lead has the project's name |
 | First text | through `Deliver`, once the agent is at rest. Not through `followStart`, which writes the text into the log |

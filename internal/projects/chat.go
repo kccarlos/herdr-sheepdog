@@ -9,8 +9,8 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/workerlog"
 )
 
-// The one chat over all leads (design 5.2). A line, a rev and a ref say which
-// lead's record they are of.
+// The one chat over all records and their sessions (design 5.2). A line, a rev and
+// a ref say which record they are of: its number counts from 1, the oldest first.
 const lineBits = 40
 
 var (
@@ -18,25 +18,34 @@ var (
 	reUnsure  = regexp.MustCompile(`^(?:Message #\d+ may not have reached you\. )+Run status\. ?`)
 )
 
-// chatLeads are the leads whose records make the chat, the present one last. A
-// fresh lead comes in once it has taken over.
-func (p *Project) chatLeads() []Run {
+// chatRecords are the runs whose records make the chat, the present one last: a
+// lead once for each session it was in. A fresh lead comes in once it has taken
+// over. The number of a record is its place here: a new one changes no other. When
+// the owner goes back into an earlier session that moves to the end, and a client
+// begins anew.
+func (p *Project) chatRecords() []Run {
 	var out []Run
 	for _, r := range p.Runs {
-		if r.Role == RoleLead && (r.Phase != PhaseStarting || len(out) == 0) {
-			out = append(out, r)
+		if r.Role != RoleLead || r.Phase == PhaseStarting && len(out) > 0 {
+			continue
 		}
+		for _, session := range r.Earlier {
+			was := r
+			was.Session = session
+			out = append(out, was)
+		}
+		out = append(out, r)
 	}
 	return out
 }
 
-func splitRev(s string) (lead int, rest string) {
+func splitRev(s string) (record int, rest string) {
 	n, rest, ok := strings.Cut(s, "~")
-	lead, err := strconv.Atoi(n)
+	record, err := strconv.Atoi(n)
 	if !ok || err != nil {
 		return 0, ""
 	}
-	return lead, rest
+	return record, rest
 }
 
 // Chat implements API.
@@ -45,20 +54,20 @@ func (e *Engine) Chat(ctx context.Context, id string, q workerlog.ChatQuery) (wo
 	if err != nil {
 		return workerlog.ChatPage{}, err
 	}
-	leads := p.chatLeads()
-	now := leads[len(leads)-1]
-	no := leadNumber(now.ID)
-	revLead, rev := splitRev(q.Rev)
+	records := p.chatRecords()
+	no := len(records)
+	now := records[no-1]
+	revOf, rev := splitRev(q.Rev)
 	newest := func(reset bool) (workerlog.ChatPage, error) {
 		page, err := e.host.Chat(ctx, now, workerlog.ChatQuery{Mask: q.Mask})
 		if err != nil {
 			return page, err
 		}
 		page.Reset = reset
-		page.More = page.More || len(leads) > 1
+		page.More = page.More || len(records) > 1
 		return p.joined(page, no), nil
 	}
-	if q.Rev == "" || revLead != no {
+	if q.Rev == "" || revOf != no {
 		return newest(q.Rev != "")
 	}
 
@@ -68,27 +77,27 @@ func (e *Engine) Chat(ctx context.Context, id string, q workerlog.ChatQuery) (wo
 		return int(line >> lineBits), &at
 	}
 	if q.Before != nil {
-		lead, at := split(*q.Before)
-		if *q.Before < 0 || lead > no {
+		record, at := split(*q.Before)
+		if *q.Before < 0 || record > no {
 			return newest(true)
 		}
-		if lead == no {
+		if record == no {
 			ask.Before = at
 			page, err := e.host.Chat(ctx, now, ask)
 			if err != nil {
 				return page, err
 			}
 			if page.Reset || len(page.Items) > 0 {
-				page.More = page.More || len(leads) > 1
+				page.More = page.More || len(records) > 1
 				return p.joined(page, no), nil
 			}
 			at = nil
 		}
-		return e.earlier(ctx, p, leads, lead, at, q), nil
+		return e.earlier(ctx, p, records, record, at, q), nil
 	}
 	if q.From != nil {
-		lead, at := split(*q.From)
-		if *q.From < 0 || lead != no {
+		record, at := split(*q.From)
+		if *q.From < 0 || record != no {
 			return newest(true)
 		}
 		ask.From = at
@@ -98,23 +107,23 @@ func (e *Engine) Chat(ctx context.Context, id string, q workerlog.ChatQuery) (wo
 		return page, err
 	}
 	if page.Reset {
-		page.More = page.More || len(leads) > 1
+		page.More = page.More || len(records) > 1
 	}
 	return p.joined(page, no), nil
 }
 
-// earlier is the page before line at of an earlier lead, or the newest page of
-// the nearest lead before it that still has a record. at is nil when that lead
-// has nothing left.
-func (e *Engine) earlier(ctx context.Context, p *Project, leads []Run, lead int, at *int64, q workerlog.ChatQuery) workerlog.ChatPage {
-	for i := len(leads) - 1; i >= 0; i-- {
-		n := leadNumber(leads[i].ID)
-		if n > lead || n == lead && at == nil {
+// earlier is the page before line at of an earlier record, or the newest page of
+// the nearest one before it that is still there. at is nil when that one has
+// nothing left.
+func (e *Engine) earlier(ctx context.Context, p *Project, records []Run, record int, at *int64, q workerlog.ChatQuery) workerlog.ChatPage {
+	for i := len(records) - 1; i >= 0; i-- {
+		n := i + 1
+		if n > record || n == record && at == nil {
 			continue
 		}
-		page, err := e.host.Chat(ctx, leads[i], workerlog.ChatQuery{Mask: q.Mask})
-		if err == nil && n == lead { // the newest page only told its rev
-			page, err = e.host.Chat(ctx, leads[i], workerlog.ChatQuery{Rev: page.Rev, Before: at, Mask: q.Mask})
+		page, err := e.host.Chat(ctx, records[i], workerlog.ChatQuery{Mask: q.Mask})
+		if err == nil && n == record { // the newest page only told its rev
+			page, err = e.host.Chat(ctx, records[i], workerlog.ChatQuery{Rev: page.Rev, Before: at, Mask: q.Mask})
 			if page.Reset { // it is another record now: what came before is not in it
 				continue
 			}
@@ -130,9 +139,9 @@ func (e *Engine) earlier(ctx context.Context, p *Project, leads []Run, lead int,
 	return workerlog.ChatPage{Rev: q.Rev, Items: []workerlog.ChatItem{}}
 }
 
-// joined turns a page of one lead into one of the project.
-func (p *Project) joined(page workerlog.ChatPage, lead int) workerlog.ChatPage {
-	mark, base := strconv.Itoa(lead)+"~", int64(lead)<<lineBits
+// joined turns a page of one record into one of the project.
+func (p *Project) joined(page workerlog.ChatPage, record int) workerlog.ChatPage {
+	mark, base := strconv.Itoa(record)+"~", int64(record)<<lineBits
 	page.Rev = mark + page.Rev
 	if page.From != nil {
 		from := base | *page.From
@@ -202,10 +211,8 @@ func (e *Engine) Picture(ctx context.Context, id, ref string) (workerlog.Picture
 		return workerlog.Picture{}, err
 	}
 	n, rest := splitRev(ref)
-	for _, r := range p.chatLeads() {
-		if leadNumber(r.ID) == n {
-			return e.host.Picture(ctx, r, rest)
-		}
+	if all := p.chatRecords(); n >= 1 && n <= len(all) {
+		return e.host.Picture(ctx, all[n-1], rest)
 	}
 	return workerlog.Picture{}, workerlog.ErrPictureGone
 }

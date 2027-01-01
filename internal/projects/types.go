@@ -65,7 +65,7 @@ type StartSpec struct {
 	Kind          string // KindClaude or KindCodex
 	Model, Effort string // "" for the program's own
 	Folder, Name  string
-	// Beside is the pane to open next to; "" opens a new workspace.
+	// Beside is a pane of the space to open a tab in; "" opens a new workspace.
 	Beside string
 	// Branch, when not "", asks for a new worktree on this new branch.
 	Branch string
@@ -497,6 +497,9 @@ type Run struct {
 	Key     string `json:"key"`
 	Pane    string `json:"pane"`
 	Session string `json:"session"`
+	// Earlier are a lead's sessions before this one, the oldest first: /clear
+	// begins another. The project's chat goes on over them.
+	Earlier []string `json:"earlier,omitempty"`
 	// FirstSeen is AgentNow.FirstSeen of the run's own agent.
 	FirstSeen time.Time `json:"first_seen,omitzero"`
 	// Briefed is the session that has the first text.

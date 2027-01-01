@@ -387,3 +387,56 @@ func TestQuotaReset(t *testing.T) {
 		}
 	}
 }
+
+// Guards against a conversation that is gone from the project after /clear, and
+// one that stands there twice when the owner goes back to it.
+func TestChatOverTheSessionsOfALead(t *testing.T) {
+	r := newRig(t)
+	first := r.project().run("l1").Session
+	said := func(text string) []workerlog.ChatItem {
+		return []workerlog.ChatItem{{ID: "0.0", Kind: workerlog.ChatAssistant, Text: text, Images: []workerlog.ChatPicture{{Ref: "x.0.0"}}}}
+	}
+	r.chats = map[string][]workerlog.ChatItem{first: said("one"), "two": said("two"), "three": said("three")}
+	r.revs = map[string]string{first: "a.1", "two": "b.1", "three": "c.1"}
+	enter := func(session string) {
+		r.set(r.pane("l1"), func(a *AgentNow) { a.Session = session })
+		r.tick(0)
+	}
+	all := func() (out []string) {
+		t.Helper()
+		q := workerlog.ChatQuery{}
+		for range 9 {
+			page, err := r.e.Chat(t.Context(), r.id, q)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, it := range page.Items {
+				pic, err := r.e.Picture(t.Context(), r.id, it.Images[0].Ref)
+				if err != nil {
+					t.Fatal(err)
+				}
+				out = append(out, it.Text+" "+pic.Name)
+			}
+			if !page.More {
+				return out
+			}
+			q = workerlog.ChatQuery{Rev: page.Rev, Before: &page.Items[0].Line}
+		}
+		t.Fatal("no end")
+		return nil
+	}
+	enter("two")
+	page, err := r.e.Chat(t.Context(), r.id, workerlog.ChatQuery{Rev: "1~a.1", From: new(int64)})
+	if err != nil || !page.Reset || page.Items[0].Text != "two" {
+		t.Errorf("who has the first conversation gets %+v, %v", page, err)
+	}
+	enter("three")
+	r.restart()
+	if got, want := all(), []string{"three l1/threex.0.0", "two l1/twox.0.0", "one l1/" + first + "x.0.0"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("from the newest back: %q, want %q", got, want)
+	}
+	enter("two")
+	if got, want := all(), []string{"two l1/twox.0.0", "three l1/threex.0.0", "one l1/" + first + "x.0.0"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("back in the second: %q, want %q", got, want)
+	}
+}
