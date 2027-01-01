@@ -130,6 +130,7 @@ type turnResult struct {
 // the code sentence when it cannot; for a block, the orchestrator's line when it
 // lands within Config.AnnounceWait, else the code sentence.
 func (s *Supervisor) announce(ctx context.Context, a announcement) {
+	s.poke(a.row.PaneID) // its question is on record now
 	a.eventID = s.eventIDOf(a.row.PaneID)
 	events := []string{a.event}
 	if a.alsoIdle {
@@ -152,6 +153,16 @@ func (s *Supervisor) announce(ctx context.Context, a announcement) {
 		}
 		s.recordFinish(a, "")
 		s.logMutedQuiet(a, level)
+		return
+	}
+	if s.projectQuiet(a, kept) {
+		// Its project tells the user what matters (notify.go): no orchestrator
+		// turn, no sentence, no push.
+		if s.brain != nil {
+			s.logDecision(a, level, decision{via: "ceiling", requested: "", applied: brain.UrgencySkip, reason: "project"}, brain.Reply{}, kept, false)
+		}
+		s.recordFinish(a, "")
+		s.log.Log(logSource, "supervisor.push_quiet", a.row.PaneID, map[string]any{"text": a.sentence, "reason": "project"})
 		return
 	}
 	if a.failed {

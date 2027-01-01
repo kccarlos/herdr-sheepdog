@@ -313,6 +313,12 @@ func (h *Herdr) CreateWorktree(ctx context.Context, cwd, branch, label string) (
 	return wt.CreateWorktree(ctx, cwd, branch, label)
 }
 
+// CanWorktree reports whether CreateWorktree can work at all.
+func (h *Herdr) CanWorktree() bool {
+	_, ok := h.inner.(supervisor.WorktreeCreator)
+	return ok
+}
+
 // SplitPane implements supervisor.Spawner.
 func (h *Herdr) SplitPane(ctx context.Context, paneID, cwd string) (herdr.PaneInfo, error) {
 	sp, err := h.spawner()

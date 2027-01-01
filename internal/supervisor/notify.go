@@ -2,8 +2,10 @@ package supervisor
 
 import (
 	"github.com/kccarlos/herdr-sheepdog/internal/brain"
+	"github.com/kccarlos/herdr-sheepdog/internal/projects"
 	"github.com/kccarlos/herdr-sheepdog/internal/push"
 	"github.com/kccarlos/herdr-sheepdog/internal/state"
+	"github.com/kccarlos/herdr-sheepdog/internal/workerlog"
 )
 
 // Notifier sends a phone notification (internal/push.Sender). Notify
@@ -57,6 +59,26 @@ func (s *Supervisor) notify(a announcement, kept []state.Promise, text string) {
 		n.Kind = a.event
 	}
 	s.cfg.Notifier.Notify(n)
+}
+
+// projectQuiet: a is the end of a turn that the agent's project tells the user
+// about itself, or not at all (dev/design/0026-projects.md, 7.6). That is every
+// end of a thread's turn, and of a lead's one that was no failure; a usage limit
+// is told once for the project, as its hold. A question is never quiet, nor is
+// what the user asked for themselves: a promise, or the end of their own
+// instruction.
+func (s *Supervisor) projectQuiet(a announcement, kept []state.Promise) bool {
+	if a.event != brain.PromiseEventDone || a.pending != "" || len(kept) > 0 {
+		return false
+	}
+	role, ok := s.projectRole(a.row.PaneID)
+	if !ok {
+		return false
+	}
+	if stop := s.turnEnd(a.row.PaneID); a.failed && stop != nil && stop.Kind == workerlog.StopQuota {
+		return true
+	}
+	return !a.owed && (role == projects.RoleThread || !a.failed)
 }
 
 func (s *Supervisor) pushOptions(p state.PendingAction) []push.Option {

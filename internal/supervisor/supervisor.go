@@ -339,6 +339,8 @@ type Supervisor struct {
 
 	finishes finishNews // finishes.go
 
+	projects projectSide // projects.go
+
 	// sendMu guards paneSends. Each pane's mutex serializes write RPCs
 	// (Prompt, SendKeys, Interrupt) on that pane without holding s.mu
 	// across socket I/O. Lock order: paneSend(paneID) before s.mu.

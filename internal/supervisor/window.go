@@ -254,22 +254,30 @@ func (s *Supervisor) windowPrompt(ctx context.Context, paneID, text string, may 
 		}
 		return WindowResult{}, err
 	}
-	if s.brain != nil {
-		s.brain.Daemon(fmt.Sprintf("the user typed a prompt in %s's window: %q", name, note))
-	}
+	s.tellTyped(name, note)
 	return WindowResult{Kind: "prompt", Spoken: "Sent to " + name + "."}, nil
 }
 
-// typePrompt sends the user's text to row's agent, with note as its current
-// task. The caller holds the pane's send lock and has made the checks.
+// tellTyped tells the orchestrator what the user wrote to an agent themselves.
+func (s *Supervisor) tellTyped(name, note string) {
+	if s.brain != nil {
+		s.brain.Daemon(fmt.Sprintf("the user typed a prompt in %s's window: %q", name, note))
+	}
+}
+
+// typePrompt sends text to row's agent, with note as its current task. An empty
+// note: these are not the user's words, so the row does not say that an
+// instruction of theirs runs, and its end is not owed to them. The caller holds the pane's send lock and has made the checks.
 func (s *Supervisor) typePrompt(ctx context.Context, row state.Agent, text, note string) error {
 	// The row records the prompt before the RPC (see sendInstruction): a
 	// quick turn's transitions can land before Prompt returns.
 	s.mu.Lock()
 	now := s.cfg.Now()
 	prev, _ := s.store.Get(row.PaneID)
-	if _, err := s.store.Update(row.PaneID, func(a *state.Agent) { a.CurrentTask, a.LastInteraction = note, &now }); err != nil {
-		s.log.Log(logSource, "supervisor.state_error", row.PaneID, map[string]any{"error": err.Error()})
+	if note != "" {
+		if _, err := s.store.Update(row.PaneID, func(a *state.Agent) { a.CurrentTask, a.LastInteraction = note, &now }); err != nil {
+			s.log.Log(logSource, "supervisor.state_error", row.PaneID, map[string]any{"error": err.Error()})
+		}
 	}
 	s.invalidateBriefingLocked()
 	sctx, flight := s.beginSendLocked(ctx, row.PaneID)
@@ -286,7 +294,7 @@ func (s *Supervisor) typePrompt(ctx context.Context, row state.Agent, text, note
 
 	s.mu.Lock()
 	s.endSendLocked(row.PaneID, flight)
-	if err != nil {
+	if err != nil && note != "" {
 		_, _ = s.store.Update(row.PaneID, func(a *state.Agent) {
 			if a.CurrentTask == note && a.LastInteraction != nil && a.LastInteraction.Equal(now) {
 				a.CurrentTask, a.LastInteraction = prev.CurrentTask, prev.LastInteraction

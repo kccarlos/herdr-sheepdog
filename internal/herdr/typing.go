@@ -31,6 +31,18 @@ func TypedInput(screen string) (bool, bool) {
 	if !ok || !reg.styled[reg.row] {
 		return false, false
 	}
+	return reg.holdsText(), true
+}
+
+// UnsentInput is TypedInput for words that nobody waits beside. A row without
+// any styling counts as typed when it has text: a suggestion would be dim. line
+// is false when the screen shows no input row.
+func UnsentInput(screen string) (typed, line bool) {
+	reg, ok := findInputRegion(screen)
+	return ok && reg.holdsText(), ok
+}
+
+func (reg inputRegion) holdsText() bool {
 	for j := reg.row; j < reg.end; j++ {
 		l := reg.lines[j]
 		if j > reg.row && !reg.boxed && strings.TrimSpace(plainCells(l)) == "" {
@@ -41,11 +53,11 @@ func TypedInput(screen string) (bool, bool) {
 		}
 		for _, c := range l {
 			if !c.dim && !unicode.IsSpace(c.r) {
-				return true, true
+				return true
 			}
 		}
 	}
-	return false, true
+	return false
 }
 
 func plainCells(l []screenCell) string {

@@ -13,6 +13,7 @@ import (
 
 	"github.com/kccarlos/herdr-sheepdog/internal/brain"
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
+	"github.com/kccarlos/herdr-sheepdog/internal/projects"
 	"github.com/kccarlos/herdr-sheepdog/internal/state"
 	"github.com/kccarlos/herdr-sheepdog/internal/workerlog"
 )
@@ -196,6 +197,11 @@ func (s *Supervisor) openSessions() map[string]bool {
 // UserNewAgent starts a new one. A start that fails leaves it in the list.
 // shells is as for EndedAgents.
 func (s *Supervisor) UserReopen(ctx context.Context, id string, shells bool) (NewAgentResult, error) {
+	return s.reopen(ctx, id, shells, nil)
+}
+
+// reopen is UserReopen; project is set for the agent of one.
+func (s *Supervisor) reopen(ctx context.Context, id string, shells bool, project *projects.StartSpec) (NewAgentResult, error) {
 	s.endedMu.Lock()
 	i := slices.IndexFunc(s.readEndedLocked(), func(e EndedAgent) bool { return e.ID == id })
 	listed := i >= 0
@@ -233,7 +239,7 @@ func (s *Supervisor) UserReopen(ctx context.Context, id string, shells bool) (Ne
 	if herdr.RealDir(e.Cwd) == "" {
 		return NewAgentResult{}, &ReasonError{Reason: ReasonFolderGone, Err: fmt.Errorf("%w: the folder of %s is gone: %s", ErrUserAction, e.Name, e.Cwd)}
 	}
-	res, err := s.UserNewAgent(ctx, NewAgentRequest{Kind: e.Kind, Dir: e.Cwd, Name: e.Given, session: id})
+	res, err := s.UserNewAgent(ctx, NewAgentRequest{Kind: e.Kind, Dir: e.Cwd, Name: e.Given, session: id, project: project})
 	var re *ReasonError
 	if errors.As(err, &re) && re.Reason == ReasonNotInstalled {
 		kind := state.KindWord(e.Kind)
