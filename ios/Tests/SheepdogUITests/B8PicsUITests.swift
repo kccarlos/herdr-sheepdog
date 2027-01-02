@@ -105,7 +105,10 @@ final class B8PicsUITests: UITestCase {
         tap(button("start.computer.\(name)"), "computer \(name)")
         Thread.sleep(forTimeInterval: 1.5)
     }
-    private func keyboardAway() { if app.keyboards.firstMatch.exists { app.swipeDown(velocity: .slow) } }
+    private func keyboardAway() { 
+        let keyboard = app.keyboards.firstMatch
+        if keyboard.exists, keyboard.frame.height > 150, keyboard.frame.minY < app.frame.maxY - 150 { app.swipeDown(velocity: .slow) }
+    }
 
     private func several() throws {
         _ = try computer(.none, "Work Mac")
@@ -205,7 +208,7 @@ final class B8PicsUITests: UITestCase {
         shot("empty")
         tap(button("project.menu"), "menu")
         shot("empty-menu")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).tap()
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
         tap(button("project.begin.plan"), "make a plan")
         _ = see(any("project.begin.failed"), "failed")
         shot("empty-failed")
