@@ -249,7 +249,7 @@ public final class ProjectStore {
     /// - Parameter key: one for each sheet, used again for its Try again: no second lead is started.
     public func start(_ start: ProjectStart, key: String) async throws -> ProjectHead {
         guard let model else { throw ComputerModel.Stale() }
-        let head = try await model.actions.run("project:\(model.id):start", .newAgent, as: ProjectRequests.self, idempotencyKey: key) {
+        let head = try await model.actions.run("project:\(model.id):start:\(key)", .newAgent, as: ProjectRequests.self, idempotencyKey: key) {
             try await $0.startProject(start)
         }
         place(head)

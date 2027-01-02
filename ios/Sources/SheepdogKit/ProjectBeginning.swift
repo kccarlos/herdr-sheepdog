@@ -48,6 +48,12 @@ public enum ProjectBeginning {
         return head
     }
 
+    /// The computer has `words` as the first message, though no answer said so.
+    public static func took(_ words: String, _ detail: ProjectDetail?) -> Bool {
+        guard let detail, !detail.head.notStarted, !words.trimmed.isEmpty else { return false }
+        return detail.goal.trimmed == words.trimmed
+    }
+
     /// Words that the computer kept of a start that failed, for the field. Each are offered once: what the
     /// owner then takes out of the field does not come back.
     public static func returned(_ detail: ProjectDetail, _ step: Step, field: String, offered: String?) -> String? {

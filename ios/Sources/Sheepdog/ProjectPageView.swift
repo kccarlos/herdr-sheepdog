@@ -157,9 +157,7 @@ struct ProjectPageView: View {
             ZStack(alignment: .top) {
                 Group {
                     if page.isEmpty, let head = page.head {
-                        EmptyProjectView(head: head, computerName: page.computer?.name ?? "", canSend: trouble == nil) {
-                            page.send($0.words(suggests: page.computer?.facts.offers(Projects.suggestFeature) == true))
-                        }
+                        EmptyProjectView(head: head, computerName: page.computer?.name ?? "", canSend: trouble == nil) { page.begin($0) }
                     } else {
                         text
                     }
@@ -209,7 +207,7 @@ struct ProjectPageView: View {
                     .modifier(OverField())
                     .accessibilityIdentifier("project.begin.offline")
             } else if let why = page.startError {
-                TroubleNote(symbol: "exclamationmark.triangle", title: "The agent did not start", text: why)
+                TroubleNote(symbol: "exclamationmark.triangle", title: page.startTitle, text: why)
                     .modifier(OverField())
                     .accessibilityIdentifier("project.begin.failed")
             }

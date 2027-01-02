@@ -210,7 +210,11 @@ struct StartComputerRow: View {
 extension SessionViewModel {
     func learnStart(on id: String) async {
         guard demo == nil, let computer = fleet.model(id) else { return }
-        await learnHello(computer)
+        // Without it New project cannot say whether it needs a goal: a lost answer is asked for again.
+        for _ in 0 ..< 5 where computer.hello == nil && !Task.isCancelled {
+            await learnHello(computer)
+            if computer.hello == nil { try? await Task.sleep(for: .seconds(3)) }
+        }
     }
 }
 

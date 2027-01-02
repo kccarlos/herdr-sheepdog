@@ -70,15 +70,12 @@ struct NewAgentSheet: View {
             }
             .navigationDestination(for: NewAgentOptions.Project.self) { project in
                 if case let .loaded(view) = load, let computer, let draft {
-                    NewAgentKindStep(project: project, spaces: view, computer: computer, draft: draft) { paneID in
+                    NewAgentKindStep(project: project, spaces: view, computer: computer, draft: draft) { paneID, turn in
                         // The sheet closes, then the agent's window
                         // opens (a push under a closing sheet is lost).
-                        if let paneID {
-                            let window: WindowRequest = computer == model.currentComputerID ? .newAgent(paneID) : .remoteAgent(paneID, computer: computer)
-                            model.presentation.dismiss(then: .openWindow(window))
-                        } else {
-                            dismiss()
-                        }
+                        // A sheet that came up since stays.
+                        let window: WindowRequest? = paneID.map { computer == model.currentComputerID ? .newAgent($0) : .remoteAgent($0, computer: computer) }
+                        model.presentation.finish(.newAgent, turn: turn, then: window)
                     }
                 }
             }
@@ -95,7 +92,7 @@ struct NewAgentSheet: View {
             computer = model.firstComputer(.agent)
             draft = model.agentDrafts.newAgent(computer: computer ?? model.currentComputerID)
         }
-        .onChange(of: computer) { old, new in if let old, old != new { leave() } }
+        .onChange(of: computer) { if let draft, draft.target != computer { leave(draft) } }
         .task(id: reading) {
             // Spaces that were read stay while the computer is away. `reading`: what it was started for, not
             // what came since, which has a task of its own.
@@ -108,11 +105,10 @@ struct NewAgentSheet: View {
 
     /// Another computer was chosen, or this one is not paired any more: the words stay, without the files
     /// that only the other one has.
-    private func leave() {
+    private func leave(_ words: PromptDraft) {
         path = NavigationPath()
         load = .loading
-        draft?.text = Attachments.withoutNewUploads(draft?.text ?? "")
-        if let computer, draft?.text.trimmedOrNil == nil { draft = model.agentDrafts.newAgent(computer: computer) }
+        draft = model.agentDrafts.newAgent(words, for: computer)
     }
 
     @ViewBuilder private var content: some View {
@@ -293,10 +289,12 @@ private struct NewAgentKindStep: View {
     let computer: String
     /// The first prompt, kept until it is sent (`AgentDrafts`).
     let draft: PromptDraft
-    /// Started: the new pane to open (nil in the demo or without one).
-    let started: (String?) -> Void
+    /// Started: the new pane to open (nil in the demo or without one), and the turn of the sheet
+    /// (`PresentationCoordinator`) that started it.
+    let started: (String?, Int) -> Void
 
     @EnvironmentObject private var model: SessionViewModel
+    @Environment(\.dynamicTypeSize) private var textSize
     @AppStorage("newAgent.lastKind") private var lastKind = "claude"
     @State private var kind = ""
     @State private var modelChoice = AgentModelChoice()
@@ -341,6 +339,14 @@ private struct NewAgentKindStep: View {
         return !inWorktree || AgentAction.validBranch(branch)
     }
 
+    /// It is being started here: nothing can be chosen for a second one until the answer.
+    private var isBusy: Bool {
+        switch phase {
+        case .starting, .started: true
+        case .editing, .failed: false
+        }
+    }
+
     private var isFailure: Bool {
         if case .failed = phase { return true }
         return false
@@ -350,7 +356,7 @@ private struct NewAgentKindStep: View {
         Form {
             Group {
                 Section {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 8)], spacing: 8) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: textSize.isAccessibilitySize ? 260 : 140), spacing: 8)], spacing: 8) {
                         ForEach(spaces.kinds, id: \.kind) { k in
                             kindTile(k)
                         }
@@ -440,6 +446,15 @@ private struct NewAgentKindStep: View {
         .navigationTitle(project.name)
         .navigationSubtitle(computerName)
         .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(isBusy)
+        .toolbar {
+            if isBusy {
+                ToolbarItem(placement: .cancellationAction) {
+                    // It starts all the same, and is in the list then.
+                    Button("Close") { model.presentation.dismiss(.newAgent) }.tint(Theme.primaryText).accessibilityIdentifier("newAgent.close")
+                }
+            }
+        }
         .safeAreaInset(edge: .bottom) { startBar }
         .onAppear {
             if kind.isEmpty {
@@ -472,7 +487,7 @@ private struct NewAgentKindStep: View {
             upload: { data, fileName, type in
                 try await model.uploadAttachment(computer: computer, paneID: nil, data: data, fileName: fileName, mimeType: type)
             },
-            onAttached: { reply in draft.text = Attachments.inserting(reply.path, into: draft.text) },
+            onAttached: { reply in draft.attach(reply.path, on: computer) },
             onBusy: { attaching = $0 },
             identifier: "newAgent.attach"
         )
@@ -519,17 +534,20 @@ private struct NewAgentKindStep: View {
                 Text(String(k.name.prefix(1)))
                     .font(.headline.weight(.bold))
                     .fontDesign(.rounded)
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     .foregroundStyle(selected ? Theme.onAccent : Theme.ink)
                     .frame(width: 32, height: 32)
                     .background(Circle().fill(selected ? Color.accentColor : Theme.fill))
                 Text(k.name)
                     .font(.body.weight(selected ? .semibold : .regular))
                     .foregroundStyle(Theme.ink)
-                    .lineLimit(2)
+                    .lineLimit(textSize.isAccessibilitySize ? nil : 2)
+                    .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
                 if selected {
                     Image(systemName: "checkmark")
                         .font(.footnote.weight(.bold))
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                         .foregroundStyle(Theme.ink)
                 }
             }
@@ -587,7 +605,7 @@ private struct NewAgentKindStep: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("newAgent.error")
                 if let pane = error?.paneID {
-                    Button("Open the pane") { started(pane) }
+                    Button("Open the pane") { started(pane, model.presentation.turn) }
                         .accessibilityIdentifier("newAgent.openPane")
                 }
             }
@@ -638,6 +656,7 @@ private struct NewAgentKindStep: View {
         if attempt?.choices != choices { attempt = (choices, UUID().uuidString) }
         let attemptKey = attempt?.key
         let draft = draft
+        let turn = model.presentation.turn
         draft.sending(text)
         Task {
             do {
@@ -654,7 +673,7 @@ private struct NewAgentKindStep: View {
                 phase = .started(reply.spoken ?? "Started.")
                 Haptics.answered()
                 try? await Task.sleep(for: .milliseconds(reply.paneID?.isEmpty == false ? 300 : 1400))
-                started(reply.paneID?.isEmpty == false ? reply.paneID : nil)
+                started(reply.paneID?.isEmpty == false ? reply.paneID : nil, turn)
             } catch let error as AgentStartError {
                 draft.finished(text, arrived: false)
                 attempt = nil
