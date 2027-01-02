@@ -15,8 +15,9 @@ export function markOf(heads, was = {}) {
   return asks ? ['needs_you', words(asks, 'needs you', 'need you')] : waits > 0 ? ['pause', words(waits, 'waits for you', 'wait for you')] : fresh ? ['checked', words(fresh, 'is new', 'are new')] : null;
 }
 
-/** Puts the sign before the words of a link. heads: nothing when this computer has no projects. */
-export function showMark(link, heads) {
+/** Puts the sign before the words of a link. heads: nothing when this computer has no projects.
+ * corner: a place on the button of the menu that hides the link; what waits for you shows there too. */
+export function showMark(link, heads, corner) {
   link.hidden = !heads;
   const mark = markOf(heads || [], seen()), key = String(mark);
   if (link.dataset.mark === key) return;
@@ -24,4 +25,7 @@ export function showMark(link, heads) {
   link.dataset.mark = key;
   link.innerHTML = (mark ? sign(mark[0]) : '') + link.dataset.words;
   if (mark) link.setAttribute('aria-label', 'Projects, ' + mark[1]); else link.removeAttribute('aria-label');
+  if (!corner) return;
+  const waits = mark && mark[0] !== 'checked'; // news can wait until the menu is open
+  corner.innerHTML = waits ? sign(mark[0]) + `<span class="sr">, projects: ${mark[1]}</span>` : ''; // after the button's own "More"
 }

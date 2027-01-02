@@ -25,6 +25,7 @@ svg.g-right, svg.g-down { width: 13px; height: 13px; stroke-width: 2.4; color: v
 .s-needs_you { --c: var(--act); } .s-needs_you .in { stroke: var(--ink); stroke-width: 1.9; }
 .s-returned, .s-checked { --c: var(--done); }
 .s-failed { --c: var(--danger); }
+.s-starting .track { stroke: var(--muted); stroke-width: 1.7; } /* nothing else is drawn in it */
 /* Only what works and has no steps turns. */
 .turns { animation: turn 1.6s linear infinite; }
 @keyframes turn { to { transform: rotate(360deg); } }
@@ -160,15 +161,15 @@ details.quiet { display: block; }
 .sg h2 { padding: 11px 14px 9px; font: 600 .8125rem/1.125rem var(--font-ui); color: var(--muted-deep); }
 .sgr { display: flex; align-items: stretch; min-height: 56px; border-top: 1px solid var(--line); }
 .sgr:first-child { border-top: 0; }
-.sgr.going > .sign { align-self: center; margin: 0 15px; }
-.tk { flex: none; display: flex; justify-content: center; width: 48px; padding-top: 13px; }
+.sgr.going > .sign { align-self: center; margin: 0 9px 0 15px; }
+.tk { flex: none; display: flex; justify-content: center; width: 42px; padding: 13px 0 0 6px; }
 .tk span { display: grid; place-items: center; width: 22px; height: 22px; border: 1.7px solid var(--muted); border-radius: 6px; color: var(--card); }
 .tk svg { width: 15px; height: 15px; stroke-width: 3; }
 .tk.on span { border-color: var(--fg); background: var(--fg); }
 .tk.no span { border-color: var(--outline); background: var(--code); }
 .tk:disabled { opacity: 1; }
 .tk:focus-visible, .sb:focus-visible { outline-offset: -3px; }
-.sb { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 10px; padding: 11px 12px 11px 0; }
+.sb { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 10px; padding: 11px 12px 11px 6px; } /* room for the ring of the focus */
 .sb.bare { padding-left: 14px; }
 .sb b, .sl, .sb small { display: block; }
 .sb b { font-size: 1rem; line-height: 1.375rem; }
@@ -195,7 +196,7 @@ details.quiet { display: block; }
 .held-row > .mu { margin-top: 6px; font-size: .8125rem; }
 .hint { max-width: 100%; font-size: .8125rem; line-height: 1.125rem; color: var(--muted); }
 .begin { max-width: 100%; }
-.begin h2 { font-size: 1.25rem; line-height: 1.625rem; font-weight: 600; }
+.begin h2 { color: var(--fg); font-size: 1.25rem; line-height: 1.625rem; font-weight: 600; }
 .begin p { margin-top: 6px; color: var(--muted); font-size: .9375rem; line-height: 1.25rem; }
 .starters { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
 .works { font-size: .8125rem; line-height: 1.125rem; color: var(--muted); }
@@ -513,3 +514,11 @@ details.quiet { display: block; }
 @media (max-height: 420px) { .talkbox { min-height: 72px; } }
 @media (max-height: 480px) and (max-width: 1099.98px) { body:has(.pj:is([data-v=project], [data-v=new]):not([hidden], .alone)) > .site { display: none; } }
 @media (prefers-reduced-motion: reduce) { .came > * { animation: none; } }
+/* Large text in a narrow window: a name takes the whole line, and what belongs to it the next. */
+@container (max-width: 15rem) {
+  .lr { flex-wrap: wrap; gap: 0 10px; padding-block: 6px; }
+  .lr b { flex: 1 0 calc(100% - 28px); white-space: normal; overflow-wrap: anywhere; }
+  .lr b + span { margin-left: 28px; }
+  .where { flex-wrap: wrap; }
+  .where .folder { flex: 1 0 100%; }
+}

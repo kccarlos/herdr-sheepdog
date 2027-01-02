@@ -769,7 +769,7 @@ const startWord = () => ($('goal').value.trim() ? 'Start' : 'Create'); // with w
 
 const refuse = (at, r) => {
   for (const x of ['goal', 'folder', 'more']) $(x + '-error').innerHTML = x === at ? html.refusalHTML(r, folder(), state.heads) : '';
-  $('goalbox').classList.toggle('wrong', at === 'goal');
+  $('goalbox').classList.toggle('wrong', at === 'goal' && r.code === 'bad_input'); // ten open projects are not its fault
   $('folderbox').classList.toggle('wrong', at === 'folder');
   if (at === 'more') $('more').open = true;
   if (at) $(at + '-error').scrollIntoView({ block: 'nearest' });
@@ -789,7 +789,7 @@ async function start() {
   busy = '';
   if (!r.lost) startKey = { sent: '', key: '' };
   if (r.needsPairing) { fromForm = true; paint(); return $('pair-code').focus(); }
-  if (r.error) { refuse(html.fieldOfRefusal(r.code), r.lost ? { error: `${host()} did not answer.`, fix: `Press ${startWord()} again: it never makes the same project twice.` } : r); return paint(); }
+  if (r.error) { refuse(html.fieldOfRefusal(r.code), r.lost ? { lost: true, error: `${host()} did not answer.`, fix: `Press ${startWord()} again: it never makes the same project twice.` } : r); return paint(); }
   fromForm = false;
   store('local', 'sheepdog.projects.folder', body.folder);
   store('session', 'projects.goal', '');
@@ -1131,6 +1131,7 @@ refresh().then(() => {
   const first = html.sorted(state.heads)[0];
   if (route.page === 'list' && wide.matches && first) { history.replaceState(null, '', '#' + enc(first.id)); go(); there = false; }
   if (route.page === 'list' && state.listRead && !state.heads.length && !state.archived.length) openForm().then(() => $('name').focus({ preventScroll: true }));
+  if (!$('new').hidden && route.page === 'new' && (document.activeElement || document.body) === document.body) $('name').focus({ preventScroll: true }); // it was hidden when the page came
   read('/api/push/status').then((r) => r.json()).then((p) => { phones = p.enabled ? p.devices : 0; paint(); }).catch(() => {});
 });
 go();

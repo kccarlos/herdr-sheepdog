@@ -28,15 +28,16 @@ async function boot(t, net, hash) {
   const els = {}, kept = {}, ticks = [];
   let signedIn = false;
   net.posts = [];
+  net.focused = []; // with whether the form was hidden then
   const reply = (status, body) => ({ ok: status < 300, status, json: async () => body });
   const at = new URL('http://127.0.0.1:7777/projects' + hash);
-  const win = el(), doc = { ...el(), body: el(), documentElement: el(), getElementById: (id) => (els[id] ||= el()), createElement: el };
+  const win = el(), doc = { ...el(), body: el(), documentElement: el(), getElementById: (id) => (els[id] ||= Object.assign(el(), { focus: () => net.focused.push([id, els.new?.hidden]) })), createElement: el };
   const fetch = async (url, init = {}) => {
     const path = String(url);
     if (path === '/api/auth/challenge') return reply(200, { daemon_id: 'D1', nonce: 'n' });
     if (path === '/api/auth/session') { signedIn = true; return reply(200, {}); }
     if (init.method) { net.posts.push([path, JSON.parse(init.body)]); return reply(...await net.answer(path)); }
-    if (path === '/api/hello') return reply(200, { computer: { id: 'D1', name: 'Mac' } });
+    if (path === '/api/hello') return reply(200, { computer: { id: 'D1', name: net.host || 'Mac' } });
     if (path === '/api/state') return reply(200, { projects: net.views, agents: [], questions: net.questions || [] });
     if (path === '/api/projects') return reply(200, { projects: net.views, archived: [] });
     if (/^\/api\/pending\/.*\/edit$/.test(path)) return reply(200, net.full);
@@ -261,6 +262,29 @@ test('a folder is enough to create a project, and a goal goes along when there i
   page.els.kind.value = 'claude';
   await create();
   assert.deepEqual(net.posts.map(([path, { folder, goal }]) => [path, folder, goal]), [['/api/projects', '/g', undefined], ['/api/projects', '/g', 'Move it']]);
+});
+
+test('the form that is opened by its address has the focus in Name once it can be seen', async (t) => {
+  const net = { views: [project('pb')] };
+  await boot(t, net, '#new');
+  assert.deepEqual(net.focused.at(-1), ['name', false]);
+});
+
+test('a refusal is red at the goal only when the goal is wrong, and keeps the name of the computer', async (t) => {
+  const net = { views: [project('pb')], host: 'vm', answer: () => [409, { code: 'too_many_projects', error: 'Ten projects are open.' }] };
+  const page = await boot(t, net, '#new'), create = async () => { page.els.new.on.submit({ preventDefault() {} }); await page.settle(); };
+  page.els.folder.value = '/g';
+  const red = () => page.els.goalbox.classList.contains('wrong'), says = () => page.els['goal-error'].innerHTML;
+  await create();
+  assert.match(says(), /Ten projects are open\./);
+  assert.equal(red(), false);
+  net.answer = () => [400, { code: 'bad_input', error: 'A goal has at most 4000 characters.' }];
+  await create();
+  assert.equal(red(), true);
+  net.answer = () => Promise.reject(new Error('gone'));
+  await create();
+  assert.match(says(), />vm did not answer\./);
+  assert.equal(red(), false);
 });
 
 // Catches: a starter that sends other words than the app, or twice.

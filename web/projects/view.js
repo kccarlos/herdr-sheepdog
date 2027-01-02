@@ -294,10 +294,11 @@ export function guessFolder(places, name, used) {
 /** At which field of the form a refusal stands. */
 export const fieldOfRefusal = (code) => ({ folder: 'folder', folder_taken: 'folder', factory_running: 'folder', not_kind: 'more' }[code] || 'goal');
 
-/** A refusal with its way out. heads: to open the project that has the folder. */
-export function refusalHTML({ code, error, fix }, folder, heads = []) {
+/** A refusal with its way out. lost: no answer came, and error begins with the
+ * computer's name, as it is written. heads: to open the project that has the folder. */
+export function refusalHTML({ code, error, fix, lost }, folder, heads = []) {
   const there = code === 'folder_taken' && heads.find((h) => h.folder === folder);
-  return `${sign('failed')}<div><p class="t">${esc(code === 'factory_running' ? 'Already a factory project.' : sentence(error))}</p>${code === 'factory_running' ? para(sentence(error)) : ''}${code === 'folder_taken' ? '<p>Two leads in one folder would undo each other’s work.</p>' : ''}${para(fix && sentence(fix))}`
+  return `${sign('failed')}<div><p class="t">${esc(code === 'factory_running' ? 'Already a factory project.' : lost ? error : sentence(error))}</p>${code === 'factory_running' ? para(sentence(error)) : ''}${code === 'folder_taken' ? '<p>Two leads in one folder would undo each other’s work.</p>' : ''}${para(fix && sentence(fix))}`
     + (there ? link(projectHref(there.id), 'Open ' + esc(there.name), 'act') : code === 'too_many_projects' ? link('/projects', 'Show the projects', 'act') : '') + '</div>';
 }
 
