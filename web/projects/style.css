@@ -396,7 +396,7 @@ body:has(#call-else > #vc:not([hidden])) #detail-foot { padding-bottom: 12px; } 
   #detail .shead { padding-right: 20px; }
   #detail-title { padding-top: 6px; }
 }
-.part ul.dots { padding-left: 18px; list-style: disc; }
+.part ul.dots { padding-left: 1.125rem; list-style: disc; }
 .copy { margin-top: 6px; }
 .part { display: flex; flex-direction: column; gap: 6px; margin-top: 23px; }
 #sheet-body > .part:first-child { margin-top: 8px; }
