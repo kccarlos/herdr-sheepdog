@@ -24,6 +24,13 @@ final class ProjectBeginningTests: XCTestCase {
         XCTAssertFalse(ProjectHead(id: "p", name: "P").notStarted, "an older Sheepdog never says it")
     }
 
+    /// Catches a lead that is asked to suggest threads on a computer that cannot show them.
+    func testTheFirstWordsAreWhatTheComputerCanDo() {
+        XCTAssertTrue(ProjectBeginning.Starter.recentWork.words(suggests: true).hasSuffix("then suggest up to three things; start nothing yet."))
+        XCTAssertTrue(ProjectBeginning.Starter.recentWork.words(suggests: false).hasSuffix("ask me which to start."))
+        XCTAssertEqual(ProjectBeginning.Starter.plan.words(suggests: true), ProjectBeginning.Starter.plan.words(suggests: false))
+    }
+
     /// Catches a page that stays empty, or turns empty again, while the first message starts the lead.
     func testTheFirstMessageStartsTheLead() throws {
         let head = try detail().head

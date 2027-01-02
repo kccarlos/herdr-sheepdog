@@ -12,6 +12,8 @@ public struct ProjectListItem: Equatable, Identifiable, Sendable {
     public let isOffline: Bool
 
     public var id: String { "\(computerID)|\(head.id)" }
+    /// It waits for the owner, though nothing is asked: a tap lets it go on.
+    public var waitsForYou: Bool { !isOffline && head.place() == .you }
     public var sign: ProjectSign { isOffline ? .idle : ProjectSign(head, isNew: isNew) }
 
     public init(computerID: String, computerName: String? = nil, head: ProjectHead, isNew: Bool = false, isOffline: Bool = false) {
@@ -40,7 +42,7 @@ public struct ProjectsList: Equatable, Sendable {
 
     public init() {}
 
-    /// In the daemon's order, one computer after the other: a list that is read at a glance must not move.
+    /// What waits for the owner first, then what works, then the rest, over all computers.
     @MainActor
     public init(_ computers: [ComputerModel], namesComputers: Bool, seen: ProjectsSeen) {
         for computer in computers where computer.projects.isOffered {
@@ -55,6 +57,26 @@ public struct ProjectsList: Equatable, Sendable {
             }
             archived += computer.projects.archived.map(item)
         }
+        needsYou = Self.sorted(needsYou)
+        others = Self.sorted(others)
+    }
+
+    /// What works keeps its place: its last event is always a moment ago, and a list that is read at a
+    /// glance must not move.
+    static func sorted(_ items: [ProjectListItem], now: Date = Date()) -> [ProjectListItem] {
+        func place(_ item: ProjectListItem) -> Int {
+            if item.isOffline { return 3 }
+            switch item.head.place(at: now) {
+            case .you: return item.head.asksYou ? 0 : 1
+            case .working: return 2
+            case .rest: return 3
+            }
+        }
+        return items.enumerated().map { (place: place($0.element), index: $0.offset, item: $0.element) }.sorted { a, b in
+            if a.place != b.place { return a.place < b.place }
+            let (first, second) = (a.item.head.lastAt ?? .distantPast, b.item.head.lastAt ?? .distantPast)
+            return a.place == 2 || first == second ? a.index < b.index : first > second
+        }.map { $0.item }
     }
 
     public var all: [ProjectListItem] { needsYou + others }

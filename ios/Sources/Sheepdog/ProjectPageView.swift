@@ -22,7 +22,7 @@ struct ProjectPageView: View {
     static let wide: CGFloat = 960
 
     enum Sheet: Identifiable, Hashable {
-        case thread(String), notes, settings
+        case thread(String), suggestion(String), notes, settings
 
         var id: Self { self }
     }
@@ -148,11 +148,18 @@ struct ProjectPageView: View {
     private var conversation: some View {
         VStack(spacing: 0) {
             if model.notices.banner != nil { SessionBanners().padding(.top, 8) }
-            if !inText, !showsColumn, !page.isEmpty { line }
+            if !page.isEmpty, let offline = model.offlineLine(route.computerID) {
+                OfflineBar(line: offline, asOf: model.offline.flock(route.computerID)?.asOf,
+                           open: route.computerID == model.currentComputerID ? { model.presentation.present(.connection) } : nil) { model.perform($0, on: route.computerID) }
+            } else if !inText, !showsColumn, !page.isEmpty {
+                line
+            }
             ZStack(alignment: .top) {
                 Group {
                     if page.isEmpty, let head = page.head {
-                        EmptyProjectView(head: head, computerName: page.computer?.name ?? "", canSend: trouble == nil) { page.send($0.words) }
+                        EmptyProjectView(head: head, computerName: page.computer?.name ?? "", canSend: trouble == nil) {
+                            page.send($0.words(suggests: page.computer?.facts.offers(Projects.suggestFeature) == true))
+                        }
                     } else {
                         text
                     }
@@ -248,7 +255,9 @@ struct ProjectPageView: View {
         let page = page
         return ProjectRowActions(
             openThread: { sheet = .thread($0) },
-            openThreads: { showThreads(true) },
+            openSuggestion: { sheet = .suggestion($0) },
+            tick: { page.tick($0, $1) },
+            start: { page.start($0) },
             openTerminal: { openTerminal(of: $0) },
             leadTerminal: {
                 guard let run = page.head?.lead.run, page.pane(of: run) != nil else { return nil }
@@ -544,15 +553,37 @@ struct ProjectPageView: View {
     @ViewBuilder private func presented(_ sheet: Sheet) -> some View {
         switch sheet {
         case let .thread(id):
-            ProjectThreadSheet(page: page, threadID: id) { mode in
-                afterSheet = { open(id, mode) }
-                self.sheet = nil
+            threadSheet(id)
+        case let .suggestion(id):
+            // Started from here, its page becomes the thread's.
+            if page.startedHere.contains(id), let run = ProjectBrief.find(id, in: page.detail)?.item.run, page.detail?.thread(run) != nil {
+                threadSheet(run)
+            } else {
+                ProjectBriefSheet(page: page, itemID: id, write: { words in
+                    afterSheet = { begin(words) }
+                    self.sheet = nil
+                }, openThread: { self.sheet = .thread($0) })
             }
         case .notes:
             ProjectNotesSheet(page: page) { self.sheet = .thread($0) }
         case .settings:
             ProjectSettingsSheet(page: page)
         }
+    }
+
+    private func threadSheet(_ id: String) -> some View {
+        ProjectThreadSheet(page: page, threadID: id, open: { mode in
+            afterSheet = { open(id, mode) }
+            sheet = nil
+        }, close: { sheet = nil })
+    }
+
+    /// A message about a suggestion: the words before what is in the field already.
+    private func begin(_ words: String) {
+        page.stopWriting()
+        voiceBar = false
+        if let draft = page.draft { draft.text = words + draft.text }
+        focused = true
     }
 
     private var gone: some View {
@@ -697,13 +728,12 @@ struct ProjectThreadRows: View {
                 .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
         }
         ForEach(threads) { thread in
-            let question = page.computer?.questions.first { $0.id == thread.questionID }
             Button { open(thread.id) } label: {
                 HStack(spacing: 10) {
                     ProjectSignView(sign: ProjectSign(thread))
                     VStack(alignment: .leading, spacing: 1) {
                         Text(thread.title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
-                        Text(thread.line(question: question))
+                        Text(thread.line)
                             .font(.footnote.weight(thread.status == .waiting ? .medium : .regular))
                             .foregroundStyle(thread.status == .waiting ? Theme.blockedText : Theme.muted)
                     }
@@ -718,7 +748,7 @@ struct ProjectThreadRows: View {
             .buttonStyle(UndimmedButtonStyle())
             .accessibilityElement(children: .combine)
             .accessibilityLabel("Open the thread \(thread.title)")
-            .accessibilityValue(thread.line(question: question))
+            .accessibilityValue(thread.line)
             .accessibilityIdentifier("project.thread.\(thread.id)")
         }
     }

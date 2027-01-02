@@ -62,17 +62,58 @@ final class ProjectRowsTests: XCTestCase {
         XCTAssertEqual(page.rows.first, .user(AgentChatItem(id: "goal", line: 0, kind: .user, text: story.detail.goal), text: story.detail.goal, isOpen: nil))
         XCTAssertFalse(page.rows.contains { if case .notice = $0 { true } else { false } }, "what Sheepdog tells the lead is an event already")
         XCTAssertEqual(projectRows(page.rows).map(\.words), [
-            "Started Build the new theme", "Build the new theme", "Started 2 threads", "Check the links", "1 result went with it",
-            "A fresh lead from here", "Started 2 threads", "You added a note.", "Try the contact form asked the lead", "The lead is working",
+            "Build the new theme: Done", "Build the new theme", "Check the links: Returned, New header: Needs you", "Check the links", "1 result went with it",
+            "A fresh lead from here", "Check the pictures: 1 of 2, Try the contact form: Waits for the lead", "You added a note.", "Try the contact form asked the lead", "The lead is working",
         ])
     }
 
     /// Catches three rows for three starts when the lead's own commands stand between them.
     func testStartsInARowAreOneRow() {
         let starts = (1 ... 3).map { ProjectEvent(n: Int64($0), at: at($0), kind: .started, run: "t\($0)", say: "T\($0) started.") }
-        let made = rows([said(1, "Three threads.", 0), step(2, 1), step(3, 2), step(4, 3), said(5, "Done.", 5)], starts)
+        let threads = (1 ... 3).map { ProjectThread(id: "t\($0)", title: "T\($0)") }
+        let made = rows([said(1, "Three threads.", 0), step(2, 1), step(3, 2), step(4, 3), said(5, "Done.", 5)], starts, threads: threads)
         XCTAssertEqual(made.map(\.id), ["prose.1.0", "steps.2", "project.1", "prose.5.0"])
-        XCTAssertEqual(projectRows(made), [.started(n: 1, titles: ["T1", "T2", "T3"])])
+        XCTAssertEqual(projectRows(made), [.live(id: "1", ProjectLive(threads: threads))])
+    }
+
+    /// Catches a thread that is too old to be in the record and is lost, or a row of it that opens nothing.
+    func testAStartOfAThreadNobodyKnowsIsASentence() {
+        let starts = (1 ... 3).map { ProjectEvent(n: Int64($0), at: at($0), kind: .started, run: "t\($0)", say: "T\($0) started.") }
+        let known = [ProjectThread(id: "t1", title: "T1"), ProjectThread(id: "t3", title: "T3")]
+        XCTAssertEqual(projectRows(rows([], starts, threads: known)),
+                       [.live(id: "1", ProjectLive(threads: [known[0]])), .aside(n: 2, say: "T2 started."), .live(id: "3", ProjectLive(threads: [known[1]]))])
+    }
+
+    /// Catches rows of old work that fill the page after the owner went on, and a line that hides what still runs.
+    func testThreadsThatAreOverFoldOnceTheOwnerWrote() {
+        func thread(_ id: String, _ status: ProjectThread.Status, checked: Bool = false, result: Bool = true) -> ProjectThread {
+            ProjectThread(id: id, title: id, status: status, result: result ? ProjectResult(text: "Done.") : nil, checked: checked ? .init() : nil)
+        }
+        func live(_ threads: [ProjectThread], wrote: Bool = true, open: Set<String> = []) -> ProjectLive? {
+            let starts = threads.enumerated().map { ProjectEvent(n: Int64($0.offset + 1), at: at(1), kind: .started, run: $0.element.id) }
+            let made = rows([said(1, "Two.", 0)] + (wrote ? [said(2, "Thanks.", 9, by: .user)] : []), starts, threads: threads, open: open)
+            for case let .live(_, live) in projectRows(made) { return live }
+            return nil
+        }
+        let done = [thread("a", .returned, checked: true), thread("b", .closed, checked: true)]
+        XCTAssertNil(live(done, wrote: false)?.folded)
+        XCTAssertEqual(live(done)?.folded?.words, "2 threads, all done")
+        XCTAssertEqual(live(done)?.shown, [])
+        XCTAssertEqual(live(done, open: ["project.1"])?.shown, done)
+        XCTAssertEqual(live([done[0], thread("c", .returned)])?.folded?.words, "2 threads, all returned")
+        let bad = live([done[0], thread("c", .silent, result: false)])?.folded
+        XCTAssertEqual(bad?.words, "2 threads, 1 did not finish")
+        XCTAssertEqual(bad?.sign, .failed)
+        XCTAssertNil(live([done[0], thread("c", .working, result: false)])?.folded, "one still runs")
+        XCTAssertNil(live([done[0]])?.folded, "one row is as short as the line")
+    }
+
+    /// Catches "1 more" in place of the one row it hides.
+    func testManyThreadsShowThreeAndTheRestOnATap() {
+        func live(_ count: Int, isOpen: Bool = false) -> ProjectLive { ProjectLive(threads: (0 ..< count).map { ProjectThread(id: "\($0)", title: "T") }, isOpen: isOpen) }
+        XCTAssertEqual([live(4).shown.count, live(4).more], [4, 0])
+        XCTAssertEqual([live(5).shown.count, live(5).more], [3, 2])
+        XCTAssertEqual([live(5, isOpen: true).shown.count, live(5, isOpen: true).more], [5, 0])
     }
 
     func testAnAnsweredQuestionIsOneRow() {

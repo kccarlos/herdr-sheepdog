@@ -22,6 +22,16 @@ struct ProjectSignView: View {
                     .rotationEffect(.degrees(-90))
                     .frame(width: 15 * unit, height: 15 * unit)
                     .animation(reduceMotion ? nil : Theme.ease, value: share)
+            case .turning:
+                ring(Theme.line, 15, 2.6)
+                TurningArc(unit: unit)
+            case .starting:
+                ring(Theme.line, 15, 2.6)
+            case .lead:
+                mark(Self.bubble, Theme.muted, 1.6)
+            case .pause:
+                ring(Theme.muted, 16, 1.6)
+                mark(Self.bars, Theme.muted, 1.8)
             case .needsYou:
                 Circle().fill(Theme.blocked).frame(width: 18 * unit, height: 18 * unit)
                 Image(systemName: "questionmark").font(.system(size: 11 * unit, weight: .heavy)).foregroundStyle(Theme.onBlocked)
@@ -62,7 +72,32 @@ struct ProjectSignView: View {
     }
 
     private static let tick = [[CGPoint(x: 6.6, y: 10.3), CGPoint(x: 8.9, y: 12.6), CGPoint(x: 13.4, y: 7.7)]]
+    private static let bubble = [[CGPoint(x: 3.5, y: 4.5), CGPoint(x: 16.5, y: 4.5), CGPoint(x: 16.5, y: 13.5), CGPoint(x: 9, y: 13.5),
+                                  CGPoint(x: 5.5, y: 16.5), CGPoint(x: 5.5, y: 13.5), CGPoint(x: 3.5, y: 13.5), CGPoint(x: 3.5, y: 4.5)]]
+    private static let bars = [[CGPoint(x: 8, y: 7.3), CGPoint(x: 8, y: 12.7)], [CGPoint(x: 12, y: 7.3), CGPoint(x: 12, y: 12.7)]]
     private static let cross = [[CGPoint(x: 7.3, y: 7.3), CGPoint(x: 12.7, y: 12.7)], [CGPoint(x: 12.7, y: 7.3), CGPoint(x: 7.3, y: 12.7)]]
+}
+
+/// Work that nobody can measure: a quarter of the ring goes round. It stands still with Reduce Motion.
+private struct TurningArc: View {
+    let unit: CGFloat
+    @State private var turns = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var isStill: Bool { reduceMotion || debugNoAnimations }
+
+    var body: some View {
+        Circle()
+            .trim(from: 0, to: 0.25)
+            .stroke(Theme.working, style: StrokeStyle(lineWidth: 2.6 * unit, lineCap: .round))
+            .rotationEffect(.degrees(turns ? 270 : -90))
+            // Only the turn: where the sign stands moves with its row.
+            .animation(turns ? .linear(duration: 1.4).repeatForever(autoreverses: false) : nil, value: turns)
+            .frame(width: 15 * unit, height: 15 * unit)
+            .onAppear { turns = !isStill }
+            .onDisappear { turns = false }
+            .onChange(of: reduceMotion) { turns = !isStill }
+    }
 }
 
 /// Lines on a square of 20.
@@ -128,9 +163,30 @@ struct ProjectPillStyle: ButtonStyle {
     }
 }
 
+/// The one button a page is about: dark, and grey while it cannot be used.
+struct ProjectStartStyle: ButtonStyle {
+    /// As wide as its room; else as wide as its words.
+    var isWide = true
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        configuration.label
+            .font(.callout.weight(.semibold))
+            .foregroundStyle(isEnabled ? Theme.surface : Theme.mutedOnFill)
+            .multilineTextAlignment(.center)
+            .padding(.horizontal, 22)
+            .padding(.vertical, 10)
+            .frame(maxWidth: isWide ? .infinity : nil, minHeight: 44)
+            .background(shape.fill(isEnabled ? Theme.ink : Theme.fill))
+            .contentShape(shape)
+            .opacity(configuration.isPressed ? 0.7 : 1)
+    }
+}
+
 #if DEBUG
 #Preview("Signs") {
-    let signs: [ProjectSign] = [.needsYou, .working(0), .working(0.6), .returned, .checked, .failed, .stopped, .quiet, .gone, .idle]
+    let signs: [ProjectSign] = [.needsYou, .pause, .starting, .turning, .lead, .working(0), .working(0.6), .returned, .checked, .failed, .stopped, .quiet, .gone, .idle]
     HStack(spacing: 12) {
         ForEach(Array(signs.enumerated()), id: \.offset) { ProjectSignView(sign: $0.element) }
     }

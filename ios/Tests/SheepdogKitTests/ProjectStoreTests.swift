@@ -239,6 +239,29 @@ final class ProjectStoreTests: XCTestCase {
         XCTAssertEqual(outbox.unsent, [])
     }
 
+    /// Catches a start that goes out again by itself after a lost answer: two agents would do the same work.
+    func testAStartWithoutAnAnswerIsNeverSentAgain() async throws {
+        await online()
+        // A daemon that honours the keys: every other act is tried once more there.
+        var hello = Hello(name: "sheepdog", version: "test", auth: "device", ws: "/ws", audio: .init(inHz: 16000, outHz: 24000, format: "pcm16le mono"))
+        hello.idempotencyKeys = true
+        model.hello = hello
+        daemon.failure = DaemonError.timedOut(endpoint: "home")
+        do {
+            try await store.act("p", .startSuggested(card: 2, ["s4", "s5"]))
+            XCTFail("there was no answer")
+        } catch {
+            XCTAssertTrue(ProjectCardState.isLost(error))
+        }
+        XCTAssertEqual(daemon.count("suggested.2"), 1)
+        let answered = await store.read("p")
+        XCTAssertFalse(answered, "nobody knows yet what became of it")
+        daemon.failure = nil
+        let again = await store.read("p")
+        XCTAssertTrue(again)
+        XCTAssertEqual(daemon.count("suggested.2"), 1)
+    }
+
     func testAProjectThatWentAwayIsSaidToBeGone() async {
         await online()
         daemon.failure = ProjectRefusal(status: 404, code: "unknown_project", message: "That project is not here any more.")

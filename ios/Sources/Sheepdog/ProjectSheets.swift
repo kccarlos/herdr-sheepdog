@@ -2,7 +2,7 @@ import SheepdogKit
 import SwiftUI
 
 /// A heading, and what stands under it, on a project's sheets and in its side column.
-private struct ProjectSection<Content: View>: View {
+struct ProjectSection<Content: View>: View {
     let title: String
     var symbol: String?
     var add: (() -> Void)?
@@ -37,38 +37,83 @@ private struct ProjectSection<Content: View>: View {
 }
 
 /// The title and the round ✕ of a project's sheet.
-private struct ProjectSheetFrame<Content: View, Foot: View>: View {
+struct ProjectSheetFrame<Content: View, Foot: View>: View {
     let title: String
     let id: String
     @ViewBuilder let content: () -> Content
     @ViewBuilder let foot: () -> Foot
     @Environment(\.dismiss) private var dismiss
 
+    @Environment(\.dynamicTypeSize) private var textSize
+
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 24, content: content)
-                    .padding(.horizontal, 20)
-                    .padding(.top, 4)
-                    .padding(.bottom, 24)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                // In the text, so that the longest name with the largest text is not cut.
+                Text(title)
+                    .font(.title2.weight(.bold))
+                    .fontDesign(.rounded)
+                    .foregroundStyle(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.trailing, textSize.isAccessibilitySize ? 0 : 44)
+                    .padding(.top, textSize.isAccessibilitySize ? 40 : 0)
+                    .accessibilityAddTraits(.isHeader)
+                content()
             }
-            .background(Theme.surface)
-            .safeAreaInset(edge: .bottom, spacing: 0, content: foot)
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button { dismiss() } label: { Image(systemName: "xmark") }
-                        .accessibilityLabel("Close this view")
-                        .accessibilityIdentifier("project.sheet.close")
-                }
+            .padding(.horizontal, 20)
+            .padding(.top, 24)
+            .padding(.bottom, 24)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .background(Theme.surface)
+        .safeAreaInset(edge: .bottom, spacing: 0, content: foot)
+        .overlay(alignment: .topTrailing) {
+            Button { dismiss() } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(Theme.ink)
+                    .frame(width: 30, height: 30)
+                    .background(Theme.fill, in: Circle())
+                    .frame(width: 44, height: 44)
+                    .contentShape(Circle())
             }
+            .buttonStyle(.plain)
+            .keyboardShortcut(.cancelAction)
+            .padding(.top, 16)
+            .padding(.trailing, 10)
+            .accessibilityLabel("Close this view")
+            .accessibilityIdentifier("project.sheet.close")
         }
         .tint(Theme.primaryText)
         .presentationDragIndicator(.visible)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(id)
+    }
+}
+
+/// The buttons of a project's sheet, and the sentence over them that says why.
+struct ProjectSheetFoot<Buttons: View>: View {
+    var note: String?
+    @ViewBuilder let buttons: () -> Buttons
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if let note {
+                Text(note)
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("project.sheet.note")
+            }
+            buttons()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 20)
+        .padding(.vertical, 12)
+        .background(Theme.surface)
+        .overlay(alignment: .top) { Rectangle().fill(Theme.line).frame(height: 1) }
     }
 }
 
@@ -81,6 +126,8 @@ struct ProjectThreadSheet: View {
     let threadID: String
     /// Closes the sheet and opens the thread's window.
     let open: (AgentWindowMode) -> Void
+    /// Closes the sheet: what needs the owner stands on the project's page.
+    let close: () -> Void
     @State private var stopping = false
     @State private var error: String?
     @Environment(\.dynamicTypeSize) private var textSize
@@ -94,12 +141,17 @@ struct ProjectThreadSheet: View {
     var body: some View {
         ProjectSheetFrame(title: thread?.title ?? "Thread", id: "project.threadSheet.\(threadID)") {
             if let thread {
-                headline(thread)
+                headline(thread).padding(.top, -18)
+                if let question = question(thread) { card(question, thread) }
                 if let result = thread.result {
                     returned(result, thread)
-                    asked(thread, muted: true)
+                    asked(thread)
+                } else if question(thread) != nil {
+                    // With a question, where it is comes before what it was asked.
+                    steps(thread)
+                    asked(thread)
                 } else {
-                    asked(thread, muted: false)
+                    asked(thread)
                     steps(thread)
                     why(thread)
                 }
@@ -118,12 +170,17 @@ struct ProjectThreadSheet: View {
 
     private func headline(_ thread: ProjectThread) -> some View {
         let words = thread.headline
+        let needsYou = thread.status == .waiting && !stopping
+        let asked = needsYou ? question(thread)?.createdAt.map { Agent.duration(Date().timeIntervalSince($0)) } : nil
+        let rest = [words.rest.trimmedOrNil, asked].compactMap { $0 }.joined(separator: " · ")
         return VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 10) {
-                ProjectSignView(sign: stopping ? .stopped : ProjectSign(thread))
-                (Text(stopping ? "Stopping…" : words.strong).fontWeight(.medium).foregroundStyle(Theme.ink)
-                    + Text(words.rest.isEmpty || stopping ? "" : " · \(words.rest)").foregroundStyle(Theme.muted))
+            if !needsYou { other }
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                ProjectSignView(sign: stopping ? .stopped : ProjectSign(thread)).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 }
+                (Text(stopping ? "Stopping…" : words.strong).fontWeight(needsYou ? .semibold : .medium).foregroundStyle(needsYou ? Theme.blockedText : Theme.ink)
+                    + Text(rest.isEmpty || stopping ? "" : " · \(rest)").foregroundStyle(Theme.muted))
                     .font(.subheadline)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("project.thread.status")
@@ -133,11 +190,53 @@ struct ProjectThreadSheet: View {
         }
     }
 
-    @ViewBuilder private func asked(_ thread: ProjectThread, muted: Bool) -> some View {
+    // MARK: - What needs the owner
+
+    private func question(_ thread: ProjectThread) -> PendingAction? {
+        thread.questionID.isEmpty ? nil : page.computer?.questions.first { $0.id == thread.questionID }
+    }
+
+    /// The same card as on the project's page: an answer here takes it away there.
+    private func card(_ question: PendingAction, _ thread: ProjectThread) -> some View {
+        let card = model.projectCard(question, name: thread.title, on: page.route.computerID)
+        let current = model.currentComputerID
+        return ApprovalCardView(
+            card: card, idPrefix: "project.thread.permission", hidesHead: true, computer: model.other(than: page.route.computerID),
+            answer: { model.answer(question: card.pending.id, options: $0, on: current) }
+        )
+        .modifier(StandsStill(mark: SettleMark(id: question.id)))
+        .padding(.horizontal, -8)
+    }
+
+    /// Something else waits for the owner, on the page behind this one.
+    @ViewBuilder private var other: some View {
+        if let ask = page.queue.first {
+            let words = switch ask {
+            case let .permission(_, run, title): run == nil ? "The lead needs you" : "\(title ?? "A thread") needs you"
+            case .decision: "The lead needs you"
+            }
+            Button(action: close) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    ProjectSignView(sign: .needsYou).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 }
+                    Text(words).font(.subheadline.weight(.semibold)).multilineTextAlignment(.leading)
+                    Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+                }
+                .foregroundStyle(Theme.blockedText)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(UndimmedButtonStyle())
+            .padding(.vertical, -8)
+            .accessibilityHint("Closes this view and shows it")
+            .accessibilityIdentifier("project.thread.other")
+        }
+    }
+
+    @ViewBuilder private func asked(_ thread: ProjectThread) -> some View {
         if !thread.brief.isEmpty {
             ProjectSection(title: "What the lead asked for") {
-                text(thread.brief, color: muted ? Theme.muted : Theme.ink)
-                ForEach(Array(thread.points.enumerated()), id: \.offset) { text($0.element, color: muted ? Theme.muted : Theme.ink) }
+                text(thread.brief)
+                ProjectPoints(points: thread.points)
             }
         }
     }
@@ -148,7 +247,7 @@ struct ProjectThreadSheet: View {
             ProjectSection(title: "Steps") {
                 ForEach(Array(thread.steps.enumerated()), id: \.offset) { index, step in
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
-                        ProjectSignView(sign: step.done ? .checked : index == now && thread.status.isOpen ? .working(0) : .idle)
+                        ProjectSignView(sign: step.done ? .checked : index == now && thread.status == .waiting ? .needsYou : .idle)
                             .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 }
                         Text(step.text)
                             .font(.subheadline.weight(index == now ? .semibold : .regular))
@@ -173,7 +272,7 @@ struct ProjectThreadSheet: View {
         ProjectSection(title: "It says") {
             Text(result.text).font(.body).foregroundStyle(Theme.ink).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("project.result.text")
-            ForEach(Array(result.points.enumerated()), id: \.offset) { text($0.element) }
+            ProjectPoints(points: result.points)
         }
         if !result.question.isEmpty { ProjectSection(title: "It asks the lead") { text(result.question) } }
         if !result.notDone.isEmpty {
@@ -181,16 +280,8 @@ struct ProjectThreadSheet: View {
                 ForEach(Array(result.notDone.enumerated()), id: \.offset) { text($0.element) }
             }
         }
-        ProjectSection(title: "Checked by the lead") {
-            if let checked = thread.checked {
-                text(checked.text.isEmpty ? "Yes" : checked.text)
-            } else {
-                HStack(spacing: 8) {
-                    ProjectSignView(sign: .quiet)
-                    text("Not yet")
-                }
-                .accessibilityElement(children: .combine)
-            }
+        if let checked = thread.checked {
+            ProjectSection(title: "Checked by the lead") { text(checked.text.isEmpty ? "Yes" : checked.text) }
         }
         files(result)
         links(result)
@@ -272,7 +363,7 @@ struct ProjectThreadSheet: View {
 
     private func buttons(_ thread: ProjectThread) -> some View {
         let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
-        return layout {
+        return ProjectSheetFoot(note: thread.endNote) { layout {
             Button { open(.chat) } label: { Label("Chat", systemImage: "bubble.left") }
                 .disabled(agent == nil)
                 .accessibilityIdentifier("project.thread.chat")
@@ -285,11 +376,7 @@ struct ProjectThreadSheet: View {
                     .accessibilityIdentifier("project.thread.stop")
             }
         }
-        .buttonStyle(ProjectPillStyle())
-        .padding(.horizontal, 20)
-        .padding(.vertical, 10)
-        .background(Theme.surface)
-        .overlay(alignment: .top) { Rectangle().fill(Theme.line).frame(height: 1) }
+        .buttonStyle(ProjectPillStyle()) }
     }
 
     private func stop(_ thread: ProjectThread) {

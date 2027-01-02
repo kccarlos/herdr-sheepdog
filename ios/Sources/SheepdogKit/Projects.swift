@@ -115,6 +115,15 @@ public struct ProjectDecision: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
+/// Where a project stands in the list: it waits for the owner, it works, or all else.
+public enum ProjectGroup: String, Codable, Sendable {
+    case you, working, rest
+
+    public init(from decoder: Decoder) throws {
+        self = ProjectGroup(rawValue: try decoder.singleValueContainer().decode(String.self)) ?? .rest
+    }
+}
+
 /// A project in a list and in `/api/state`.
 public struct ProjectHead: Codable, Equatable, Identifiable, Sendable {
     public struct Lead: Codable, Equatable, Sendable {
@@ -251,9 +260,13 @@ public struct ProjectHead: Codable, Equatable, Identifiable, Sendable {
     public var holdUntil: Date?
     /// Made without a goal: no agent runs, and the first message starts the lead.
     public var notStarted = false
+    /// Nil from an older daemon: `place(at:)` knows it for both.
+    public var group: ProjectGroup?
+    /// The threads it suggests, when that is what the line says.
+    public var suggested = 0
 
     enum CodingKeys: String, CodingKey {
-        case id, name, folder, archived, unreadable, lead, hold, line, asks, threads, steps, results, say, opened
+        case id, name, folder, archived, unreadable, lead, hold, line, asks, threads, steps, results, say, opened, group, suggested
         case lineKind = "line_kind"
         case lineRun = "line_run"
         case needsYou = "needs_you"
@@ -321,6 +334,8 @@ public struct ProjectHead: Codable, Equatable, Identifiable, Sendable {
         opened = c.read(.opened) ?? false
         holdUntil = c.date(.holdUntil)
         notStarted = c.read(.notStarted) ?? false
+        group = c.read(.group)
+        suggested = c.read(.suggested) ?? 0
     }
 
     public var isReady: Bool { lineKind == .ready && !notStarted }
@@ -507,9 +522,13 @@ public struct ProjectThread: Decodable, Equatable, Identifiable, Sendable {
     public var ended: Date?
     public var result: ProjectResult?
     public var checked: Checked?
+    /// The suggestion it was, and who ended it (`owner` or `lead`); empty where that is not known.
+    public var suggestion = ""
+    public var endedBy = ""
 
     enum CodingKeys: String, CodingKey {
-        case id, title, kind, status, write, branch, brief, points, files, steps, done, of, now, why, started, ended, result, checked
+        case id, title, kind, status, write, branch, brief, points, files, steps, done, of, now, why, started, ended, result, checked, suggestion
+        case endedBy = "ended_by"
         case paneID = "pane_id"
         case questionID = "question_id"
     }
@@ -561,6 +580,8 @@ public struct ProjectThread: Decodable, Equatable, Identifiable, Sendable {
         ended = c.date(.ended)
         result = c.read(.result)
         checked = c.read(.checked)
+        suggestion = c.string(.suggestion)
+        endedBy = c.string(.endedBy)
     }
 }
 
@@ -599,7 +620,7 @@ public struct ProjectNote: Decodable, Equatable, Identifiable, Sendable {
 public struct ProjectEvent: Decodable, Equatable, Identifiable, Sendable {
     /// One that is not here shows its `say`.
     public enum Kind: String, Sendable {
-        case started, returned, checked, asked, told, blocked, failed, silent, stopped, closed, decision, decided, included, note, lead, hold
+        case started, returned, checked, asked, told, blocked, failed, silent, stopped, closed, decision, decided, included, note, lead, hold, suggested, unstarted
     }
 
     public var n: Int64
@@ -621,13 +642,16 @@ public struct ProjectEvent: Decodable, Equatable, Identifiable, Sendable {
     public var by: String
     /// The name of the device the owner answered on, of `decided`.
     public var device: String
+    /// The card of `suggested`, and the suggestion that `started` and `unstarted` are about.
+    public var card: Int64 = 0
+    public var suggestion = ""
 
     public var id: Int64 { n }
 
-    enum CodingKeys: String, CodingKey { case n, at, kind, run, say, count, text, answers, decision, by, device }
+    enum CodingKeys: String, CodingKey { case n, at, kind, run, say, count, text, answers, decision, by, device, card, suggestion }
 
     public init(n: Int64, at: Date, kind: Kind?, run: String = "", say: String = "", count: Int = 0,
-                text: String = "", answers: Int64 = 0, decision: Int64 = 0, by: String = "", device: String = "") {
+                text: String = "", answers: Int64 = 0, decision: Int64 = 0, by: String = "", device: String = "", card: Int64 = 0, suggestion: String = "") {
         self.n = n
         self.at = at
         self.kind = kind
@@ -639,6 +663,8 @@ public struct ProjectEvent: Decodable, Equatable, Identifiable, Sendable {
         self.decision = decision
         self.by = by
         self.device = device
+        self.card = card
+        self.suggestion = suggestion
     }
 
     public init(from decoder: Decoder) throws {
@@ -657,6 +683,8 @@ public struct ProjectEvent: Decodable, Equatable, Identifiable, Sendable {
         decision = c.read(.decision) ?? 0
         by = c.string(.by)
         device = c.string(.device)
+        card = c.read(.card) ?? 0
+        suggestion = c.string(.suggestion)
     }
 }
 
@@ -785,9 +813,11 @@ public struct ProjectDetail: Decodable, Equatable, Sendable {
     public var leads: Int
     /// The first message of a project that has not started, when its start failed or was cut off.
     public var draft = ""
+    /// What the lead suggested, oldest first. Empty from an older daemon.
+    public var suggestions: [ProjectSuggestions] = []
 
     enum CodingKeys: String, CodingKey {
-        case goal, draft, limits, runs, decisions, notes, events, waiting, stop, leads
+        case goal, draft, suggestions, limits, runs, decisions, notes, events, waiting, stop, leads
         case atOnce = "at_once"
         case stateNote = "state_note"
     }
@@ -826,6 +856,7 @@ public struct ProjectDetail: Decodable, Equatable, Sendable {
         stop = c.read(.stop)
         leads = c.list(.leads, of: LeadView.self).count
         draft = c.string(.draft)
+        suggestions = c.list(.suggestions)
     }
 
     public func thread(_ id: String) -> ProjectThread? { threads.first { $0.id == id } }

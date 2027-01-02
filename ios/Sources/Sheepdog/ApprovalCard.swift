@@ -20,6 +20,8 @@ struct ApprovalCardView: View {
     /// Identifier prefix: `approval` for the voice's question, else
     /// `question.<alias>`.
     var idPrefix = "approval"
+    /// The page around it says who asks, and since when.
+    var hidesHead = false
     /// The header's right side: "4 min · 1 of 2".
     var meta: String?
     /// A question from another computer (several computers only): the
@@ -143,7 +145,7 @@ struct ApprovalCardView: View {
                 .accessibilityLabel("On \(remote.label)")
                 .accessibilityIdentifier("computerLabel.question.\(remote.computerID)")
         }
-        if !embedded {
+        if !embedded, !hidesHead {
             HStack(spacing: 4) {
                 if let factory {
                     // Re-evaluated twice a minute, so "4 min" keeps up on its own.

@@ -76,6 +76,10 @@ final class ProjectPageModel {
     private(set) var beginning = ProjectBeginning.Step.none
     private(set) var startError: String?
     private var offeredDraft: String?
+    /// What was ticked and started on the cards, by their number.
+    private(set) var cards: [Int64: ProjectCardState] = [:]
+    /// The suggestions this device started: their page becomes the thread's.
+    private(set) var startedHere: Set<String> = []
 
     init(_ route: ProjectRoute, _ session: SessionViewModel) {
         self.route = route
@@ -154,16 +158,21 @@ final class ProjectPageModel {
         var held: HeldMessage?
         var unsent: [ProjectUnsent]
         var beginning: ProjectBeginning.Step
+        var cards: [Int64: ProjectCardState]
+        var isShut: Bool
     }
 
-    var story: Story { Story(held: lead?.heldMessage, unsent: outbox.unsent, beginning: beginning) }
+    var story: Story { Story(held: lead?.heldMessage, unsent: outbox.unsent, beginning: beginning, cards: cards, isShut: isShut) }
+
+    /// Nothing that is tapped here can arrive now.
+    var isShut: Bool { session?.isReachable(route.computerID) != true }
 
     /// What stands between the messages changed. The page tells the chat, which draws both.
     /// - Parameter inText: the largest text, where the line and the question scroll with the conversation.
     func tellChat(inText: Bool) {
         guard var detail else { return }
         detail.head = ProjectBeginning.head(detail.head, beginning)
-        chat.story = ProjectStory(detail: detail, held: lead?.heldMessage, unsent: outbox.unsent, hasAllInText: inText)
+        chat.story = ProjectStory(detail: detail, held: lead?.heldMessage, unsent: outbox.unsent, hasAllInText: inText, cards: cards, isShut: isShut)
         chat.agentWorks(detail.head.lead.state == .working)
     }
 
@@ -340,6 +349,52 @@ final class ProjectPageModel {
             slow.cancel()
             answering = nil
             checkAnswer()
+        }
+    }
+
+    // MARK: - Suggested threads
+
+    func tick(_ card: ProjectSuggestions, _ id: String) {
+        guard cards[card.n]?.going.isEmpty != false else { return }
+        cards[card.n] = ProjectCardState(kept: card.tapped(id, cards[card.n]?.kept))
+        Haptics.tap()
+    }
+
+    /// Starts what is ticked, or the one on its own page. One tap is one request: without an answer the
+    /// project is read until it says what became of it, and the card starts nothing until then.
+    func start(_ card: ProjectSuggestions, _ only: [String]? = nil) {
+        let n = card.n, ticks = card.ticks(cards[n]?.kept), items = card.inOrder(only ?? ticks)
+        guard !items.isEmpty, !isShut, let store, cards[n]?.going.isEmpty != false else { return }
+        cards[n] = ProjectCardState(kept: ticks, going: items)
+        startedHere.formUnion(items)
+        Haptics.tap()
+        Task {
+            var says = ""
+            do {
+                try await store.act(route.id, .startSuggested(card: n, items))
+                Haptics.answered()
+            } catch {
+                Haptics.answerFailed()
+                if ProjectCardState.isLost(error) {
+                    cards[n]?.says = ProjectCardState.noAnswer
+                    AccessibilityNotification.Announcement(ProjectCardState.noAnswer).post()
+                    await lookAgain()
+                } else {
+                    says = store.words(error)
+                    AccessibilityNotification.Announcement("Not started. \(says)").post()
+                    await store.read(route.id)
+                }
+            }
+            cards[n]?.going = []
+            cards[n]?.says = says
+            startedHere.subtract(items.filter { ProjectBrief.find($0, in: detail)?.item.run.isEmpty != false })
+        }
+    }
+
+    /// Until the computer said how the project stands, or is no longer paired.
+    private func lookAgain() async {
+        while let store, await !store.read(route.id) {
+            try? await Task.sleep(for: .seconds(4))
         }
     }
 

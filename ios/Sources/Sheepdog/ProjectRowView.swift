@@ -7,8 +7,11 @@ import SwiftUI
 struct ProjectRowActions {
     /// A thread's own page, by its id.
     var openThread: (String) -> Void = { _ in }
-    /// The line under the title.
-    var openThreads: () -> Void = {}
+    /// What the lead wrote about a thread it suggests, by the suggestion's id.
+    var openSuggestion: (String) -> Void = { _ in }
+    var tick: (ProjectSuggestions, String) -> Void = { _, _ in }
+    /// The ticked rows of a card.
+    var start: (ProjectSuggestions) -> Void = { _ in }
     var openTerminal: (_ run: String) -> Void = { _ in }
     /// Opens the lead's; nil while it has none.
     var leadTerminal: () -> (() -> Void)? = { nil }
@@ -45,15 +48,26 @@ struct ProjectRowView: View {
 
     private var hasButtons: Bool {
         switch row {
-        case .asked, .stuck, .failed, .quiet, .held, .unsent, .youCanLeave, .line, .ask: true
+        case .asked, .stuck, .failed, .quiet, .held, .unsent, .youCanLeave, .line, .ask, .live, .suggested: true
         default: false
         }
     }
 
     @ViewBuilder private var content: some View {
         switch row {
-        case .started:
-            quiet(symbol: "plus", row.words, action: actions.openThreads)
+        case let .live(_, live):
+            ProjectLiveRows(live: live, open: actions.openThread, toggle: toggle)
+        case let .suggested(card):
+            if card.isFolded {
+                VStack(spacing: 8) {
+                    ProjectQuietLine(words: card.foldedWords, isOpen: card.isOpen, action: toggle) {
+                        Image(systemName: "point.3.connected.trianglepath.dotted")
+                    }
+                    if card.isOpen { ProjectSuggestionCard(row: card, actions: actions) }
+                }
+            } else {
+                ProjectSuggestionCard(row: card, actions: actions)
+            }
         case let .result(_, thread):
             ProjectResultCard(thread: thread) { actions.openThread(thread.id) }
         case let .asked(_, _, question, answer, _, isOpen):
@@ -109,37 +123,9 @@ struct ProjectRowView: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// A line that opens something, 44 high. `under` has at most two lines: the rest comes when it opens.
-    private func quiet(symbol: String, _ words: String, under: String = "", isOpen: Bool? = nil, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(alignment: under.isEmpty ? .center : .firstTextBaseline, spacing: 10) {
-                Image(systemName: symbol).font(.footnote.weight(.medium)).foregroundStyle(Theme.muted).frame(minWidth: 18)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(words).foregroundStyle(Theme.muted)
-                    if !under.isEmpty {
-                        Text(under).foregroundStyle(Theme.ink).lineLimit(textSize.isAccessibilitySize ? nil : 2)
-                    }
-                }
-                .font(.subheadline)
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Theme.chevron)
-                    .rotationEffect(.degrees(isOpen == true ? 90 : 0))
-            }
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(UndimmedButtonStyle())
-        .accessibilityValue(isOpen.map { $0 ? "Open" : "Closed" } ?? "")
-        // What is drawn is lower than its touch area, if it is one line.
-        .padding(.vertical, under.isEmpty && !textSize.isAccessibilitySize ? -10 : 0)
-    }
-
     private func opening(_ words: String, inside: String, answer: String = "", isOpen: Bool) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            quiet(symbol: "bubble.left", words, under: isOpen ? "" : answer, isOpen: isOpen, action: toggle)
+            ProjectQuietLine(words: words, under: isOpen ? "" : answer, isOpen: isOpen, action: toggle) { Image(systemName: "bubble.left") }
             if isOpen {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(inside.isEmpty ? "The words are in its chat." : inside).foregroundStyle(answer.isEmpty ? Theme.ink : Theme.muted)
@@ -269,6 +255,43 @@ struct ProjectRowView: View {
         case .canTell: "You can leave. Turn on notifications to be told when it needs you or is ready."
         case .cannot: "You can leave. The work goes on, and this page shows where it stands."
         }
+    }
+}
+
+/// A line that opens something, 44 high. `under` has at most two lines: the rest comes when it opens.
+struct ProjectQuietLine<Sign: View>: View {
+    let words: String
+    var under = ""
+    var isOpen: Bool?
+    let action: () -> Void
+    @ViewBuilder let sign: () -> Sign
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
+        Button(action: action) {
+            HStack(alignment: under.isEmpty ? .center : .firstTextBaseline, spacing: 10) {
+                sign().font(.footnote.weight(.medium)).foregroundStyle(Theme.muted).frame(minWidth: 18)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(words).foregroundStyle(Theme.muted)
+                    if !under.isEmpty {
+                        Text(under).foregroundStyle(Theme.ink).lineLimit(textSize.isAccessibilitySize ? nil : 2)
+                    }
+                }
+                .font(.subheadline)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Theme.chevron)
+                    .rotationEffect(.degrees(isOpen == true ? 90 : 0))
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(UndimmedButtonStyle())
+        .accessibilityValue(isOpen.map { $0 ? "Open" : "Closed" } ?? "")
+        // What is drawn is lower than its touch area, if it is one line.
+        .padding(.vertical, under.isEmpty && !textSize.isAccessibilitySize ? -10 : 0)
     }
 }
 

@@ -6,8 +6,15 @@ import Foundation
 /// The small sign beside a project or a thread: the shape first, the colour second.
 public enum ProjectSign: Equatable, Sendable {
     case needsYou
-    /// How far, from 0 to 1.
+    /// How far, from 0 to 1; 0 where nobody knows. It stands still.
     case working(Double)
+    /// It works, and nobody knows how far: the same, and it turns.
+    case turning
+    case starting
+    /// A thread waits for the lead's answer.
+    case lead
+    /// It does not go on until the owner says so.
+    case pause
     case returned
     case checked
     case failed
@@ -17,7 +24,7 @@ public enum ProjectSign: Equatable, Sendable {
     case gone
     case idle
 
-    public init(_ head: ProjectHead, isNew: Bool) {
+    public init(_ head: ProjectHead, isNew: Bool, now: Date = Date()) {
         guard !head.notStarted else {
             self = .quiet
             return
@@ -25,11 +32,12 @@ public enum ProjectSign: Equatable, Sendable {
         switch head.lineKind {
         case .needsYou: self = .needsYou
         case .stopped: self = .stopped
-        case .held: self = head.hold == .quota ? .quiet : .stopped
+        case .held: self = head.place(at: now) == .you ? .pause : .quiet
         case .gone: self = .gone
-        // The line names a thread that failed, or one that went quiet.
-        case .failed: self = head.line.contains(" went quiet") ? .quiet : .failed
-        case .working: self = .working(head.steps?.share ?? 0)
+        case .failed: self = .failed
+        case .working:
+            let waits = head.threads.waiting > 0 && head.threads.working == 0 && ![.working, .starting].contains(head.lead.state)
+            self = Self.works(head.steps?.done ?? 0, of: head.steps?.of ?? 0, turns: !waits)
         case .ready: self = isNew ? .checked : .idle
         }
     }
@@ -37,19 +45,31 @@ public enum ProjectSign: Equatable, Sendable {
     public init(_ thread: ProjectThread) {
         switch thread.status {
         case .waiting: self = .needsYou
-        case .starting, .working, .asked, .blocked: self = .working(thread.of > 0 ? Double(thread.done) / Double(thread.of) : 0)
+        case .starting: self = .starting
+        case .working: self = Self.works(thread.done, of: thread.of, turns: true)
+        case .asked, .blocked: self = .lead
         case .returned: self = thread.checked == nil ? .returned : .checked
         case .failed: self = .failed
-        case .stopped, .closed: self = thread.result == nil ? .stopped : thread.checked == nil ? .returned : .checked
+        case .stopped: self = .stopped
+        case .closed: self = thread.checked != nil ? .checked : thread.result == nil ? .stopped : .returned
         case .silent: self = .quiet
         }
+    }
+
+    /// With steps the arc says how far, and is there from the first one on.
+    private static func works(_ done: Int, of: Int, turns: Bool) -> ProjectSign {
+        guard of > 0 else { return turns ? .turning : .working(0) }
+        return .working(min(1, max(0.06, Double(done) / Double(of))))
     }
 
     /// What VoiceOver says of it, where the words beside it do not.
     public var label: String {
         switch self {
         case .needsYou: "Needs you"
-        case .working: "Working"
+        case .working, .turning: "Working"
+        case .starting: "Starting"
+        case .lead: "Waits for the lead"
+        case .pause: "Waits for you"
         case .returned: "Returned"
         case .checked: "Done"
         case .failed: "Failed"
@@ -62,6 +82,19 @@ public enum ProjectSign: Equatable, Sendable {
 }
 
 extension ProjectHead {
+    /// Where it stands in the list. A limit that is over waits for the owner at once, the computer says it
+    /// a little later; an older one says nothing at all.
+    public func place(at now: Date = Date()) -> ProjectGroup {
+        if hold == .quota, lineKind == .held, let holdUntil, holdUntil <= now { return .you }
+        if let group { return group }
+        switch lineKind {
+        case .needsYou, .gone: return .you
+        case .held: return hold == .quota ? .rest : .you
+        case .working: return .working
+        case .stopped, .failed, .ready: return .rest
+        }
+    }
+
     /// The line; an older computer says "out of quota". Once the limit is over the card below says so at once,
     /// the computer a little later.
     private func said(at now: Date) -> String {
@@ -82,10 +115,22 @@ extension ProjectHead {
         return (String(line[..<dot.lowerBound]), String(line[dot.lowerBound...]))
     }
 
-    /// The last line in a list: for a ready project that was opened, since when.
+    /// The last line in a list: one thing. For a ready project that was opened, since when.
     public func listLine(isNew: Bool, now: Date = Date(), calendar: Calendar = .current) -> String {
-        guard isReady, !isNew, let readyAt else { return said(at: now) }
-        return "Ready · \(Self.when(readyAt, now: now, calendar: calendar))"
+        let line = said(at: now)
+        let first = line.range(of: " · ").map { String(line[..<$0.lowerBound]) } ?? line
+        guard !notStarted else { return line }
+        switch lineKind {
+        case .working: return line
+        case .ready:
+            if suggested > 0 { return "Ready · \(suggested) suggested" }
+            guard !isNew, let readyAt else { return line }
+            return "Ready · \(Self.when(readyAt, now: now, calendar: calendar))"
+        case .stopped:
+            guard let lastAt, !archived, !calendar.isDate(lastAt, inSameDayAs: now) else { return first }
+            return "\(first) · \(Self.when(lastAt, now: now, calendar: calendar))"
+        case .needsYou, .held, .gone, .failed: return first
+        }
     }
 
     /// "14:10", "yesterday", "Saturday 2 January".
@@ -111,35 +156,64 @@ extension ProjectHead {
 extension ProjectThread {
     private static func time(_ date: Date?) -> String? { date?.appFormatted(date: .omitted, time: .shortened) }
 
-    /// Under its name in a list.
-    public func line(question: PendingAction? = nil) -> String {
+    /// " by you", as far as Sheepdog knows who ended it.
+    private var ender: String { ["owner": " by you", "lead": " by the lead"][endedBy] ?? "" }
+
+    /// Where it is, in a few words.
+    public var line: String {
         switch status {
         case .starting: return "Starting"
-        case .working: return now.isEmpty ? "Working" : of > 0 ? "\(now) · \(done) of \(of)" : now
-        case .waiting: return question?.command?.trimmed.isEmpty == false ? "Wants to run a command" : "Needs you"
-        case .asked: return "Asked the lead"
-        case .blocked: return "Stuck, and told the lead"
-        case .returned:
-            guard checked == nil else { return "Checked by the lead" }
-            return ["Returned", Self.time(result?.at)].compactMap { $0 }.joined(separator: " ") + " · not checked yet"
-        case .silent: return "Went quiet without a result"
-        case .stopped: return "Stopped"
+        case .working: return of > 0 ? "\(done) of \(of)" + (now.isEmpty ? "" : " · \(now)") : "Working"
+        case .waiting: return "Needs you"
+        case .asked, .blocked: return "Waits for the lead"
+        case .silent: return "Quiet, no result"
         case .failed: return "Stopped with an error"
-        case .closed: return "Closed"
+        case .stopped: return "Stopped" + ender
+        case .returned, .closed:
+            if checked != nil { return "Done" }
+            return result == nil && status == .closed ? "Closed" + ender : ["Returned", Self.time(result?.at)].compactMap { $0 }.joined(separator: " ")
+        }
+    }
+
+    /// The same in one or two words, at the end of its row.
+    public var shortLine: String {
+        switch status {
+        case .working where of > 0: return "\(done) of \(of)"
+        case .returned where checked == nil, .closed where checked == nil && result != nil: return "Returned"
+        case .silent: return "Quiet"
+        case .failed: return "Error"
+        default: return line
         }
     }
 
     /// Under its name on its own page: what it does, and a fact beside it.
     public var headline: (strong: String, rest: String) {
-        switch status {
-        case .returned:
-            let took = started.flatMap { from in result?.at.map { Agent.duration($0.timeIntervalSince(from)) } }
-            return (["Returned", Self.time(result?.at)].compactMap { $0 }.joined(separator: " "), took.map { $0 == "just now" ? "" : "took \($0)" } ?? "")
-        case .starting, .working:
-            return (Self.time(started).map { "Working since \($0)" } ?? "Working", ProjectHead.program(kind))
-        default:
-            return (line(), ProjectHead.program(kind))
+        func lasted(_ word: String, _ end: Date?) -> String? {
+            guard let started, let end else { return nil }
+            let time = Agent.duration(end.timeIntervalSince(started))
+            return time == "just now" ? nil : "\(word) \(time)"
         }
+        func since(_ words: String, _ time: Date?) -> String { [words, Self.time(time)].compactMap { $0 }.joined(separator: " ") }
+        let program = ProjectHead.program(kind)
+        switch status {
+        case .returned, .closed:
+            guard let result else { return (since(line, ended), lasted("worked", ended) ?? program) }
+            return (since(checked == nil ? "Returned" : "Done", result.at), lasted("took", result.at) ?? "")
+        case .working:
+            guard let from = Self.time(started) else { return (line, program) }
+            return of > 0 ? ("\(done) of \(of)", "working since \(from)") : ("Working since \(from)", program)
+        case .waiting: return (line, of > 0 ? "step \(min(done + 1, of)) of \(of)" : "")
+        case .silent: return (ended == nil ? line : since("Quiet since", ended), lasted("worked", ended) ?? program)
+        case .failed, .stopped: return (since(line, ended), lasted("worked", ended) ?? program)
+        case .starting, .asked, .blocked: return (line, program)
+        }
+    }
+
+    /// Over Chat and Terminal, when it is over: why nothing more stands here.
+    public var endNote: String? {
+        guard !status.isOpen, checked == nil else { return nil }
+        if result != nil { return "The lead has not checked this yet." }
+        return status == .silent ? "It ended its turn and said nothing." : "It has no result."
     }
 
     /// Under a result: what the lead says of it, and what is missing.
@@ -265,7 +339,7 @@ public struct ProjectNotice: Equatable, Sendable {
             self.init(sign: .gone, title: "The lead is not running.",
                       text: said(waits, open > 0 ? "The threads keep working." : "What it said stays here."), actions: [.reopen, .fresh])
         } else if head.hold == .restart {
-            self.init(sign: .stopped, title: "Waiting since a restart.",
+            self.init(sign: .pause, title: "Waiting since a restart.",
                       text: said("Nothing goes on by itself.", waits, "A message also continues it."), actions: [.goOn])
         } else if head.hold == .quota {
             let program = ProjectHead.program(head.lead.kind)
@@ -276,14 +350,14 @@ public struct ProjectNotice: Equatable, Sendable {
                                      "Writing to the lead then also continues it."), actions: [])
             } else {
                 let isOver = head.holdUntil != nil
-                self.init(sign: .quiet, title: isOver ? "The limit is over." : "\(program) is at its usage limit.",
+                self.init(sign: .pause, title: isOver ? "The limit is over." : "\(program) is at its usage limit.",
                           text: isOver ? "You can let the project go on." : "Nothing is lost. Continue, or write to the lead, when the limit is over.", actions: [.goOn])
             }
         } else if head.hold == .unsure {
-            self.init(sign: .stopped, title: "A message may not have arrived.",
+            self.init(sign: .pause, title: "A message may not have arrived.",
                       text: "Look at the lead's terminal. Continue when all is well there.", actions: [.terminal(head.lead.run), .goOn])
         } else if detail.waiting.why == "owner" {
-            self.init(sign: .stopped, title: "The project waits for you.",
+            self.init(sign: .pause, title: "The project waits for you.",
                       text: said("It went on by itself for a while.", waits, "A message also continues it."), actions: [.goOn])
         } else {
             return nil

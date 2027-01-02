@@ -135,17 +135,24 @@ public final class ProjectStore {
         }
     }
 
-    public func read(_ id: String) async {
-        guard let model else { return }
+    /// - Returns: whether the computer answered.
+    @discardableResult
+    public func read(_ id: String) async -> Bool {
+        guard let model else { return false }
         lastRead[id] = scheduler.now
         let act = acts[id] ?? 0
         do {
             let detail = try await model.request(as: ProjectRequests.self) { try await $0.project(id) }
-            guard act == acts[id] ?? 0 else { return changed(id) }
+            guard act == acts[id] ?? 0 else {
+                changed(id)
+                return true
+            }
             take(detail)
+            return true
         } catch let refusal as ProjectRefusal where refusal.code == "unknown_project" {
             gone.insert(id)
             details[id] = nil
+            return true
         } catch is CancellationError {
         } catch is ComputerModel.Stale {
         } catch {
@@ -153,6 +160,7 @@ public final class ProjectStore {
             if details[id] == nil { problems[id] = words(error) }
             if readers[id] != nil { planLater(id) }
         }
+        return false
     }
 
     /// The computer did not answer: the link finds it again by itself, and then the page is read.
@@ -196,7 +204,7 @@ public final class ProjectStore {
     /// Runs one act on this computer, whatever the app shows meanwhile. Throws what `words(_:)` can say.
     public func act(_ id: String, _ act: ProjectAct) async throws {
         guard let model else { throw ComputerModel.Stale() }
-        let detail = try await model.actions.run(key(id, act), .init(timeout: act.timeout, keyed: true), as: ProjectRequests.self) {
+        let detail = try await model.actions.run(key(id, act), .init(timeout: act.timeout, keyed: true, repeats: act.repeats), as: ProjectRequests.self) {
             try await $0.act(project: id, act)
         }
         acts[id, default: 0] += 1

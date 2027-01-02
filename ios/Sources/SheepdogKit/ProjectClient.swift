@@ -121,6 +121,8 @@ public enum ProjectAct: Equatable, Sendable {
     case deleteNote(Int64)
     case stopThread(String)
     case closeThread(String)
+    /// Suggestions of a card become threads, in this order.
+    case startSuggested(card: Int64, [String])
     /// What was ready then was on the screen: it is not new on the owner's other devices.
     case opened(Date)
 
@@ -145,6 +147,7 @@ public enum ProjectAct: Equatable, Sendable {
         case let .deleteNote(n): return ("notes/\(n)", "DELETE", nil)
         case let .stopThread(id): return ("threads/\(DaemonClient.pathPart(id))/stop", "POST", [:])
         case let .closeThread(id): return ("threads/\(DaemonClient.pathPart(id))/close", "POST", [:])
+        case let .startSuggested(card, items): return ("suggestions/\(card)/start", "POST", ["items": items])
         case let .opened(ready): return ("opened", "POST", ["ready_at": RFC3339Date.string(from: ready)])
         }
     }
@@ -161,6 +164,8 @@ public enum ProjectAct: Equatable, Sendable {
         case .settings: "settings"
         case .archive: "archive"
         case let .stopThread(id), let .closeThread(id): "thread.\(id)"
+        // All starts of a card: a second tap joins the first.
+        case let .startSuggested(card, _): "suggested.\(card)"
         case .opened: "opened"
         }
     }
@@ -169,8 +174,15 @@ public enum ProjectAct: Equatable, Sendable {
     var timeout: TimeInterval {
         switch self {
         case .stopAll, .reopenLead, .freshLead, .stopThread: 60
+        case .startSuggested: 100
         default: 30
         }
+    }
+
+    /// False: one request, whatever becomes of it. Without an answer the project is read again instead,
+    /// so that no thread starts twice.
+    var repeats: Bool {
+        if case .startSuggested = self { false } else { true }
     }
 }
 

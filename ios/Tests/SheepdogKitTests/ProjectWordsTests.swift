@@ -91,7 +91,9 @@ final class ProjectWordsTests: XCTestCase {
                                lineKind: .held, holdUntil: until)
         XCTAssertEqual(head.lineParts(at: now).strong, "The lead is at its usage limit until 3pm")
         XCTAssertEqual(head.lineParts(at: until).strong, "The limit is over")
-        XCTAssertEqual(head.listLine(isNew: false, now: until, calendar: utc), "The limit is over · a message of yours was not sent")
+        XCTAssertEqual(head.listLine(isNew: false, now: until, calendar: utc), "The limit is over")
+        XCTAssertEqual([head.place(at: now), head.place(at: until)], [.rest, .you])
+        XCTAssertEqual([ProjectSign(head, isNew: false, now: now), ProjectSign(head, isNew: false, now: until)], [.quiet, .pause])
         head.line = "The lead needs you"
         head.lineKind = .needsYou
         XCTAssertEqual(head.lineParts(at: until).strong, "The lead needs you")
@@ -107,13 +109,111 @@ final class ProjectWordsTests: XCTestCase {
 
     func testTheWordsOfAThread() throws {
         let view = try ProjectSamples.detail()
-        let line = { (id: String) in view.thread(id)?.line() }
-        XCTAssertEqual(line("t1"), "Checked by the lead")
+        let line = { (id: String) in view.thread(id)?.line }
+        XCTAssertEqual(line("t1"), "Done")
         XCTAssertEqual(line("t3"), "Needs you")
-        XCTAssertEqual(line("t4"), "Measure them · 1 of 2")
-        XCTAssertEqual(line("t5"), "Asked the lead")
+        XCTAssertEqual(line("t4"), "1 of 2 · Measure them")
+        XCTAssertEqual(view.thread("t4")?.shortLine, "1 of 2")
+        XCTAssertEqual(line("t5"), "Waits for the lead")
         XCTAssertEqual(view.thread("t1")?.resultFoot, "Checked by the lead: opened both pages.")
         XCTAssertEqual(view.thread("t2")?.resultFoot, "Not checked yet · left out: The blog")
         XCTAssertEqual(view.listed.map(\.id).prefix(1), ["t3"], "what runs comes first")
+    }
+
+    /// Catches an ended thread whose page looks as if something were still to come.
+    func testTheEndOfAThread() {
+        func thread(_ status: ProjectThread.Status, by: String = "", result: Bool = false, checked: Bool = false, steps: Int = 0) -> ProjectThread {
+            let ended = now.addingTimeInterval(29 * 60)
+            var thread = ProjectThread(id: "t", title: "T", status: status, steps: (0 ..< steps).map { .init(text: "S", done: $0 < 2) }, started: now,
+                                       ended: status.isOpen ? nil : ended, result: result ? ProjectResult(at: ended, text: "R") : nil, checked: checked ? .init() : nil)
+            thread.endedBy = by
+            return thread
+        }
+        let end = now.addingTimeInterval(29 * 60).appFormatted(date: .omitted, time: .shortened), start = now.appFormatted(date: .omitted, time: .shortened)
+        func says(_ thread: ProjectThread, _ strong: String, _ rest: String, _ note: String?, line: UInt = #line) {
+            XCTAssertEqual(thread.headline.strong, strong, line: line)
+            XCTAssertEqual(thread.headline.rest, rest, line: line)
+            XCTAssertEqual(thread.endNote, note, line: line)
+        }
+        says(thread(.returned, result: true), "Returned \(end)", "took 29 min", "The lead has not checked this yet.")
+        says(thread(.closed, result: true, checked: true), "Done \(end)", "took 29 min", nil)
+        says(thread(.silent), "Quiet since \(end)", "worked 29 min", "It ended its turn and said nothing.")
+        says(thread(.stopped, by: "owner"), "Stopped by you \(end)", "worked 29 min", "It has no result.")
+        says(thread(.failed), "Stopped with an error \(end)", "worked 29 min", "It has no result.")
+        says(thread(.working), "Working since \(start)", "Claude Code", nil)
+        says(thread(.working, steps: 4), "2 of 4", "working since \(start)", nil)
+        says(thread(.waiting, steps: 4), "Needs you", "step 3 of 4", nil)
+        XCTAssertEqual(thread(.closed, by: "lead").line, "Closed by the lead")
+        XCTAssertEqual([thread(.silent), thread(.failed), thread(.returned, result: true)].map(\.shortLine), ["Quiet", "Error", "Returned"])
+    }
+
+    // MARK: - The states every surface shares
+
+    private struct State: Decodable {
+        var name: String
+        var sign: String
+        var head: ProjectHead
+    }
+
+    private func states() throws -> [State] { try DaemonClient.decoder.decode([State].self, from: ProjectSamples.data("states")) }
+    private var morning: Date { RFC3339Date.date(from: "2027-01-02T11:00:00Z")! }
+
+    /// Catches a sign that means one thing here and another on the web page.
+    func testTheSignOfEveryState() throws {
+        let cases = try states()
+        XCTAssertGreaterThan(cases.count, 20)
+        for one in cases {
+            let sign = ProjectSign(one.head, isNew: true, now: morning)
+            let name = switch sign {
+            case .needsYou: "question"
+            case .working where one.head.threads.working == 0 && one.head.lead.state == .idle: "still"
+            case .working, .turning: "working"
+            case .pause: "pause"
+            case .quiet: "dashed"
+            case .checked: "new"
+            case .failed: "failed"
+            case .stopped: "stopped"
+            case .gone: "gone"
+            default: "\(sign)"
+            }
+            XCTAssertEqual(name, one.sign, one.name)
+        }
+    }
+
+    /// Catches an order that differs from what the daemon says, and an older daemon whose projects all land in one place.
+    func testThePlaceOfEveryState() throws {
+        for one in try states() {
+            var older = one.head
+            XCTAssertEqual(one.head.place(at: morning), one.head.group, one.name)
+            older.group = nil
+            // An older daemon does not say that a limit has no end, or that it stopped with words left.
+            let isUnknown = one.head.hold == .quota || one.head.hold == .stopped || one.head.line.contains("waits until")
+            if !isUnknown { XCTAssertEqual(older.place(at: morning), one.head.group, one.name) }
+        }
+    }
+
+    func testTheLineInAListSaysOneThing() throws {
+        let lines = Dictionary(uniqueKeysWithValues: try states().map { ($0.name, $0.head.listLine(isNew: true, now: morning, calendar: utc)) })
+        XCTAssertEqual(lines["a question of a thread"], "New header needs you")
+        XCTAssertEqual(lines["threads work"], "2 working · 1 waiting · 1 returned")
+        XCTAssertEqual(lines["ready with suggestions"], "Ready · 2 suggested")
+        XCTAssertEqual(lines["ready with new results"], "Ready · 1 result")
+        XCTAssertEqual(lines["a message was not sent"], "A message of yours was not sent")
+        var stopped = try XCTUnwrap(states().first { $0.name == "stopped" }).head
+        XCTAssertEqual(stopped.listLine(isNew: false, now: morning, calendar: utc), "Stopped by you")
+        stopped.lastAt = morning.addingTimeInterval(-86_400)
+        XCTAssertEqual(stopped.listLine(isNew: false, now: morning, calendar: utc), "Stopped by you · yesterday")
+    }
+
+    /// Catches a finished project over one that waits for the owner, and one at work that jumps with each event.
+    func testTheOrderOfTheList() {
+        func item(_ id: String, _ kind: ProjectLineKind, _ group: ProjectGroup, _ minutes: Double, asks: Bool = false, offline: Bool = false) -> ProjectListItem {
+            var head = ProjectHead(id: id, name: id, lineKind: kind, needsYou: asks ? 1 : 0, lastAt: now.addingTimeInterval(minutes * 60))
+            head.group = group
+            return ProjectListItem(computerID: "home", head: head, isOffline: offline)
+        }
+        let items = [item("ready", .ready, .rest, 9), item("works", .working, .working, 1), item("held", .held, .you, 2), item("newer", .working, .working, 8),
+                     item("asks", .needsYou, .you, 0, asks: true), item("away", .gone, .you, 3, offline: true), item("old", .stopped, .rest, 1)]
+        XCTAssertEqual(ProjectsList.sorted(items, now: now).map(\.head.id), ["asks", "held", "works", "newer", "ready", "away", "old"])
     }
 }

@@ -13,8 +13,10 @@ public enum ProjectRow: Equatable, Identifiable, Sendable {
         case dismissed
     }
 
-    /// Threads started in a row, without a live status: the line above has that.
-    case started(n: Int64, titles: [String])
+    /// Threads the lead started in a row, each with where it is now.
+    case live(id: String, ProjectLive)
+    /// What the lead suggests: threads that start with a tap.
+    case suggested(ProjectCardRow)
     /// What a thread brought back: the only card in the text.
     case result(n: Int64, thread: ProjectThread)
     /// A thread asked the lead. `answer` is empty where an older daemon kept no words of it.
@@ -45,7 +47,9 @@ public enum ProjectRow: Equatable, Identifiable, Sendable {
 
     public var id: String {
         switch self {
-        case let .started(n, _), let .result(n, _), let .asked(n, _, _, _, _, _), let .stuck(n, _, _, _), let .failed(n, _, _, _),
+        case let .live(id, _): id
+        case let .suggested(row): "card\(row.card.n)"
+        case let .result(n, _), let .asked(n, _, _, _, _, _), let .stuck(n, _, _, _), let .failed(n, _, _, _),
              let .quiet(n, _, _), let .decided(n, _, _, _), let .freshLead(n), let .included(n, _), let .aside(n, _): "\(n)"
         case .held: "held"
         case let .unsent(words): "unsent.\(words.id)"
@@ -68,7 +72,8 @@ public enum ProjectRow: Equatable, Identifiable, Sendable {
     /// A quiet row in words.
     public var words: String {
         switch self {
-        case let .started(_, titles): titles.count == 1 ? "Started \(titles[0])" : "Started \(titles.count) threads"
+        case let .live(_, live): live.folded?.words ?? live.threads.map { "\($0.title): \($0.shortLine)" }.joined(separator: ", ")
+        case let .suggested(row): row.isFolded ? row.foldedWords : "Suggested threads"
         case let .result(_, thread): thread.title
         case let .asked(_, title, _, _, isAnswered, _): isAnswered ? "\(title) asked, the lead answered" : "\(title) asked the lead"
         case let .stuck(_, title, _, _): "\(title) is stuck and told the lead"
@@ -117,8 +122,15 @@ public struct ProjectStory: Equatable, Sendable {
     public var unsent: [ProjectUnsent]
     /// The largest text: the line and the question are rows.
     public var hasAllInText: Bool
+    /// What this device did with the cards, by their number.
+    public var cards: [Int64: ProjectCardState]
+    /// Nothing can be sent from here now: the cards start nothing.
+    public var isShut: Bool
 
-    public init(detail: ProjectDetail, held: HeldMessage? = nil, unsent: [ProjectUnsent] = [], hasAllInText: Bool = false) {
+    public init(detail: ProjectDetail, held: HeldMessage? = nil, unsent: [ProjectUnsent] = [], hasAllInText: Bool = false,
+                cards: [Int64: ProjectCardState] = [:], isShut: Bool = false) {
+        self.cards = cards
+        self.isShut = isShut
         self.hasAllInText = hasAllInText
         self.detail = detail
         self.held = held
@@ -130,6 +142,39 @@ public struct ProjectStory: Equatable, Sendable {
     enum Entry: Equatable {
         case item(AgentChatItem)
         case event(ProjectEvent)
+        case card(ProjectSuggestions)
+    }
+
+    /// The conversation with its cards. A card stands where the lead's turn ended, but before the first
+    /// words of the owner that are newer than it: they can be on their way before the card is there. What a
+    /// card shows is no row of its own.
+    static func entries(_ items: [AgentChatItem], more: Bool, detail: ProjectDetail) -> [Entry] {
+        let cards = detail.suggestions
+        let known = Set(cards.map(\.n)), ids = Set(cards.flatMap { $0.items.map(\.id) })
+        let events = detail.events.filter { event in
+            switch event.kind {
+            case .suggested: !known.contains(event.card)
+            case .started, .unstarted: event.suggestion.isEmpty || !ids.contains(event.suggestion)
+            default: true
+            }
+        }
+        // An event where each card belongs, which keeps its place in the order.
+        let mark = "a card"
+        let places = cards.map { card in
+            ProjectEvent(n: detail.events.first { $0.kind == .suggested && $0.card == card.n }?.n ?? .max, at: card.closed, kind: nil, run: mark, card: card.n)
+        }
+        var entries = merged(items, more: more, events: events + places).map { entry -> Entry in
+            guard case let .event(event) = entry, event.kind == nil, event.run == mark, let card = cards.first(where: { $0.n == event.card }) else { return entry }
+            return .card(card)
+        }
+        for card in cards {
+            guard let now = entries.firstIndex(of: .card(card)) else { continue }
+            let words = entries.firstIndex { entry in
+                if case let .item(item) = entry, item.kind == .user, let at = item.at { at > card.at } else { false }
+            }
+            if let words, words < now { entries.insert(entries.remove(at: now), at: words) }
+        }
+        return entries
     }
 
     /// The events between the chat's items. The chat keeps its order: an item without a time, or with
@@ -166,6 +211,17 @@ public struct ProjectStory: Equatable, Sendable {
 
         public func gap(over row: String) -> Double? { gaps[row] }
 
+        /// Threads before the owner's last words: one line, when all of them are over.
+        fileprivate mutating func fold() {
+            guard let last = rows.lastIndex(where: { if case .user = $0 { true } else { false } }) else { return }
+            for index in rows[..<last].indices {
+                if case .project(.live(let id, var live)) = rows[index] {
+                    live.wroteSince = true
+                    rows[index] = .project(.live(id: id, live))
+                }
+            }
+        }
+
         fileprivate mutating func measure() {
             var before: AgentChatRow?
             for row in rows {
@@ -178,7 +234,7 @@ public struct ProjectStory: Equatable, Sendable {
         private static func gap(_ row: AgentChatRow, after before: AgentChatRow) -> Double {
             switch row {
             case .user, .sent, .project(.unsent), .project(.held): return 28
-            case .project(.result): return 20
+            case .project(.result), .project(.suggested): return 20
             case .project(.included): return 4
             case .prose: if case .prose = before { return 12 } else { return 16 }
             case .pictures: return 8
@@ -221,7 +277,7 @@ public struct ProjectStory: Equatable, Sendable {
             page.rows += AgentChatRow.message(goal, words[goal.id] ?? AgentChatWords(goal), open)
         }
 
-        let entries = Self.merged(log.items, more: log.hasOlder, events: detail.events)
+        let entries = Self.entries(log.items, more: log.hasOlder, detail: detail)
         var made = EventRows(detail: detail, open: open, entries: entries)
         var steps: [AgentChatItem] = []
         var day: Date?
@@ -234,7 +290,7 @@ public struct ProjectStory: Equatable, Sendable {
                 page.rows += AgentChatRow.steps(steps[...], open)
                 steps = []
             }
-            if let started = made.takeStarted() { page.rows.append(.project(started)) }
+            page.rows += made.takeStarted().map(AgentChatRow.project)
         }
         /// A label where another day begins. None over the first entry: the line says how old it is.
         func mark(_ at: Date?, _ id: String) {
@@ -266,9 +322,21 @@ public struct ProjectStory: Equatable, Sendable {
                     flush()
                     page.rows.append(.project(row))
                 }
+            case let .card(card):
+                mark(card.closed, "card\(card.n)")
+                flush()
+                let row = ProjectCardRow(card, state: cards[card.n] ?? .init(), in: detail, isShut: isShut, isOpen: open.contains("project.card\(card.n)"))
+                page.rows.append(.project(.suggested(row)))
+                // Folded, it does not hide what still runs.
+                let running = row.threads.filter(\.status.isOpen)
+                if row.isFolded, !running.isEmpty {
+                    let id = "card\(card.n).live"
+                    page.rows.append(.project(.live(id: id, ProjectLive(threads: running, isOpen: open.contains("project.\(id)")))))
+                }
             }
         }
         flush()
+        page.fold()
 
         let head = detail.head
         // The first message is the goal at the top as soon as the lead starts, a little before the answer comes.
@@ -364,10 +432,23 @@ private struct EventRows {
 
     mutating func start(_ event: ProjectEvent) { started.append(event) }
 
-    mutating func takeStarted() -> ProjectRow? {
-        guard let first = started.first else { return nil }
+    /// The threads in one row; one that is too old to be in the record is a sentence.
+    mutating func takeStarted() -> [ProjectRow] {
         defer { started = [] }
-        return .started(n: first.n, titles: started.map { title($0, before: " started.") })
+        var rows: [ProjectRow] = []
+        for event in started {
+            guard let thread = detail.thread(event.run) else {
+                rows.append(.aside(n: event.n, say: event.say))
+                continue
+            }
+            if case .live(let id, var live)? = rows.last {
+                live.threads.append(thread)
+                rows[rows.count - 1] = .live(id: id, live)
+            } else {
+                rows.append(.live(id: "\(event.n)", ProjectLive(threads: [thread], isOpen: open.contains("project.\(event.n)"))))
+            }
+        }
+        return rows
     }
 
     private func title(_ event: ProjectEvent, before end: String) -> String {

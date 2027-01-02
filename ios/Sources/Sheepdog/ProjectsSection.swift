@@ -138,12 +138,26 @@ struct ProjectListRow: View {
     let open: () -> Void
     @Environment(\.dynamicTypeSize) private var textSize
 
+    private var isLarge: Bool { textSize.isAccessibilitySize }
+    private var chevron: some View { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.chevron) }
+
+    /// "Ready" is green until it was opened; what waits for a tap of the owner is dark.
+    private var line: Text {
+        let words = item.line()
+        if item.isNew, let ready = words.range(of: "Ready") {
+            return Text(words[..<ready.lowerBound]).foregroundStyle(Theme.muted) + Text("Ready").fontWeight(.semibold).foregroundStyle(Theme.done)
+                + Text(words[ready.upperBound...]).foregroundStyle(Theme.muted)
+        }
+        return Text(words).fontWeight(item.waitsForYou ? .semibold : .regular).foregroundStyle(item.waitsForYou ? Theme.ink : Theme.muted)
+    }
+
     var body: some View {
         let head = item.head
         Button(action: open) {
             HStack(alignment: .top, spacing: 10) {
-                ProjectSignView(sign: item.sign).padding(.top, 2)
+                if !isLarge { ProjectSignView(sign: item.sign).padding(.top, 2) }
                 VStack(alignment: .leading, spacing: 2) {
+                    if isLarge { HStack { ProjectSignView(sign: item.sign); Spacer(minLength: 8); chevron } }
                     Text(head.name)
                         .font(.body.weight(.semibold))
                         .foregroundStyle(Theme.ink)
@@ -151,14 +165,13 @@ struct ProjectListRow: View {
                     if let say = head.say?.trimmedOrNil {
                         Text(say).font(.footnote).foregroundStyle(Theme.muted).lineLimit(textSize.isAccessibilitySize ? 3 : 1)
                     }
-                    Text(item.line())
-                        .font(.footnote.weight(item.isNew ? .semibold : .regular))
-                        .foregroundStyle(item.isNew ? Theme.ink : Theme.muted)
-                        .lineLimit(textSize.isAccessibilitySize ? nil : 2)
+                    line
+                        .font(.footnote)
+                        .lineLimit(isLarge ? nil : 2)
                 }
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.chevron).padding(.top, 4)
+                if !isLarge { chevron.padding(.top, 4) }
             }
             .padding(14)
             .contentShape(Rectangle())
@@ -339,8 +352,8 @@ struct ProjectsSidebarSection: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(item.head.name).font(.body.weight(isSelected ? .semibold : .regular)).foregroundStyle(Theme.ink).lineLimit(2)
                     Text(item.line())
-                        .font(.caption.weight(needsYou || item.isNew ? .semibold : .regular))
-                        .foregroundStyle(needsYou ? Theme.blockedText : item.isNew ? Theme.ink : isSelected ? Theme.mutedOnFill : Theme.muted)
+                        .font(.caption.weight(needsYou ? .semibold : .regular))
+                        .foregroundStyle(needsYou ? Theme.blockedText : isSelected ? Theme.mutedOnFill : Theme.muted)
                         .lineLimit(2)
                 }
                 .multilineTextAlignment(.leading)

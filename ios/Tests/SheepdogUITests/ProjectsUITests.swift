@@ -5,7 +5,7 @@ import XCTest
 final class ProjectDaemon {
     /// What the page shows. Each is a board of the design.
     enum Stage {
-        case none, empty, starting, working, decision, permission, ready, stopped, held
+        case none, empty, starting, working, decision, permission, ready, stopped, held, suggested
     }
 
     let stub: StubDaemon
@@ -15,6 +15,11 @@ final class ProjectDaemon {
     private var refusals = 0
     /// So many first messages start no lead.
     private var failedStarts = 0
+    /// What becomes of a start of suggested threads: the lost ones run, and the phone does not hear of it.
+    enum SuggestedStart { case arrives, isLost, isRefused }
+    private var suggestedStart = SuggestedStart.arrives
+    /// So many reads of the project are not answered after a lost start.
+    private var lostReads = 0
     private var bodies: [(path: String, body: String)] = []
     private let chat: [[String: Any]]
     private let started: [String: Any]
@@ -29,6 +34,13 @@ final class ProjectDaemon {
         started = try Self.view(.starting)
         switch stage {
         case .none, .empty, .starting: chat = []
+        case .suggested:
+            func said(_ line: Int, _ kind: String, _ text: String) -> [String: Any] {
+                ["id": "1~\(line).0", "line": line, "kind": kind, "at": Self.clock.string(from: Date(timeIntervalSinceNow: kind == "user" ? -330 : -280)), "text": text]
+            }
+            let items = [said(0, "user", "What is left before Sunday?"),
+                         said(900, "assistant", "All 11 pages use the new theme. I would do two more things before Sunday. The pictures can wait.")]
+            chat = [["answer": ["rev": "1~1800", "items": items] as [String: Any]]]
         case .ready:
             let last: [String: Any] = ["id": "1~9.0", "line": 9, "kind": "assistant", "at": Self.now,
                                        "text": "The garden site uses the new theme, and every page is checked.\n\nLeft out: the print styles and the blog."]
@@ -39,7 +51,7 @@ final class ProjectDaemon {
         view = stage == .none ? started : try Self.view(stage)
         let question = #"{"id":"act-12","pane_id":"w6:p1","kind":"answer_prompt","agent":"claude-3","summary":"Claude wants to run: npm install swiper","created_at":"\#(Self.now)","options":[{"index":1,"label":"Yes"},{"index":2,"label":"No"}]}"#
         stub = try StubDaemon(.computer(name: name, agents: stage == .none || stage == .empty ? "[]" : Self.agents, questions: stage == .permission ? "[\(question)]" : "[]"))
-        stub.helloFeatures = ["projects", "folders", "agent-actions"] + (goalIsOptional ? ["project-goal-optional", "new-agent-attachments"] : [])
+        stub.helloFeatures = ["projects", "folders", "agent-actions", "project-suggest"] + (goalIsOptional ? ["project-goal-optional", "new-agent-attachments"] : [])
         stub.spacesJSON = #"{"spaces":[],"folders":[{"name":"\#(folder)","path":"/Users/me/\#(folder)","git":true}],"kinds":[{"kind":"claude","name":"Claude Code"},{"kind":"codex","name":"Codex"}],"worktrees":true,"needs_access":[]}"#
         stub.projectsState = { [unowned self] in lock.withLock { exists ? "[\(Self.json(view))]" : "[]" } }
         stub.projectsHandler = { [unowned self] method, path, body in lock.withLock { answer(method, path, body) } }
@@ -53,6 +65,19 @@ final class ProjectDaemon {
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogComputers", "\(name)=\(try stub.start())"] + extra
         app.launch()
         return app
+    }
+
+    func suggestedStarts(_ how: SuggestedStart, lostReads: Int = 0) {
+        lock.withLock { (suggestedStart, self.lostReads) = (how, lostReads) }
+    }
+
+    /// One of the two that were asked for did not start, as in the sample.
+    private func startSuggested() -> (Int, String) {
+        if suggestedStart == .isRefused {
+            return (409, #"{"code":"not_started","error":"That did not start.","fix":"Continue the project first."}"#)
+        }
+        if let next = try? Self.sample("view-suggested-started", [String: Any].self) { view = next }
+        return suggestedStart == .isLost ? (502, "bad gateway") : (200, Self.json(view))
     }
 
     private func answer(_ method: String, _ path: String, _ body: String) -> (Int, String) {
@@ -87,6 +112,11 @@ final class ProjectDaemon {
         }
         if clean.hasSuffix("/chat") { return (200, Self.json(chatPage(path))) }
         if clean.hasSuffix("/decisions/1") { decide() }
+        if clean.hasSuffix("/suggestions/2/start") { return startSuggested() }
+        if method == "GET", lostReads > 0, bodies.contains(where: { $0.path.hasSuffix("/start") }) {
+            lostReads -= 1
+            return (503, "")
+        }
         return (200, Self.json(view))
     }
 
@@ -118,7 +148,8 @@ final class ProjectDaemon {
 
     private static func sample<T>(_ name: String, _ type: T.Type) throws -> T {
         let url = try XCTUnwrap(Bundle(for: ProjectDaemon.self).url(forResource: name, withExtension: "json", subdirectory: "testdata"), "no sample \(name).json")
-        let text = moved(try String(contentsOf: url, encoding: .utf8))
+        // The last minute of the samples is 10:45, and 11:00 where there are suggestions.
+        let text = moved(try String(contentsOf: url, encoding: .utf8), last: name.hasPrefix("view-suggested") ? "2027-01-02T11:00:30Z" : "2027-01-02T10:45:00Z")
         let object = try JSONSerialization.jsonObject(with: Data(text.utf8))
         return try XCTUnwrap(object as? T)
     }
@@ -126,9 +157,8 @@ final class ProjectDaemon {
     private static let clock = ISO8601DateFormatter()
     private static var now: String { clock.string(from: Date()) }
 
-    /// The samples' last minute is 10:45.
-    private static func moved(_ text: String) -> String {
-        guard let last = clock.date(from: "2027-01-02T10:45:00Z") else { return text }
+    private static func moved(_ text: String, last: String) -> String {
+        guard let last = clock.date(from: last) else { return text }
         let by = Date().timeIntervalSince(last)
         let pattern = #/"(2027-01-02T\d\d:\d\d:\d\dZ)"/#
         return text.replacing(pattern) { match in
@@ -141,7 +171,7 @@ final class ProjectDaemon {
     }
 
     private static func view(_ stage: Stage) throws -> [String: Any] {
-        var view = try sample(stage == .stopped ? "view-stopped" : "view", [String: Any].self)
+        var view = try sample(stage == .stopped ? "view-stopped" : stage == .suggested ? "view-suggested" : "view", [String: Any].self)
         func without(_ question: Bool, _ decision: Bool) {
             if question {
                 view["question_ids"] = [String]()
@@ -154,7 +184,7 @@ final class ProjectDaemon {
             }
         }
         switch stage {
-        case .none, .stopped, .permission:
+        case .none, .stopped, .permission, .suggested:
             break
         case .decision:
             without(true, false)
@@ -284,6 +314,105 @@ final class ProjectsUITests: UITestCase {
         XCTAssertEqual(words.label, "Two dead links.")
         tapWhenTappable(app.buttons["project.sheet.close"].firstMatch, "Close")
         XCTAssertTrue(app.buttons["project.status"].firstMatch.waitUntilTappable(timeout: 10), "the page is back")
+    }
+}
+
+/// The threads a lead suggests, on the daemon's own samples.
+final class SuggestedThreadsUITests: UITestCase {
+    override func setUpWithError() throws { continueAfterFailure = false }
+
+    private func any(_ app: XCUIApplication, _ id: String) -> XCUIElement { app.descendants(matching: .any)[id].firstMatch }
+
+    private func openCard(_ daemon: ProjectDaemon) throws -> XCUIApplication {
+        let app = try daemon.launch()
+        openProject(app)
+        XCTAssertTrue(app.buttons["project.card.start"].firstMatch.waitUntilTappable(timeout: 20), "the card stands in the conversation")
+        return app
+    }
+
+    /// Catches a box whose tap opens the page of the row, two starts of one double tap, and a card that keeps its
+    /// boxes when the threads run.
+    // ui-only: boxes inside a row that is a button itself, drawn in the conversation's cells, and a real double tap.
+    func testWhatIsTickedStartsOnce() throws {
+        let daemon = try ProjectDaemon(.suggested)
+        defer { daemon.stub.stop() }
+        let app = try openCard(daemon)
+        let start = app.buttons["project.card.start"].firstMatch
+        XCTAssertEqual(start.label, "Start 2 threads")
+        tapWhenTappable(app.buttons["project.tick.s5"].firstMatch, "the box of Repair the two dead links")
+        XCTAssertTrue(wait(start, label: "Start 1 thread"), "the tick is gone: \(start.label)")
+        XCTAssertFalse(any(app, "project.brief.s5").exists, "a box opens nothing")
+        daemon.stub.postDelay = 5
+        let point = start.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        point.tap()
+        point.tap()
+        XCTAssertFalse(start.isEnabled, "nothing starts while the first is on its way")
+        XCTAssertTrue(app.buttons["project.tick.s4"].waitForNonExistence(timeout: 15), "it is a thread now, not a box")
+        XCTAssertEqual(daemon.posted("/suggestions/2/start").map { $0.filter { $0 != " " } }, [#"{"items":["s4"]}"#])
+        tapWhenTappable(app.buttons["project.suggestion.s4"].firstMatch, "the row of the thread")
+        XCTAssertTrue(any(app, "project.threadSheet.t4").waitForExistence(timeout: 10), "its row opens the thread")
+    }
+
+    /// Catches a start that is sent again after a lost answer: two agents would do the same work.
+    // ui-only: the card redraws in its cell while the phone looks again, and takes no second tap meanwhile.
+    func testAStartWithoutAnAnswerIsNotRepeated() throws {
+        let daemon = try ProjectDaemon(.suggested)
+        defer { daemon.stub.stop() }
+        daemon.suggestedStarts(.isLost, lostReads: 2)
+        let app = try openCard(daemon)
+        let start = app.buttons["project.card.start"].firstMatch
+        start.tap()
+        let note = app.staticTexts["project.card.note"].firstMatch
+        XCTAssertTrue(wait(note, label: "No answer. Looking again…"), note.exists ? note.label : "no note")
+        XCTAssertFalse(start.isEnabled)
+        XCTAssertTrue(app.buttons["project.tick.s4"].waitForNonExistence(timeout: 30), "the project said that it runs")
+        XCTAssertTrue(wait(note, label: "Only 1 more can run now."), note.label)
+        XCTAssertEqual(daemon.posted("/suggestions/2/start").count, 1)
+    }
+
+    /// Catches words that replace what was being written, and a brief that stays when its thread has started.
+    // ui-only: the keyboard comes up in the field after the sheet has closed, and the sheet turns into the thread's.
+    func testTheBriefAsksForAChangeOrStartsOne() throws {
+        let daemon = try ProjectDaemon(.suggested)
+        defer { daemon.stub.stop() }
+        let app = try openCard(daemon)
+        let row = app.buttons["project.suggestion.s4"].firstMatch
+        tapWhenTappable(row, "Redirect the old addresses")
+        XCTAssertTrue(any(app, "project.brief.s4").waitForExistence(timeout: 10))
+        tapWhenTappable(app.buttons["project.brief.change"].firstMatch, "Ask for a change")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "the field has the keyboard")
+        XCTAssertEqual(any(app, "project.composer").value as? String, "About “Redirect the old addresses”: ")
+        tapWhenTappable(row, "the row again")
+        tapWhenTappable(app.buttons["project.brief.start"].firstMatch, "Start this one")
+        XCTAssertTrue(any(app, "project.threadSheet.t4").waitForExistence(timeout: 15), "its page is the thread's now")
+        XCTAssertEqual(daemon.posted("/suggestions/2/start").map { $0.filter { $0 != " " } }, [#"{"items":["s4"]}"#])
+    }
+
+    /// Catches a page of a thread that says it needs you and has nothing to press.
+    // ui-only: the question's card in the thread's sheet takes a real touch once it stands still.
+    func testTheQuestionIsAnsweredOnTheThreadsPage() throws {
+        let daemon = try ProjectDaemon(.permission)
+        defer { daemon.stub.stop() }
+        let app = try daemon.launch()
+        openProject(app)
+        let next = app.buttons["project.ask.next"].firstMatch
+        let asker = app.buttons.matching(NSPredicate(format: "label == 'Open the thread New header'")).firstMatch
+        // The lead's own question is older, and stands first.
+        if !asker.waitForExistence(timeout: 5) { tapWhenTappable(next, "the next question") }
+        tapWhenTappable(asker, "who asks")
+        XCTAssertTrue(any(app, "project.thread.permission.card").waitForExistence(timeout: 10), "the question stands on its page")
+        let yes = app.descendants(matching: .any)["project.threadSheet.t3"].buttons.matching(NSPredicate(format: "label BEGINSWITH 'Yes'")).firstMatch
+        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: yes)
+        XCTAssertEqual(XCTWaiter().wait(for: [enabled], timeout: 10), .completed, "the card never took a touch")
+        yes.tap()
+        let answered = NSPredicate { _, _ in daemon.stub.answerBodies().count == 1 }
+        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: answered, object: nil)], timeout: 10), .completed)
+        XCTAssertTrue(daemon.stub.answerBodies()[0].contains("act-12"), daemon.stub.answerBodies()[0])
+    }
+
+    private func wait(_ element: XCUIElement, label: String) -> Bool {
+        let says = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in element.exists && element.label == label }, object: nil)
+        return XCTWaiter().wait(for: [says], timeout: 15) == .completed
     }
 }
 

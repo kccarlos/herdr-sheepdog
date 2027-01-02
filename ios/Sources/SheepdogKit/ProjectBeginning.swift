@@ -15,8 +15,11 @@ public enum ProjectBeginning {
             }
         }
 
-        public var words: String {
+        /// - Parameter suggests: the computer's lead can suggest threads (`Projects.suggestFeature`).
+        public func words(suggests: Bool) -> String {
             switch self {
+            case .recentWork where suggests:
+                "Look at the recent work in this folder and change nothing. Tell me where it stands, then suggest up to three things; start nothing yet."
             case .recentWork:
                 "Look at the recent work in this folder and change nothing. Tell me where it stands, then suggest up to three next steps and ask me which to start."
             case .plan:
