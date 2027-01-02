@@ -144,6 +144,10 @@ const (
 	// first message to that project becomes it ("Projects"). Always with
 	// FeatureProjects.
 	FeatureProjectGoalOptional = "project-goal-optional"
+	// FeatureProjectNewFolder: POST /api/projects takes new_folder instead of
+	// folder, and GET /api/folders/new says what it would be. Always with
+	// FeatureProjects.
+	FeatureProjectNewFolder = "project-new-folder"
 	// FeatureProjectSuggest: threads the lead suggests and a device starts
 	// ("suggestions" of a project and its route), and where a project stands in
 	// a list ("group"). Always with FeatureProjects.

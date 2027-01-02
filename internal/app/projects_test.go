@@ -305,6 +305,42 @@ func TestProjectWithoutAGoalStartsWithItsFirstMessage(t *testing.T) {
 	}
 }
 
+// Guards against a second folder or project when no answer came and the daemon
+// started anew, so that no key is known, and against rules for a new folder that
+// the engine and its host do not share.
+func TestProjectInANewFolderOverARestart(t *testing.T) {
+	w := newProjectWorld(t)
+	w.start()
+	w.pair()
+	var spot struct{ Parent, Name, Path string }
+	w.must(http.StatusOK, http.MethodGet, "/api/folders/new?name=Shop%2FTests", nil, &spot)
+	if root := filepath.Dir(w.folder); spot.Path != filepath.Join(root, "Shop-Tests") || spot.Parent != root {
+		t.Fatalf("it would be %+v", spot)
+	}
+	in := map[string]any{"name": "Shop/Tests", "new_folder": map[string]string{"parent": spot.Parent, "name": spot.Name}}
+	var head projects.Head
+	w.must(http.StatusCreated, http.MethodPost, "/api/projects", in, &head)
+	if fi, err := os.Stat(spot.Path); err != nil || !fi.IsDir() || head.Folder != spot.Path || head.Name != "Shop/Tests" || !head.NotStarted {
+		t.Fatalf("made %+v (%v)", head, err)
+	}
+	w.stop()
+	w.ticket = ""
+	w.start()
+	w.pair()
+	var ref projects.Refused
+	w.must(http.StatusConflict, http.MethodPost, "/api/projects", in, &ref)
+	if ref.Code != projects.CodeFolderTaken || ref.Folder != spot.Path {
+		t.Errorf("again = %+v", ref)
+	}
+	// A program that is not here: the folder goes again.
+	in["new_folder"] = map[string]string{"parent": spot.Parent, "name": "other"}
+	in["kind"] = "codex"
+	w.must(http.StatusConflict, http.MethodPost, "/api/projects", in, &ref)
+	if _, err := os.Lstat(filepath.Join(spot.Parent, "other")); ref.Code != projects.CodeNotKind || !os.IsNotExist(err) {
+		t.Errorf("without the program = %+v, the folder: %v", ref, err)
+	}
+}
+
 // Guards against parts that work alone and not together: the engine, its host
 // in the supervisor, the routes and what the app joins. Nothing of it is a fake
 // but herdr itself, and the clock of the rules, which is moved on once.

@@ -120,6 +120,14 @@ test('only a free folder is proposed: the one with the typed name, else the one 
   assert.equal(options.match(/disabled/g).length, 2);
 });
 
+test('a new folder is offered where one can be made, and its line says what comes', () => {
+  assert.doesNotMatch(v.folderOptions([]), /value="\+"/);
+  assert.match(v.folderOptions([{ path: '/g/a', why: '' }], true), /^<option value="">[^<]*<\/option><option value="\+">New folder<\/option><option value="\/g\/a">/);
+  assert.match(v.newFolderWords('', null), /^Give the project a name\./);
+  assert.equal(v.newFolderWords('Garden', { path: '/g/Garden 2', display: '~/g/Garden 2' }), 'Sheepdog makes the folder ~/g/Garden 2.');
+  assert.equal(v.newFolderWords('..', { error: 'a folder cannot be called that' }), 'A folder cannot be called that.');
+});
+
 test('the first message stands once while it is on its way', () => {
   const rows = projectRows({ items: [], known: true, sent: [{ id: 1, text: 'Move it', at: now, after: -1 }] }, { view: { ...sample('view-not-started'), not_started: undefined, goal: 'Move it' } });
   assert.equal(rows.map((r) => r.html()).join('').match(/Move it/g).length, 1);

@@ -344,24 +344,33 @@ func (s *Server) handleFolderCreate(w http.ResponseWriter, r *http.Request) {
 		s.refuseFolder(w, errBadBody)
 		return
 	}
-	if !validFolderName(req.Name) {
-		s.refuseFolder(w, errBadName)
-		return
-	}
-	roots := realRoots(s.deps.ProjectRoots)
-	of, err := s.openFolder(req.Parent, roots)
-	if err == nil && of.blocked != nil {
-		err = errAccess
-	}
+	of, err := s.makeFolder(req.Parent, req.Name)
 	if err != nil {
 		s.refuseFolder(w, err)
 		return
 	}
-	_ = of.f.Close()
-	rel, err := filepath.Rel(of.root, filepath.Join(of.real, req.Name))
+	path := filepath.Join(of.real, req.Name)
+	writeJSON(w, http.StatusCreated, map[string]string{"path": path, "display": displayPath(path)})
+}
+
+// makeFolder makes the folder name in parent, which it returns (closed) once it
+// passed the rail, also with the error of the making.
+func (s *Server) makeFolder(parent, name string) (*openedFolder, error) {
+	if !validFolderName(name) {
+		return nil, errBadName
+	}
+	roots := realRoots(s.deps.ProjectRoots)
+	of, err := s.openFolder(parent, roots)
+	if err == nil && of.blocked != nil {
+		err = errAccess
+	}
 	if err != nil {
-		s.refuseFolder(w, errOutside)
-		return
+		return nil, err
+	}
+	_ = of.f.Close()
+	rel, err := filepath.Rel(of.root, filepath.Join(of.real, name))
+	if err != nil {
+		return nil, errOutside
 	}
 	folderCreateGap()
 	if err := mkdirInRoot(of.root, rel); err != nil {
@@ -369,19 +378,17 @@ func (s *Server) handleFolderCreate(w http.ResponseWriter, r *http.Request) {
 		if errors.Is(err, errOutside) {
 			// Refused by os.Root: outside only if the parent no longer
 			// passes the rail.
-			if again, aerr := s.openFolder(req.Parent, roots); aerr == nil {
+			if again, aerr := s.openFolder(parent, roots); aerr == nil {
 				if again.f != nil {
 					_ = again.f.Close()
 				}
 				err = errors.New("mkdir failed")
 			}
 		}
-		s.refuseFolder(w, err)
-		return
+		return of, err
 	}
-	path := filepath.Join(of.real, req.Name)
 	s.log.Log(logSource, "web.folder_created", "", nil)
-	writeJSON(w, http.StatusCreated, map[string]string{"path": path, "display": displayPath(path)})
+	return of, nil
 }
 
 // mkdirInRoot makes rel under root through os.Root, which refuses any

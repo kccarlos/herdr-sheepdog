@@ -651,6 +651,7 @@ func (s *Server) routeTable() ([]route, error) {
 		route{"POST /api/call/end", accessDevice, s.handleCallEnd},
 		route{"GET /api/spaces", accessDevice, s.handleSpaces},
 		route{"GET /api/folders", accessDevice, s.handleFolders},
+		route{"GET /api/folders/new", accessDevice, s.handleFolderNew},
 		route{"POST /api/folders", accessDevice, s.handleFolderCreate},
 		route{"POST /api/spaces", accessDevice, s.handleNewSpace},
 		route{"POST /api/spaces/{id}/rename", accessDevice, s.handleSpaceRename},

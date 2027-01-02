@@ -76,7 +76,7 @@ async function act(path, body, { key = newIdempotencyKey(), method = 'POST', ms 
       r = await send();
       got = await r.json().catch(() => ({}));
     }
-    return r.ok ? { got } : { status: r.status, code: got.code, fix: got.fix, error: got.error || `Sheepdog answered with an error (${r.status}).` };
+    return r.ok ? { got } : { status: r.status, code: got.code, fix: got.fix, folder: got.folder, error: got.error || `Sheepdog answered with an error (${r.status}).` };
   } catch (_) {
     return { error: `${host()} does not answer.`, lost: true };
   }
@@ -726,15 +726,21 @@ function paintSheet() {
 // ---------------------------------------------------------------- a new project
 
 let places = null, chosen = false, startKey = { sent: '', key: '' };
+let spot = null, asked = 0, asksSoon = 0; // what the new folder would be, as the computer said it: { name, parent, folder, path, display } or { name, parent, error }
 async function openForm() {
   for (const at of ['goal', 'folder', 'more']) $(at + '-error').innerHTML = '';
   if (!$('goal').value) $('goal').value = store('session', 'projects.goal') || '';
-  const r = await read('/api/spaces').catch(() => null), got = r?.ok ? await r.json().catch(() => null) : null;
+  const get = async (url) => { const r = await read(url).catch(() => null); return r?.ok ? r.json().catch(() => null) : null; };
+  const [got, fresh] = await Promise.all([get('/api/spaces'), get('/api/folders/new')]); // where a new folder can go
   if (!state.listRead || !state.appState) await Promise.all([readState(), readList()]).catch(() => {}); // which folders are taken
   const was = $('folder').value, all = html.foldersOf(got, state.heads, state.appState?.factory);
-  places = got && { ...got, all };
-  $('folder').innerHTML = html.folderOptions(all);
-  chosen = chosen && (was === '/' || all.some((f) => f.path === was && !f.why));
+  const parents = fresh?.parents || [], wasIn = $('folder-in').value;
+  places = (got || parents.length) ? { ...got, all, parents } : null;
+  spot = null;
+  $('folder').innerHTML = html.folderOptions(all, parents.length > 0);
+  $('folder-in').innerHTML = parents.map((p) => `<option value="${esc(p.path)}">${esc(p.display)}</option>`).join('');
+  $('folder-in').value = (parents.find((p) => p.path === wasIn) || parents[0])?.path || '';
+  chosen = chosen && (was === '/' || was === '+' && parents.length > 0 || all.some((f) => f.path === was && !f.why));
   $('folder').value = chosen ? was : '';
   guess();
   const kinds = (got?.kinds || []).filter((k) => k.kind === 'claude' || k.kind === 'codex');
@@ -747,15 +753,32 @@ function models() {
   $('model-row').hidden = !list.length;
   $('model').innerHTML = '<option value="">Default</option>' + list.map((m) => `<option>${esc(m)}</option>`).join('');
 }
-/** Until you choose a folder, a free one is proposed; the line below names it. */
+/** Until you choose a folder, a free one is proposed, else a new one with the name; the line below names it. */
 function guess() {
-  if (!chosen && places) $('folder').value = html.guessFolder(places.all.filter((f) => !state.appState?.agents?.some((a) => a.cwd === f.path && a.state === 'working')), $('name').value, store('local', 'sheepdog.projects.folder'));
+  if (!chosen && places) $('folder').value = html.guessFolder(places.all.filter((f) => !state.appState?.agents?.some((a) => a.cwd === f.path && a.state === 'working')), $('name').value, store('local', 'sheepdog.projects.folder')) || ($('name').value.trim() && places.parents.length ? '+' : '');
+  clearTimeout(asksSoon);
+  asksSoon = setTimeout(findSpot, 250); // once the typing pauses
 }
-const folder = () => ($('folder').value === '/' ? $('folder-path').value.trim() : $('folder').value);
+const isNew = () => $('folder').value === '+';
+/** Is spot for what stands in the form now? */
+const spotFits = () => spot && spot.name === $('name').value.trim() && spot.parent === $('folder-in').value;
+/** Asks the computer what the new folder would be. It alone knows which names are free. */
+async function findSpot() {
+  const name = $('name').value.trim(), parent = $('folder-in').value, n = ++asked;
+  if (!isNew() || !name || spotFits() && !spot.error) return;
+  const r = await read('/api/folders/new?' + new URLSearchParams({ parent, name })).catch(() => null), got = await r?.json().catch(() => null);
+  if (n !== asked) return; // something newer was asked
+  spot = r?.ok && got?.path ? { name, parent, folder: got.name, path: got.path, display: got.display } : { name, parent, error: got?.error || `${host()} does not answer.` };
+  paint();
+}
+const folder = () => ($('folder').value === '/' ? $('folder-path').value.trim() : !isNew() ? $('folder').value : spotFits() ? spot.path || '' : '');
 
 function paintForm() {
   const typed = $('folder').value === '/', agent = $('kind').selectedOptions[0]?.textContent || 'Claude Code';
   $('folder-path').hidden = !typed;
+  $('folder-new').hidden = !isNew();
+  $('folder-in-row').hidden = !(places?.parents?.length > 1);
+  if (isNew()) $('folder-made').textContent = html.newFolderWords($('name').value.trim(), spotFits() ? spot : null);
   const name = html.nameFor(folder());
   $('name').placeholder = name;
   put($('more-words'), () => (innerWidth >= 600 ? 'Change agent' : `<span class="set-to">${esc(agent)} · </span>Change`));
@@ -779,8 +802,16 @@ async function start() {
   if (busy) return;
   refuse('');
   const goal = $('goal').value.trim();
+  if (isNew()) {
+    if (!$('name').value.trim()) { refuse('folder', { error: 'A new folder needs a name.', fix: 'Give the project a name.' }); return $('name').focus(); }
+    busy = 'start'; // one press, also while it asks
+    paint();
+    await findSpot();
+    busy = '';
+    if (!folder()) { refuse('folder', { error: (spotFits() && spot.error) || 'The name was changed.', fix: 'Try again, or choose a folder.' }); return paint(); }
+  }
   if (!folder()) { refuse('folder', { error: 'Choose a folder first.' }); return ($('folder').value === '/' ? $('folder-path') : $('folder')).focus(); }
-  const body = { folder: folder(), ...(goal && { goal }), kind: $('kind').value, ...($('name').value.trim() && { name: $('name').value.trim() }), ...($('model').value && { model: $('model').value }) };
+  const body = { ...(isNew() ? { new_folder: { parent: spot.parent, name: spot.folder } } : { folder: folder() }), ...(goal && { goal }), kind: $('kind').value, ...($('name').value.trim() && { name: $('name').value.trim() }), ...($('model').value && { model: $('model').value }) };
   const sent = JSON.stringify(body);
   if (startKey.sent !== sent) startKey = { sent, key: newIdempotencyKey() };
   busy = 'start';
@@ -789,15 +820,26 @@ async function start() {
   busy = '';
   if (!r.lost) startKey = { sent: '', key: '' };
   if (r.needsPairing) { fromForm = true; paint(); return $('pair-code').focus(); }
-  if (r.error) { refuse(html.fieldOfRefusal(r.code), r.lost ? { lost: true, error: `${host()} did not answer.`, fix: `Press ${startWord()} again: it never makes the same project twice.` } : r); return paint(); }
+  if (r.code === 'folder_taken') await readList().catch(() => {}); // it may be the project of the press before this one
+  if (r.error) { refuse(html.fieldOfRefusal(r.code), r.lost ? { lost: true, error: `${host()} did not answer.`, fix: `Press ${startWord()} again: it never makes the same project twice.` } : r); if (!r.lost && body.new_folder) afterNew(r); return paint(); }
   fromForm = false;
-  store('local', 'sheepdog.projects.folder', body.folder);
+  store('local', 'sheepdog.projects.folder', r.got.folder);
   store('session', 'projects.goal', '');
   $('goal').value = $('name').value = '';
   chosen = false;
   state.heads = [r.got, ...state.heads.filter((h) => h.id !== r.got.id)];
   location.replace('#' + enc(r.got.id)); // back goes to the list, not to an empty form
   refresh();
+}
+
+/** A new folder was asked for and refused. After a failed start the folder is there: the next press uses it. */
+function afterNew(r) {
+  spot = null;
+  if (r.code !== 'start_failed' || !r.folder) return findSpot();
+  places.all.push({ path: r.folder, why: '' });
+  $('folder').innerHTML = html.folderOptions(places.all, places.parents.length > 0);
+  $('folder').value = r.folder;
+  chosen = true;
 }
 
 // ---------------------------------------------------------------- what buttons do
@@ -1045,7 +1087,8 @@ $('file').addEventListener('change', () => { addFiles([...$('file').files]); $('
 $('new').addEventListener('submit', (e) => { e.preventDefault(); start(); });
 $('goal').addEventListener('input', () => { store('session', 'projects.goal', $('goal').value); paint(); });
 $('goal').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); start(); } });
-$('folder').addEventListener('change', () => { chosen = Boolean($('folder').value); refuse(''); paint(); if ($('folder').value === '/') $('folder-path').focus(); });
+$('folder').addEventListener('change', () => { chosen = Boolean($('folder').value); refuse(''); findSpot(); paint(); if ($('folder').value === '/') $('folder-path').focus(); });
+$('folder-in').addEventListener('change', () => { refuse(''); findSpot(); paint(); });
 $('kind').addEventListener('change', () => { models(); paint(); });
 $('name').addEventListener('input', guess);
 for (const id of ['name', 'folder-path']) $(id).addEventListener('input', () => paint());

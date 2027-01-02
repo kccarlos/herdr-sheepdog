@@ -22,6 +22,7 @@ const el = () => {
 };
 const turns = async (n = 40) => { while (n--) await new Promise((r) => { setImmediate(r); }); };
 let boots = 0;
+const at2 = (path) => new URL(path, 'http://x').searchParams;
 
 /** net.views has the projects; net.answer(path, body) what an act gets: [status, body], or a promise of it. */
 async function boot(t, net, hash) {
@@ -40,6 +41,8 @@ async function boot(t, net, hash) {
     if (path === '/api/hello') return reply(200, { computer: { id: 'D1', name: net.host || 'Mac' } });
     if (path === '/api/state') return reply(200, { projects: net.views, agents: [], questions: net.questions || [] });
     if (path === '/api/projects') return reply(200, { projects: net.views, archived: [] });
+    if (path.startsWith('/api/folders/new') && net.spot) { net.spots = (net.spots || 0) + 1; return reply(...net.spot(at2(path))); }
+    if (path === '/api/spaces' && net.folders) return reply(200, { spaces: [], folders: net.folders.map((p) => ({ path: p })), kinds: [] });
     if (/^\/api\/pending\/.*\/edit$/.test(path)) return reply(200, net.full);
     const [, id, chat] = /^\/api\/projects\/(\w+)(\/chat)?/.exec(path) || [];
     if (chat) return reply(200, { rev: 'r', items: net.items || [], more: false });
@@ -262,6 +265,70 @@ test('a folder is enough to create a project, and a goal goes along when there i
   page.els.kind.value = 'claude';
   await create();
   assert.deepEqual(net.posts.map(([path, { folder, goal }]) => [path, folder, goal]), [['/api/projects', '/g', undefined], ['/api/projects', '/g', 'Move it']]);
+});
+
+/** A computer with one place for new folders, where the names in taken are not free. */
+const spotOf = (taken) => (q) => {
+  const parents = [{ path: '/g', display: '~/g' }], name = q.get('name');
+  if (!name) return [200, { parents, parent: '/g' }];
+  if (name === '..') return [400, { error: 'a folder cannot be called that', reason: 'bad_name' }];
+  const free = taken.includes(name) ? name + ' 2' : name;
+  return [200, { parent: q.get('parent'), name: free, path: '/g/' + free, display: '~/g/' + free }];
+};
+const form = (page) => ({
+  async name(words) { page.els.name.value = words; page.els.name.on.input({}); await page.settle(); },
+  async create() { page.els.new.on.submit({ preventDefault() {} }); await page.settle(); },
+});
+
+// Catches: a name alone that is not enough; a folder that is made without having been shown; a free folder that is passed over.
+test('a name is enough: the page shows the new folder and asks for exactly that', async (t) => {
+  const net = { views: [project('pb')], folders: ['/g/docs-site'], spot: spotOf(['Garden']), answer: () => [201, empty()] };
+  const page = await boot(t, net, '#new'), f = form(page);
+  location.replace = () => {};
+  assert.deepEqual([page.els.folder.value, page.els['folder-new'].hidden], ['', true]);
+  await f.name('Docs Site');
+  assert.equal(page.els.folder.value, '/g/docs-site');
+  await f.name('Garden');
+  assert.equal(page.els.folder.value, '+');
+  assert.equal(page.els['folder-made'].textContent, 'Sheepdog makes the folder ~/g/Garden 2.');
+  assert.match(page.els['new-note'].textContent, /starts one in Garden 2\.$/);
+  await f.create();
+  assert.deepEqual(net.posts.map(([path, b]) => [path, b.new_folder, b.folder, b.name]), [['/api/projects', { parent: '/g', name: 'Garden 2' }, undefined, 'Garden']]);
+});
+
+test('a name that no folder can have is said at once, and nothing is sent', async (t) => {
+  const net = { views: [project('pb')], spot: spotOf([]), answer: () => [201, empty()] };
+  const page = await boot(t, net, '#new'), f = form(page);
+  await f.name('..');
+  assert.equal(page.els['folder-made'].textContent, 'A folder cannot be called that.');
+  await f.create();
+  assert.match(page.els['folder-error'].innerHTML, /A folder cannot be called that\./);
+  await f.name('');
+  page.els.folder.value = '+';
+  page.els.folder.on.change({});
+  await f.create();
+  assert.match(page.els['folder-error'].innerHTML, /A new folder needs a name\./);
+  assert.deepEqual(net.posts, []);
+});
+
+// Catches: a second folder after an answer that was lost; a start that failed and leaves its folder behind for another one.
+test('pressed again it is the same folder, also after a failed start', async (t) => {
+  const taken = [], net = { views: [project('pb')], folders: [], spot: spotOf(taken), answer: () => Promise.reject(new Error('gone')) };
+  const page = await boot(t, net, '#new'), f = form(page);
+  await f.name('Garden');
+  await f.create();
+  assert.match(page.els['goal-error'].innerHTML, /never makes the same project twice/);
+  taken.push('Garden'); // it was made all the same
+  net.answer = () => [502, { code: 'start_failed', error: 'claude did not start.', folder: '/g/Garden' }];
+  await f.create();
+  net.answer = () => [409, { code: 'folder_exists', error: 'There is already something at ~/g/Garden.' }];
+  await f.create();
+  assert.deepEqual(net.posts.map(([, b]) => b.new_folder?.name || b.folder), ['Garden', 'Garden', '/g/Garden']);
+  page.els.folder.value = '+';
+  page.els.folder.on.change({});
+  await f.create();
+  assert.match(page.els['folder-error'].innerHTML, /already something at/);
+  assert.equal(page.els['folder-made'].textContent, 'Sheepdog makes the folder ~/g/Garden 2.');
 });
 
 test('the form that is opened by its address has the focus in Name once it can be seen', async (t) => {

@@ -15,6 +15,16 @@ and the effort. Two projects cannot work in one folder: the sheet says so, offer
 the project that has it, and keeps your words. You can leave at once; the work
 goes on without the app.
 
+**New folder** makes an empty folder with the project's name, so a name is enough.
+Sheepdog proposes the place where most of your projects and spaces are, or your first
+[project folder](config.md), and shows the whole path before it makes anything. You can
+choose another place inside your project folders. What a folder's name cannot have, such
+as `/`, becomes `-`; a name that is taken gets a number. When the project cannot be made,
+the empty folder goes again; a folder that holds anything is never removed. Git is not
+set up: threads then work in the folder itself, one on its own files each. Ask the lead
+for a repository when you want one. New folder is on the web page; the app gets it with
+an update.
+
 **In Agents** the projects stand over your agents. One that needs you is under
 **Needs you**, with the question and its answers on the card. The lead and the
 threads are not listed again as agents.

@@ -54,6 +54,14 @@
     {
       "status": 409,
       "body": {
+        "code": "folder_exists",
+        "error": "There is already something at ~/code/garden.",
+        "fix": "Use that folder, or give the project another name."
+      }
+    },
+    {
+      "status": 409,
+      "body": {
         "code": "factory_running",
         "error": "garden already has a project. Finish it, or give it a new goal in Sheepdog."
       }

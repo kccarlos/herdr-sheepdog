@@ -235,7 +235,8 @@ without one.
   project says **Not started** until your first message, which is the goal and starts the lead.
   **Pick up recent work** and **Make a plan** send one for you. When the lead cannot be
   started, the message stays there to be sent again. A folder where a project or a factory
-  runs cannot be chosen. **Change agent** has the rest.
+  runs cannot be chosen. When none fits, **New folder** makes one with the
+  project's name ([how](projects.md)). **Change agent** has the rest.
 - **The line** under the name says the most important thing: who needs you, what stopped,
   how much works, or **Ready**. Press it in a narrow window to see every thread with its
   step; a wide window has them beside the conversation.

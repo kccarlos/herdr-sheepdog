@@ -107,6 +107,7 @@ binary version.
   | `plans` | the plans assistants proposed, `/api/plans` (*Plans*) | when `plans.json` can be read (always, in practice) |
   | `projects` | one conversation with a lead and its threads, `/api/projects` (*Projects*) | when the records of projects can be read (always, in practice) |
   | `project-goal-optional` | `POST /api/projects` takes no `goal`; the first message becomes it (*Projects*) | with `projects` |
+  | `project-new-folder` | `new_folder` in `POST /api/projects`, `GET /api/folders/new` (*Folders*) | with `projects` |
   | `project-suggest` | suggested threads and their start, `suggestions`, `group`, `suggested`, `suggestion`, `ended_by` (*Projects*) | with `projects` |
   | `voice-call` | a call put through to an agent's own voice: the `call` message, `call` on an agent of `/api/state`, `POST /api/agents/{pane_id}/call`, `POST /api/call/end`, `voice_calls` in the settings (*Voice calls*) | with a voice and real agents (not with `--voice=off` or `--herdr=mock`) |
   | `pending-edit` | the change a question is about: `edit` on a question, `GET /api/pending/{id}/edit`, `edit_hash` and `edit_seen` on an answer (*The edit*) | with `screen` |
@@ -2638,6 +2639,7 @@ themselves, and the app shows their refusal unchanged.
 | `GET /api/folders` | the roots |
 | `GET /api/folders?path=<p>` | one folder and its child folders |
 | `POST /api/folders {"parent", "name"}` | `201 {"path", "display"}`: the new folder |
+| `GET /api/folders/new?name=&parent=` | what a new folder for a project of that name would be; makes nothing |
 
 **The roots.**
 
@@ -2691,6 +2693,33 @@ characters, not starting with `.` (so not `.` or `..`), at most 255
 bytes. The folder is made relative to the opened real root (`os.Root`),
 so a parent swapped for a symlink out of the root while the request runs
 is refused, and an existing name, even a dangling symlink, is `409`.
+
+**A new folder for a project**, feature `project-new-folder`. First ask without `parent`, then show the answer and
+send it back:
+
+```jsonc
+// GET /api/folders/new?name=Garden%20site
+{"parents": [{"path": "/Users/me/code", "display": "~/code"}],
+ "parent": "/Users/me/code", "parent_display": "~/code",
+ "name": "Garden site", "path": "/Users/me/code/Garden site", "display": "~/code/Garden site"}
+// POST /api/projects
+{"name": "Garden site", "new_folder": {"parent": "/Users/me/code", "name": "Garden site"}}
+```
+
+- `parents`, only without `parent` in the query, are the places to offer, the best first: where most folders of projects
+  (archived ones too) and spaces are, then the project roots; never outside the roots, in a git repository, or where the
+  daemon may not write. `[]`: do not offer a new folder. Any other folder that `GET /api/folders` lists may be the `parent` too.
+- `name` of the answer is the project's name made fit: `/`, `\` and `:` become `-`, and `.`, `-`, `~` and spaces go from its
+  start, `.`, `-` and spaces from its end. A name that is taken gets a number ("garden 2"); an empty folder without an open project is not taken.
+  Without `name` in the query, `name`, `path` and `display` are left out. Nothing left of the name is `400 bad_name`.
+  A client never makes a name itself: `POST` refuses one that is not fit.
+- `new_folder` stands instead of `folder`. The daemon makes exactly that folder, or uses it when it is there, empty and
+  without an open project, and then makes the project. Refusals are those of a project: `folder` (409) for a place or a
+  name that cannot be, `folder_exists` (409) when something else is there.
+- When the project is refused, the folder is removed if this request made it, it is empty and no agent was to start in it
+  (`start_failed`). A refusal with `"folder"` names a folder that is there all the same: after `start_failed` send that as `folder`.
+- The same request after a restart of the daemon is `folder_taken` with the project's `folder`, not a second project.
+- No `git init`: without a commit a thread that writes could not begin a branch, and would be refused. Without git it works in the folder.
 
 **The rail.** A path is first checked as text: after `~` and
 `filepath.Clean` it must lie under a root, as configured or as resolved
@@ -3059,7 +3088,7 @@ device: this computer itself gets `403 proof_required`.
 | Route | Body | Answer |
 |---|---|---|
 | `GET /api/projects` | | `{"projects":[Head],"archived":[Head]}`, each the newest first |
-| `POST /api/projects` | `{"folder","goal"?,"name"?,"kind"?,"model"?,"effort"?}` | `201` Head |
+| `POST /api/projects` | `{"folder"` or `"new_folder"` (*Folders*)`,"goal"?,"name"?,"kind"?,"model"?,"effort"?}` | `201` Head |
 | `GET /{id}` | | View |
 | `GET /{id}/chat?rev=&from=&before=` | | one chat over all leads, as *Agent window: the chat* |
 | `GET /{id}/chat/image?ref=` | | a picture of it |

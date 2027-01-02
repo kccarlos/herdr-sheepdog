@@ -259,6 +259,7 @@ const (
 	CodeBadInput        = "bad_input"
 	CodeFolder          = "folder"
 	CodeFolderTaken     = "folder_taken"
+	CodeFolderExists    = "folder_exists" // web's own, a new folder whose name is taken
 	CodeFactoryRunning  = "factory_running"
 	CodeTooManyProjects = "too_many_projects"
 	CodeArchived        = "archived"
@@ -307,6 +308,7 @@ var Status = map[string]int{
 	CodeBadInput:        http.StatusBadRequest,
 	CodeFolder:          http.StatusConflict,
 	CodeFolderTaken:     http.StatusConflict,
+	CodeFolderExists:    http.StatusConflict,
 	CodeFactoryRunning:  http.StatusConflict,
 	CodeTooManyProjects: http.StatusConflict,
 	CodeArchived:        http.StatusConflict,
@@ -1100,11 +1102,13 @@ const (
 )
 
 // Refused is the body of a refused route of the owner; Status has its HTTP
-// status.
+// status. Folder is only for a project that asked for a new folder: one that is
+// there all the same, so that the next try can use it.
 type Refused struct {
-	Code  string `json:"code"`
-	Error string `json:"error"`
-	Fix   string `json:"fix,omitempty"`
+	Code   string `json:"code"`
+	Error  string `json:"error"`
+	Fix    string `json:"fix,omitempty"`
+	Folder string `json:"folder,omitempty"`
 }
 
 // Command is what `sheepdog project` sends, by HTTP or by mail. Target is the
