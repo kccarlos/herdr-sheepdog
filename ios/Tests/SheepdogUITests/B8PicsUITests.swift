@@ -110,6 +110,15 @@ final class B8PicsUITests: UITestCase {
         if keyboard.exists, keyboard.frame.height > 150, keyboard.frame.minY < app.frame.maxY - 150 { app.swipeDown(velocity: .slow) }
     }
 
+    /// Scrolls back up, and no further: one swipe more could close the sheet.
+    private func upTo(_ id: String) {
+        for _ in 0 ..< 8 {
+            let f = any(id).frame
+            if f.minY > 110 { return }
+            app.swipeDown(velocity: .slow)
+        }
+    }
+
     private func several() throws {
         _ = try computer(.none, "Work Mac")
         _ = try computer(.none, "Home Mac")
@@ -131,10 +140,10 @@ final class B8PicsUITests: UITestCase {
         shot("agent-where-home")
         app.swipeUp()
         shot("agent-where-end")
-        if large { app.swipeDown(); app.swipeDown() }
+        upTo("newAgent.space.shop")
         tap(scrollToVisible(app, button("newAgent.space.shop")), "shop")
         shot("agent-which")
-        app.swipeUp()
+        for _ in 0 ..< (large ? 5 : 1) { app.swipeUp() }
         shot("agent-which-end")
         daemons[1].stub.cut = true
         Thread.sleep(forTimeInterval: 45)
@@ -146,12 +155,13 @@ final class B8PicsUITests: UITestCase {
         try several()
         open("new.project", "newProject.sheet")
         shot("project-open")
-        if large { app.swipeDown() }
         keyboardAway()
+        if large { app.swipeUp(velocity: .slow) }
         shot("project-empty")
         tap(scrollToVisible(app, button("start.computer")), "computer row")
         shot("project-computers")
         tap(button("start.computer.Work Mac"), "Work Mac")
+        if large { upTo("newProject.name") }
         typeWhenFocused(any("newProject.name"), "Pricing")
         shot("project-guess", wait: 2)
         typeWhenFocused(any("newProject.goal"), "Move the garden site to the new theme and check every page.")
@@ -165,13 +175,13 @@ final class B8PicsUITests: UITestCase {
         tap(scrollToVisible(app, button("newProject.change")), "change")
         app.swipeUp()
         shot("project-change")
-        app.swipeDown()
-        if large { for _ in 0 ..< 6 { app.swipeDown() } }
+        upTo("start.computer")
         choose("Home Mac")
         shot("project-other")
         daemons[1].stub.cut = true
         Thread.sleep(forTimeInterval: 45)
         shot("project-gone")
+        upTo("start.computer")
         tap(scrollToVisible(app, button("start.computer")), "computer row")
         shot("project-gone-computers")
     }
@@ -185,7 +195,7 @@ final class B8PicsUITests: UITestCase {
         keyboardAway()
         tap(scrollToVisible(app, button("newProject.folder")), "folder")
         tap(scrollToVisible(app, button("projectFolders.photos")), "photos")
-        for _ in 0 ..< 4 { app.swipeDown() }
+        upTo("start.computer")
         tap(scrollToVisible(app, button("start.computer")), "computer row")
         tap(button("start.computer.Home Mac"), "computer Home Mac")
         shot("project-folder-was", wait: 2)
