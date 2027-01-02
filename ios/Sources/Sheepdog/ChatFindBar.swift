@@ -241,7 +241,7 @@ extension Text {
         for place in places { out.mark(place.range, isHere: place.isHere) }
         let here = places.first { $0.isHere }?.range
 
-        var line = LocalizedStringKey.StringInterpolation(literalCapacity: 0, interpolationCount: links.count * 3 + 1)
+        var line = LocalizedStringKey.StringInterpolation(literalCapacity: 0, interpolationCount: links.count * 4 + 1)
         var at = 0
         for link in links {
             line.appendInterpolation(Text(out, only: at ..< link.range.lowerBound, here: here))
@@ -253,9 +253,17 @@ extension Text {
             if let look = looks[link.run] {
                 line.appendInterpolation(Text(look.sign).baselineOffset(-look.drop))
                 line.appendLiteral("\u{2060}") // no line ends between the sign and the name
-                name = name.accessibilityLabel(Text(verbatim: "\(String(out[out.scalars(link.title)].characters)), \(look.state)"))
+                line.appendInterpolation(name)
+                // For VoiceOver: "New header, done, link". A label on a part of a text is not read, and one on a
+                // picture is not in the link; these letters are, and have no width.
+                var state = AttributedString(", \(look.state)")
+                state.link = ThreadLinks.url(for: link.run)
+                state.font = .system(size: 0.01)
+                state.foregroundColor = .clear
+                line.appendInterpolation(Text(state))
+            } else {
+                line.appendInterpolation(name)
             }
-            line.appendInterpolation(name)
         }
         line.appendInterpolation(Text(out, only: at ..< out.unicodeScalars.count, here: here))
         self.init(LocalizedStringKey(stringInterpolation: line))
