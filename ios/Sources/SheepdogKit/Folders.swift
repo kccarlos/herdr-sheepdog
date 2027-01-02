@@ -94,6 +94,7 @@ public struct FolderFailure: Error, Equatable, Sendable {
         case needsAccess = "needs_access"
         case notAFolder = "not_a_folder"
         case exists
+        case inRepository = "in_repository"
         case failed
     }
 

@@ -87,7 +87,60 @@ final class ProjectNewFolderTests: XCTestCase {
         XCTAssertEqual(choice.folder?.name, "docs-site")
     }
 
-    /// Catches a second folder after an answer that was lost, and a start that failed and is tried again elsewhere.
+    /// Catches a second project after an answer that was lost: asked again, in a sheet that was opened anew, or
+    /// with the name typed again.
+    @MainActor
+    func testWithoutAnAnswerTheNameKeepsItsFolder() throws {
+        let name = "new-folder-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        var sheet = try offer()
+        sheet.choose(sheet.places[1])
+        sheet = try answered("Pricing", "Pricing", in: sheet)
+        var choice = ProjectFolders.Choice()
+        _ = choice.guess("Pricing", in: all, recent: [], new: .ready(sheet))
+        let pending = try XCTUnwrap(sheet.asks("Pricing")), memory = StartMemory(defaults: defaults)
+        let key = memory.asking("one", on: "a", newFolder: pending)
+        sheet.wait(for: pending)
+        choice.start()
+
+        sheet.forget() // the link came back: everything is asked anew
+        XCTAssertTrue(sheet.isAnswered("Pricing"), "it is not asked again")
+        XCTAssertFalse(choice.guess("Pricing", in: all, recent: [], new: .ready(sheet)))
+        XCTAssertNil(sheet.folder("Shop"), "another name has another folder")
+        let shop = try answered("Shop", "Shop", in: sheet)
+        XCTAssertEqual(shop.folder("Shop")?.name, "Shop")
+        XCTAssertEqual(shop.folder("Pricing")?.path, "/Users/me/sites/Pricing", "the name was typed again")
+
+        XCTAssertEqual(memory.asking("one", on: "a", newFolder: pending), key, "the same start has the same key")
+        let later = StartMemory(defaults: defaults)
+        XCTAssertNil(later.newFolder(on: "b"))
+        var opened = try offer()
+        opened.wait(for: later.newFolder(on: "a"))
+        XCTAssertEqual(opened.place.path, "/Users/me/sites")
+        XCTAssertEqual(opened.folder("Pricing")?.use, .new(parent: "/Users/me/sites", name: "Pricing"))
+
+        memory.answered(key, on: "a", newFolder: pending)
+        XCTAssertNil(memory.newFolder(on: "a"))
+        XCTAssertNotEqual(memory.asking("one", on: "a", newFolder: pending), key)
+        opened.wait(for: nil)
+        XCTAssertNil(opened.folder("Pricing"))
+    }
+
+    /// Catches New folder that is missing without a word, and "makes" for a folder that is there.
+    func testAComputerWithoutAPlaceAndAFolderThatIsThere() throws {
+        let off = ProjectNewFolder.Offer(try spot(#"{"parents":[],"why":"No project folder is set"}"#))
+        XCTAssertEqual(off, .off("No project folder is set"))
+        XCTAssertEqual(all.guess(name: "Pricing", recent: ["/Users/me/garden"], new: off)?.name, "garden", "as before")
+        XCTAssertEqual(ProjectNewFolder.Offer(try spot(#"{"parents":[]}"#)), .none)
+        var new = try offer()
+        new.take(try spot(#"{"name":"left","path":"/Users/me/code/left","exists":true}"#), for: try XCTUnwrap(new.ask("left")))
+        XCTAssertTrue(new.isUsed("left"))
+        XCTAssertFalse(new.isUsed("other"))
+        XCTAssertFalse(try answered("x", "x", in: new).isUsed("x"))
+    }
+
+    /// Catches a start that was refused and is tried again in the wrong folder.
     func testAfterAStart() throws {
         let new = try answered("Pricing", "Pricing", in: offer()), later = try answered("Pricing", "Pricing 2", in: offer())
         func started() -> ProjectFolders.Choice {
@@ -96,11 +149,6 @@ final class ProjectNewFolderTests: XCTestCase {
             choice.start()
             return choice
         }
-        var lost = started()
-        XCTAssertFalse(lost.needsNew("Pricing", in: all), "it is not asked again")
-        XCTAssertFalse(lost.guess("Pricing", in: all, recent: [], new: .ready(later)))
-        XCTAssertEqual(lost.folder?.name, "Pricing")
-
         var failed = started()
         XCTAssertFalse(failed.refused(folder: "/Users/me/code/Pricing", code: "start_failed"))
         XCTAssertEqual(failed.folder, ProjectFolders.Folder(path: "/Users/me/code/Pricing"), "it is there now")
@@ -121,7 +169,7 @@ final class ProjectNewFolderTests: XCTestCase {
     func testWhatIsSent() throws {
         let start = ProjectStart(folder: "/Users/me/code/Garden 2", goal: "", name: "Garden", use: .new(parent: "/Users/me/code", name: "Garden 2"))
         XCTAssertEqual(start.body as NSDictionary, ["new_folder": ["parent": "/Users/me/code", "name": "Garden 2"], "name": "Garden"])
-        let refusal = try XCTUnwrap(ProjectRefusal(data: Data(#"{"code":"folder_exists","error":"There is already something at ~/code/garden.","fix":"Use that folder.","folder":"/Users/me/code/garden"}"#.utf8), status: 409))
+        let refusal = try XCTUnwrap(ProjectRefusal(data: Data(#"{"code":"folder_exists","error":"The name garden is taken now in ~/code.","fix":"Sheepdog proposes garden 2 instead.","folder":"/Users/me/code/garden"}"#.utf8), status: 409))
         XCTAssertEqual(refusal.folder, "/Users/me/code/garden")
         XCTAssertTrue(refusal.isAboutFolder)
     }

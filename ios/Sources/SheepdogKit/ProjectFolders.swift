@@ -76,7 +76,7 @@ public struct ProjectFolders: Equatable, Sendable {
     /// where no folder can be made. Nil: the owner chooses, or the computer was not heard yet.
     public func guess(name: String, recent: [String], new: ProjectNewFolder.Offer = .none) -> Folder? {
         if let same = named(name) { return same }
-        if name.trimmed.nonEmpty != nil, new != .none { return new.folder?.folder(name) }
+        if name.trimmed.nonEmpty != nil, new.isOffered { return new.folder?.folder(name) }
         let open = free.filter { $0.use == .free }
         return recent.lazy.compactMap { path in open.first { $0.path == path } }.first
     }
@@ -90,7 +90,8 @@ public struct ProjectFolders: Equatable, Sendable {
     public struct Choice: Equatable, Sendable {
         public private(set) var folder: Folder?
         /// No guess replaces it: the owner chose it, or something was started in it. A start without an
-        /// answer may have made the project, and its next try must name the same folder.
+        /// answer may have made the project, and its next try must name the same folder. A new folder stays
+        /// that of its name instead (`ProjectNewFolder.Pending`).
         public private(set) var isFixed = false
         /// The owner chose "New folder": it goes with the name.
         public private(set) var wantsNew = false
@@ -100,7 +101,7 @@ public struct ProjectFolders: Equatable, Sendable {
 
         public mutating func pick(_ folder: Folder) { (self.folder, isFixed, wantsNew) = (folder, true, false) }
         public mutating func pickNew() { (folder, isFixed, wantsNew, guessedFor) = (nil, false, true, nil) }
-        public mutating func start() { isFixed = folder != nil }
+        public mutating func start() { if let folder, !folder.isNew { isFixed = true } }
 
         /// The computer refused the start, so nothing runs in a new folder: the name decides again. Only where an
         /// agent did not start the folder stays, and is the one to use. True when the computer has to be asked again.

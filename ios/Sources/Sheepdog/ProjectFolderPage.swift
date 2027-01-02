@@ -8,8 +8,7 @@ struct ProjectFolderPage: View {
     let folders: ProjectFolders?
     let computerName: String
     let failure: String?
-    /// Nil on a computer that cannot make a folder.
-    var new: ProjectNewFolder?
+    var new = ProjectNewFolder.Offer.none
     var projectName = ""
     let choose: (ProjectFolders.Folder) -> Void
     var chooseNew: () -> Void = {}
@@ -23,7 +22,16 @@ struct ProjectFolderPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 ComputerLine(computerName)
-                if let new { SheetCard { newFolder(new) }.padding(.bottom, 12) }
+                switch new {
+                case let .ready(new): SheetCard { newFolder(new) }.padding(.bottom, 12)
+                case let .off(why):
+                    SheetCard {
+                        FolderRow(symbol: "folder.badge.plus", name: "New folder", detail: why, isPlain: true, isOff: true)
+                            .accessibilityIdentifier("projectFolders.new")
+                    }
+                    .padding(.bottom, 12)
+                case .none, .reading: EmptyView()
+                }
                 if let folders {
                     if !folders.free.isEmpty {
                         SheetLabel("Free")

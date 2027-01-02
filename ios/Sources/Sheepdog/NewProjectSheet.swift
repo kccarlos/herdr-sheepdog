@@ -35,8 +35,6 @@ struct NewProjectSheet: View {
     @State private var starting = false
     @State private var refusal: ProjectRefusal?
     @State private var failure: String?
-    /// One key for the same choices: a start that got no answer does not start a second lead.
-    @State private var attempt: (what: String, key: String)?
     @FocusState private var focus: Field?
 
     private var computer: ComputerModel? { computerID.flatMap { model.fleet.model($0) } }
@@ -58,7 +56,7 @@ struct NewProjectSheet: View {
     }
     private var makesFolders: Bool { computerID.map { model.offers(Projects.newFolderFeature, on: $0) } ?? false }
     /// The row is about a new folder, which may not be known yet.
-    private var isNewFolder: Bool { folder?.isNew ?? (place.wantsNew || offer != .none && place.needsNew(name, in: folders)) }
+    private var isNewFolder: Bool { folder?.isNew ?? (place.wantsNew || offer.isOffered && place.needsNew(name, in: folders)) }
 
     /// Once the computer said what is in use.
     private var folders: ProjectFolders? {
@@ -136,7 +134,7 @@ struct NewProjectSheet: View {
                 case .folders:
                     ProjectFolderPage(
                         folders: folders, computerName: computer?.name ?? "", failure: spacesFailure,
-                        new: offer.folder, projectName: name,
+                        new: offer, projectName: name,
                         choose: { pick($0) },
                         chooseNew: { pickNew(nil) },
                         choosePlace: { pickNew($0) },
@@ -260,7 +258,7 @@ struct NewProjectSheet: View {
     private var newFolderLine: some View {
         let wrong = folder == nil ? offer.folder?.problem(name) : nil
         return Group {
-            if let wrong { problem(wrong) } else if let folder { hint("Sheepdog makes the folder \(folder.display).") } else {
+            if let wrong { problem(wrong) } else if let folder { hint(offer.folder?.isUsed(name) == true ? "Sheepdog uses the folder \(folder.display), which is empty." : "Sheepdog makes the folder \(folder.display).") } else {
                 hint(name.trimmedOrNil == nil ? "Give the project a name. The folder gets the same." : "Looking for a place…")
             }
         }
@@ -271,7 +269,7 @@ struct NewProjectSheet: View {
     /// "New folder", in the place that is chosen, or in another one.
     private func pickNew(_ place: ProjectNewFolder.Place?) {
         guard case var .ready(new) = offer else { return }
-        if let place { new.choose(place) } else if folder == nil { new.forget() } // after no answer: ask again
+        if let place { new.choose(place) } else { new.forget() } // as it is now
         offer = .ready(new)
         self.place.pickNew()
         forget()
@@ -322,7 +320,15 @@ struct NewProjectSheet: View {
         offer = .reading
         let read = try? await computer.request(as: DaemonClient.self) { try await $0.newFolderSpot() }
         guard !Task.isCancelled, computer.id == computerID else { return }
-        offer = read.flatMap(ProjectNewFolder.init).map { .ready($0) } ?? .none
+        offer = read.map(ProjectNewFolder.Offer.init) ?? ProjectNewFolder.Offer.none
+        // A start got no answer, here or before the sheet was left: its folder stays the one of its name.
+        if let pending = model.starts.newFolder(on: computer.id) { wait(for: pending) }
+    }
+
+    private func wait(for pending: ProjectNewFolder.Pending?) {
+        guard case var .ready(new) = offer else { return }
+        new.wait(for: pending)
+        offer = .ready(new)
     }
 
     /// What the computer has to be asked now; nil when it was, or when the name leads to another folder.
@@ -432,25 +438,30 @@ struct NewProjectSheet: View {
         focus = nil
         forget()
         place.start()
+        let pending = folder.isNew ? offer.folder?.asks(name) : nil
+        if pending != nil { wait(for: pending) }
         starting = true
         let text = goal.trimmedOrNil ?? ""
         let asked = ProjectStart(folder: folder.path, goal: text, name: name, kind: kind, model: modelName, effort: effort, use: folder.use)
-        let what = [computerID, asked.folder, asked.goal, asked.name, asked.kind, asked.model, asked.effort].joined(separator: "\u{1F}")
-        if attempt?.what != what { attempt = (what, UUID().uuidString) }
-        let key = attempt?.key ?? UUID().uuidString
+        let what = [computerID, folder.isNew ? "new" : "", asked.folder, asked.goal, asked.name, asked.kind, asked.model, asked.effort].joined(separator: "\u{1F}")
+        let key = model.starts.asking(what, on: computerID, newFolder: pending)
         let turn = model.presentation.turn
         draft.sending(text)
         Task {
             do {
                 let head = try await store.start(asked, key: key)
                 draft.finished(text, arrived: true)
+                model.starts.answered(key, on: computerID, newFolder: pending)
                 model.starts.started(.project, on: computerID, folder: head.folder.nonEmpty ?? folder.path)
                 Haptics.answered()
                 model.presentation.finish(.newProject, turn: turn, then: .project(ProjectRoute(computerID: computerID, id: head.id)))
             } catch {
                 draft.finished(text, arrived: false)
                 // A refusal is an answer: the next start is a new one. No answer keeps the key.
-                if !ActionRunner.isTransport(error) { attempt = nil }
+                if !ActionRunner.isTransport(error) {
+                    model.starts.answered(key, on: computerID, newFolder: pending)
+                    if pending != nil { wait(for: nil) }
+                }
                 if let refused = error as? ProjectRefusal { newFolderRefused(refused) }
                 if let refused = error as? ProjectRefusal, refused.isAboutFolder || refused.code == "not_kind" { refusal = refused } else { failure = store.words(error) }
                 Haptics.answerFailed()

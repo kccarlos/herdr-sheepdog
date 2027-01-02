@@ -171,6 +171,8 @@ public final class StartMemory {
         /// By computer, the newest first.
         var folders: [String: [String]] = [:]
         var facts: [String: StartFacts] = [:]
+        /// By computer: the new folder that a start asked for, until an answer comes. Missing in what an older app kept.
+        var newFolders: [String: ProjectNewFolder.Pending]?
     }
 
     public nonisolated static let key = "start.memory"
@@ -178,6 +180,9 @@ public final class StartMemory {
 
     private var kept: Kept { didSet { if kept != oldValue { defaults.set(try? JSONEncoder().encode(kept), forKey: Self.key) } } }
     private let defaults: UserDefaults
+    /// The key of the last start of a project without an answer, also when its sheet was left: the same start
+    /// again makes no second project.
+    private var attempt: (what: String, key: String)?
 
     public init(defaults: UserDefaults) {
         self.defaults = defaults
@@ -194,6 +199,23 @@ public final class StartMemory {
         kept = next
     }
 
+    /// A project is asked for. The key is the one of before when that was the same and got no answer.
+    public func asking(_ what: String, on computer: String, newFolder: ProjectNewFolder.Pending?) -> String {
+        if let newFolder { kept.newFolders = (kept.newFolders ?? [:]).merging([computer: newFolder]) { $1 } }
+        if let attempt, attempt.what == what { return attempt.key }
+        let key = UUID().uuidString
+        attempt = (what, key)
+        return key
+    }
+
+    /// The computer answered that start, with a project or a refusal.
+    public func answered(_ key: String, on computer: String, newFolder: ProjectNewFolder.Pending?) {
+        if attempt?.key == key { attempt = nil }
+        if let newFolder, kept.newFolders?[computer] == newFolder { kept.newFolders?[computer] = nil }
+    }
+
+    public func newFolder(on computer: String) -> ProjectNewFolder.Pending? { kept.newFolders?[computer] }
+
     public func last(_ sheet: StartSheet) -> String? { kept.last[sheet.rawValue] }
     public func folders(on computer: String) -> [String] { kept.folders[computer] ?? [] }
     public func facts(of computer: String) -> StartFacts? { kept.facts[computer] }
@@ -209,6 +231,7 @@ public final class StartMemory {
         next.last = next.last.filter { $0.value != computer }
         next.folders[computer] = nil
         next.facts[computer] = nil
+        next.newFolders?[computer] = nil
         kept = next
     }
 }
