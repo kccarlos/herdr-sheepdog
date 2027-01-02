@@ -10,7 +10,8 @@ public struct FactoryAgentsList: Equatable, Sendable {
         public internal(set) var path: String?
 
         public var id: String { head.id }
-        public var kindWord: String { "factory" }
+        /// The mark beside its name.
+        public static let mark = "Factory"
         public var stateWord: String { head.blocked == true ? "can't start" : head.state.rawValue }
         public var waitingOnYouCount: Int {
             max(openAsks, head.counts["owner_answer", default: 0] + head.counts["owner_gate", default: 0])
@@ -72,13 +73,13 @@ public struct FactoryAgentsList: Equatable, Sendable {
             "To say what to do instead, open \(head.name) and use the keys in its terminal."
         }
         public var accessibilitySummary: String {
-            (["\(head.name) \(kindWord)", path].compactMap { $0 } + [head.goal, stateWord] + countWords(spoken: true)).joined(separator: ", ")
+            ([head.name, "factory project", path].compactMap { $0 } + [head.goal, stateWord] + countWords(spoken: true)).joined(separator: ", ")
         }
         public var isSidebarWaiting: Bool { sidebarWaiting > 0 }
         private var sidebarWaiting: Int { waitingOnYouCount + (coordinatorBlocked ? 1 : 0) }
         public var sidebarMeta: String { sidebarWaiting > 0 ? "\(sidebarWaiting) waiting" : stateWord }
         public var sidebarAccessibilityLabel: String {
-            let base = (["\(head.name) \(kindWord)", path].compactMap { $0 } + [stateWord]).joined(separator: ", ")
+            let base = ([head.name, "factory project", path].compactMap { $0 } + [stateWord]).joined(separator: ", ")
             return sidebarWaiting > 0 ? "\(base), \(sidebarWaiting) waiting on you" : base
         }
         public var accessibilityLabel: String {

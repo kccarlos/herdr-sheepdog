@@ -5,7 +5,7 @@ import XCTest
 final class ProjectDaemon {
     /// What the page shows. Each is a board of the design.
     enum Stage {
-        case none, starting, working, decision, permission, ready, stopped, held
+        case none, empty, starting, working, decision, permission, ready, stopped, held
     }
 
     let stub: StubDaemon
@@ -13,16 +13,22 @@ final class ProjectDaemon {
     private var view: [String: Any] = [:]
     private var exists = false
     private var refusals = 0
+    /// So many first messages start no lead.
+    private var failedStarts = 0
     private var bodies: [(path: String, body: String)] = []
     private let chat: [[String: Any]]
     private let started: [String: Any]
+    private let empty: [String: Any]
+    let name: String
 
     /// `refusals`: so many starts are refused first, because another project works in the folder.
-    init(_ stage: Stage, refusals: Int = 0) throws {
-        self.refusals = refusals
+    /// `goalIsOptional`: false as a Sheepdog up to 0.2.40.
+    init(_ stage: Stage, name: String = "Work Mac", refusals: Int = 0, failedStarts: Int = 0, goalIsOptional: Bool = true, folder: String = "garden") throws {
+        (self.name, self.refusals, self.failedStarts) = (name, refusals, failedStarts)
+        empty = try Self.view(.empty)
         started = try Self.view(.starting)
         switch stage {
-        case .none, .starting: chat = []
+        case .none, .empty, .starting: chat = []
         case .ready:
             let last: [String: Any] = ["id": "1~9.0", "line": 9, "kind": "assistant", "at": Self.now,
                                        "text": "The garden site uses the new theme, and every page is checked.\n\nLeft out: the print styles and the blog."]
@@ -32,9 +38,9 @@ final class ProjectDaemon {
         exists = stage != .none
         view = stage == .none ? started : try Self.view(stage)
         let question = #"{"id":"act-12","pane_id":"w6:p1","kind":"answer_prompt","agent":"claude-3","summary":"Claude wants to run: npm install swiper","created_at":"\#(Self.now)","options":[{"index":1,"label":"Yes"},{"index":2,"label":"No"}]}"#
-        stub = try StubDaemon(.computer(name: "Work Mac", agents: stage == .none ? "[]" : Self.agents, questions: stage == .permission ? "[\(question)]" : "[]"))
-        stub.helloFeatures = ["projects", "folders", "agent-actions"]
-        stub.spacesJSON = #"{"spaces":[],"folders":[],"kinds":[{"kind":"claude","name":"Claude Code"},{"kind":"codex","name":"Codex"}],"worktrees":true,"needs_access":[]}"#
+        stub = try StubDaemon(.computer(name: name, agents: stage == .none || stage == .empty ? "[]" : Self.agents, questions: stage == .permission ? "[\(question)]" : "[]"))
+        stub.helloFeatures = ["projects", "folders", "agent-actions"] + (goalIsOptional ? ["project-goal-optional", "new-agent-attachments"] : [])
+        stub.spacesJSON = #"{"spaces":[],"folders":[{"name":"\#(folder)","path":"/Users/me/\#(folder)","git":true}],"kinds":[{"kind":"claude","name":"Claude Code"},{"kind":"codex","name":"Codex"}],"worktrees":true,"needs_access":[]}"#
         stub.projectsState = { [unowned self] in lock.withLock { exists ? "[\(Self.json(view))]" : "[]" } }
         stub.projectsHandler = { [unowned self] method, path, body in lock.withLock { answer(method, path, body) } }
     }
@@ -44,7 +50,7 @@ final class ProjectDaemon {
 
     func launch(_ extra: [String] = []) throws -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogComputers", "Work Mac=\(try stub.start())"] + extra
+        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogComputers", "\(name)=\(try stub.start())"] + extra
         app.launch()
         return app
     }
@@ -64,8 +70,20 @@ final class ProjectDaemon {
                 refusals -= 1
                 return (409, #"{"code":"folder_taken","error":"Garden site already works in this folder."}"#)
             }
-            (exists, view) = (true, started)
+            let asked = (try? JSONSerialization.jsonObject(with: Data(body.utf8))) as? [String: Any] ?? [:]
+            (exists, view) = (true, asked["goal"] == nil ? empty : started)
             return (201, Self.json(view))
+        }
+        if clean.hasSuffix("/say"), view["not_started"] as? Bool == true {
+            let words = ((try? JSONSerialization.jsonObject(with: Data(body.utf8))) as? [String: Any])?["text"] as? String ?? ""
+            if failedStarts > 0 {
+                failedStarts -= 1
+                view["draft"] = words
+                return (502, #"{"code":"start_failed","error":"Claude Code is not signed in on \#(name)."}"#)
+            }
+            view = started
+            view["goal"] = words
+            return (200, #"{"kind":"held","included":0,"started":true}"#)
         }
         if clean.hasSuffix("/chat") { return (200, Self.json(chatPage(path))) }
         if clean.hasSuffix("/decisions/1") { decide() }
@@ -155,6 +173,10 @@ final class ProjectDaemon {
             view["events"] = (view["events"] as? [[String: Any]])?.filter { !["t3", "t4", "t5"].contains($0["run"] as? String) }
             view.merge(try sample(stage == .ready ? "head-ready" : "head-quota", [String: Any].self)) { $1 }
             view["steps"] = nil
+        case .empty:
+            view = try Self.view(.starting)
+            view.merge(["not_started": true, "line": "Not started", "line_kind": "ready", "goal": "", "events": [[String: Any]](),
+                        "lead": ["run": "l1", "pane_id": "", "kind": "claude", "state": "idle", "number": 1] as [String: Any]]) { $1 }
         case .starting:
             view.merge(["line": "The lead is starting", "line_kind": "working", "needs_you": 0, "results": 0, "question_ids": [String](),
                         "threads": ["working": 0, "waiting": 0, "returned": 0], "runs": [[String: Any]](), "decisions": [[String: Any]](),
@@ -210,6 +232,7 @@ final class ProjectsUITests: UITestCase {
         XCTAssertTrue(start.exists)
         XCTAssertFalse(start.isEnabled, "no folder yet")
         tapWhenTappable(app.buttons["newProject.folder"].firstMatch, "Choose a folder")
+        tapWhenTappable(app.buttons["projectFolders.browse"].firstMatch, "Another folder")
         tapWhenTappable(app.buttons["folders.root.garden"], "the root ~/garden")
         tapWhenTappable(app.buttons["folders.use"], "Use this folder")
         tapWhenTappable(start, "Start")
@@ -287,8 +310,7 @@ final class ProjectShotsUITests: UITestCase {
             typeWhenFocused(app.descendants(matching: .any)["newProject.goal"].firstMatch, "Move the garden site to the new theme and check every page.")
             shot("new")
             tapWhenTappable(app.buttons["newProject.folder"].firstMatch, "Choose a folder")
-            tapWhenTappable(app.buttons["folders.root.garden"], "the root ~/garden")
-            tapWhenTappable(app.buttons["folders.use"], "Use this folder")
+            tapWhenTappable(app.buttons["projectFolders.garden"].firstMatch, "garden")
             tapWhenTappable(app.buttons["newProject.start"].firstMatch, "Start")
             XCTAssertTrue(app.descendants(matching: .any)["newProject.error"].waitForExistence(timeout: 10))
             shot("new-refused")

@@ -214,6 +214,9 @@ var projectOrder = []struct {
 }
 
 func projectSign(h projects.Head) style.Sign {
+	if h.NotStarted {
+		return style.Skip // nothing is done yet
+	}
 	for _, k := range projectOrder {
 		if k.kind == h.LineKind {
 			return k.sign
@@ -226,7 +229,7 @@ func projectSign(h projects.Head) style.Sign {
 func byNeed(heads []projects.Head) []projects.Head {
 	rank := func(h projects.Head) int {
 		for i, k := range projectOrder {
-			if k.sign == projectSign(h) {
+			if !h.NotStarted && k.sign == projectSign(h) { // one that has not started comes last
 				return i
 			}
 		}
@@ -412,6 +415,11 @@ func (v projectsView) one(p projects.View, called string) {
 		v.o.Rows([]style.Row{{Sign: projectSign(p.Head), Name: p.Line, More: projectSentence(p.Head)}})
 		v.o.Gap()
 		v.o.Pairs(facts)
+		if p.NotStarted && !p.Archived {
+			v.o.Gap()
+			v.o.Say("Nothing runs yet. Your first message on its page starts the lead:")
+			v.o.Next("sheepdog projects open " + called + v.flags)
+		}
 		return
 	}
 	v.o.Title(p.Name + " needs you")

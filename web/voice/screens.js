@@ -119,7 +119,7 @@ const WORK = { needs_you: ['b', 'ask'], working: ['w', 'work'], ready: ['d', 'ch
 /** A project with a lead, which has a page of its own. That page keeps one tab, and a call here goes on. */
 function leadRow(p) {
   const needs = p.line_kind === 'needs_you';
-  return `<a class="row" href="/projects#${esc(encodeURIComponent(p.id))}" target="projects" data-lead="${esc(p.id)}">${avatar(...(WORK[p.line_kind] || ['', 'off']))}<span class="grow"><b class="cut">${esc(p.name)}</b><span class="cut ${needs ? 'warn' : 'mu'}">${esc(lineParts(p).join(''))}</span></span></a>`;
+  return `<a class="row" href="/projects#${esc(encodeURIComponent(p.id))}" target="projects" data-lead="${esc(p.id)}">${avatar(...((!p.not_started && WORK[p.line_kind]) || ['', 'off']))}<span class="grow"><b class="cut">${esc(p.name)}</b><span class="cut ${needs ? 'warn' : 'mu'}">${esc(lineParts(p).join(''))}</span></span></a>`;
 }
 /** What the lead of a project wants to know, for which no card is here. */
 const asksYou = (p) => p.line_kind === 'needs_you' && Boolean(p.open_decision);

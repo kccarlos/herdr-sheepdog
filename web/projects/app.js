@@ -181,7 +181,11 @@ function go() {
     if (route.id) {
       chat.open(route.id);
       const to = route.id;
-      readView(to).then(() => { newest = to === route.id; paint(); }, () => refresh());
+      readView(to).then(() => {
+        newest = to === route.id;
+        paint();
+        if (newest && view()?.not_started && document.activeElement === $('title')) $('words').focus({ preventScroll: true }); // there is nothing to read yet
+      }, () => refresh());
     }
   }
   if (route.page === 'new' && was.page !== 'new') openForm();
@@ -189,7 +193,7 @@ function go() {
   if (route.part !== was.part || route.id !== was.id) openSheet(was);
   if (was.page !== route.page || was.id !== route.id) {
     if (route.page === 'project') $('title').focus({ preventScroll: true });
-    else if (route.page === 'new') $('goal').focus({ preventScroll: true });
+    else if (route.page === 'new') $('name').focus({ preventScroll: true });
     else if (was.page !== route.page && !started()) $('list-title').focus({ preventScroll: true });
   }
 }
@@ -347,11 +351,22 @@ const chat = createChat({
 
 const held = () => state.appState?.agents?.find((a) => a.pane_id === view()?.lead.pane_id)?.held_message;
 
+const drafts = new Map(); // by project: the first message that was taken from the computer already
+/** A first message whose lead could not be started is on the computer: what this page does not have itself stands as not sent. */
+function keepDraft(v) {
+  if (!v.not_started || !v.draft || drafts.get(v.id) === v.draft) return;
+  drafts.set(v.id, v.draft);
+  if (firstGoes.has(v.id) || failed.some((f) => f.id === v.id) || $('words').value.trim() === v.draft) return;
+  failed.push({ no: ++no, id: v.id, text: v.draft, why: 'The agent did not start.', key: '', unsure: false, after: -1, at: Infinity });
+}
+
 /** The page's own rows under the conversation. */
 function below(got) {
   const v = view(), rows = [], h = held(), works = v.lead.state === 'working' && !v.archived;
   lastLine = got.items.at(-1)?.line ?? -1;
   failed = failed.filter((f) => !(f.unsure && f.id === v.id && !stillSent([f], got.items).length)); // it did reach the lead
+  keepDraft(v);
+  if (!v.not_started && drafts.delete(v.id)) failed = failed.filter((f) => f.id !== v.id || f.text !== v.goal); // it began, from here or elsewhere
   for (const f of failed.filter((x) => x.id === v.id)) {
     if (f.unsure) {
       rows.push(['f' + f.no, 'user unsent-row', `${itemHTML({ kind: 'user', text: f.text })}<p class="foot-row"><span role="alert">${esc(f.why)}</span><a class="act" href="${voiceHref(v.lead.pane_id, 'term')}" data-k="f${f.no}">Open its terminal</a></p>`]);
@@ -362,6 +377,7 @@ function below(got) {
   if (h) {
     rows.push(['held' + h.id, 'user held-row', `${itemHTML({ kind: 'user', text: h.text })}<p class="mu sm">${esc(works ? 'Waits until the lead is done' : h.line)}</p><p class="foot-row">${works ? '' : '<button class="act" data-act="held-send">Send now</button>'}<button class="act" data-act="held-edit">Change</button><button class="act" data-act="held-take">Take back</button></p>`]);
   }
+  if (v.not_started && !v.archived && !rows.length && !got.sent?.length) rows.push(['empty', 'begin', html.emptyHTML(v, host())]);
   const silent = !got.items.some((it) => it.kind === 'assistant') && !got.more;
   if (silent && v.line_kind === 'working' && !v.runs.length) {
     const can = phones ? 'off' : notify.view().act;
@@ -385,11 +401,15 @@ function land() {
   box.scrollTop = to.offsetTop - 24;
 }
 
+const firstGoes = new Set(); // the projects whose first message is on its way from here
 async function say(text, files = [], key) {
   const id = route.id, all = [text, ...files].filter(Boolean).join('\n');
   landing = null;
+  const first = Boolean(view()?.not_started); // it waits for the lead to start
+  if (first) firstGoes.add(id);
   const went = chat.send(all), after = lastLine, k = key || newIdempotencyKey();
-  const r = await act(`/api/projects/${enc(id)}/say`, { text: all }, { key: k });
+  const r = await act(`/api/projects/${enc(id)}/say`, { text: all }, { key: k, ms: first ? START_MS : ACT_MS });
+  firstGoes.delete(id);
   if (r.got?.kind === 'held') await refresh(); // it stands below as what waits
   if (id === route.id) went(r.got?.kind === 'sent');
   if (r.error) {
@@ -407,7 +427,7 @@ async function say(text, files = [], key) {
 const tray = () => trays.get(route.id) || [];
 async function addFiles(files) {
   const id = route.id, pane = view()?.lead.pane_id;
-  if (!pane) return;
+  if (!pane && !view()?.not_started) return;
   for (const file of files) {
     const it = { no: ++no, name: file.name || 'Picture', file };
     trays.set(id, [...(trays.get(id) || []), it]);
@@ -415,7 +435,7 @@ async function addFiles(files) {
     const body = new FormData();
     body.append('file', file, it.name);
     try {
-      const r = await authedFetch(`/api/agents/${enc(pane)}/attachments`, { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body }, START_MS);
+      const r = await authedFetch(pane ? `/api/agents/${enc(pane)}/attachments` : '/api/attachments', { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body }, START_MS);
       const got = await r.json().catch(() => ({}));
       if (r.ok) it.path = got.path; else it.error = got.error || 'not taken';
     } catch (_) { it.error = `${host()} does not answer`; }
@@ -516,7 +536,7 @@ function paintPage() {
     put($('menu-body'), () => html.menuHTML(v));
     put($('drop'), () => html.dropHTML(v));
     put($('aside'), () => html.asideHTML(v));
-    beside = JSON.stringify([v.goal, v.events.at(-1)?.n, v.runs.map((r) => [r.status, r.title, r.result?.at, r.checked]), v.lead, v.line_kind, v.results, v.notes.length, v.archived, held(), failed.length, phones, notify.view().act]);
+    beside = JSON.stringify([state.host, v.goal, v.not_started, v.draft, v.events.at(-1)?.n, v.runs.map((r) => [r.status, r.title, r.result?.at, r.checked]), v.lead, v.line_kind, v.results, v.notes.length, v.archived, held(), failed.length, phones, notify.view().act]);
   } else { beside = false; put($('aside'), () => ''); }
   paintDock(v);
   const box = $('agent-chat-rows');
@@ -580,7 +600,7 @@ function paintPair(page) {
   $('pair').hidden = !show;
   $('asks').classList.toggle('locked', show && page === 'project');
   const mac = /Mac/.test(navigator.userAgent), other = $('pair').dataset.other || !mac;
-  put($('pair-words'), () => (page === 'new' ? 'Starting a project needs a paired browser, once. ' : 'Changes from this page need a paired browser, once. ')
+  put($('pair-words'), () => (page === 'new' ? 'Creating a project needs a paired browser, once. ' : 'Changes from this page need a paired browser, once. ')
     + (other ? 'In a terminal on this computer, run <code>sheepdog pair --browser here</code> and paste the link it prints.' : 'On this Mac, open the Sheepdog menu-bar app, choose <b>Pair browser…</b>, and type the code it shows.')
     + (page === 'new' ? ' What you wrote is kept.' : ''));
   $('pair-other').hidden = Boolean(other);
@@ -648,15 +668,18 @@ function paintSheet() {
 
 // ---------------------------------------------------------------- a new project
 
-let places = null, startKey = { sent: '', key: '' };
+let places = null, chosen = false, startKey = { sent: '', key: '' };
 async function openForm() {
   for (const at of ['goal', 'folder', 'more']) $(at + '-error').innerHTML = '';
   if (!$('goal').value) $('goal').value = store('session', 'projects.goal') || '';
   const r = await read('/api/spaces').catch(() => null), got = r?.ok ? await r.json().catch(() => null) : null;
-  const was = $('folder').value || store('local', 'sheepdog.projects.folder') || '';
-  places = got;
-  $('folder').innerHTML = html.folderOptions(got);
-  if ([...$('folder').options].some((o) => o.value === was)) $('folder').value = was;
+  if (!state.listRead || !state.appState) await Promise.all([readState(), readList()]).catch(() => {}); // which folders are taken
+  const was = $('folder').value, all = html.foldersOf(got, state.heads, state.appState?.factory);
+  places = got && { ...got, all };
+  $('folder').innerHTML = html.folderOptions(all);
+  chosen = chosen && (was === '/' || all.some((f) => f.path === was && !f.why));
+  $('folder').value = chosen ? was : '';
+  guess();
   const kinds = (got?.kinds || []).filter((k) => k.kind === 'claude' || k.kind === 'codex');
   $('kind').innerHTML = (kinds.length ? kinds : [{ kind: 'claude', name: 'Claude Code' }]).map((k) => `<option value="${esc(k.kind)}">${esc(k.name)}</option>`).join('');
   models();
@@ -667,6 +690,10 @@ function models() {
   $('model-row').hidden = !list.length;
   $('model').innerHTML = '<option value="">Default</option>' + list.map((m) => `<option>${esc(m)}</option>`).join('');
 }
+/** Until you choose a folder, a free one is proposed; the line below names it. */
+function guess() {
+  if (!chosen && places) $('folder').value = html.guessFolder(places.all.filter((f) => !state.appState?.agents?.some((a) => a.cwd === f.path && a.state === 'working')), $('name').value, store('local', 'sheepdog.projects.folder'));
+}
 const folder = () => ($('folder').value === '/' ? $('folder-path').value.trim() : $('folder').value);
 
 function paintForm() {
@@ -674,11 +701,14 @@ function paintForm() {
   $('folder-path').hidden = !typed;
   const name = html.nameFor(folder());
   $('name').placeholder = name;
-  put($('more-words'), () => (innerWidth >= 600 ? 'Change agent or name' : `<span class="set-to">${esc(agent)}${$('name').value || name ? ', named ' + esc($('name').value.trim() || name) : ''} · </span>Change`));
-  $('new-note').textContent = `Up to 3 agents, called threads, work side by side on your own ${agent} subscription. Anything that needs a permission still asks you.`;
+  put($('more-words'), () => (innerWidth >= 600 ? 'Change agent' : `<span class="set-to">${esc(agent)} · </span>Change`));
+  const goal = $('goal').value.trim(), at = name && ` in ${name}`;
+  $('new-note').textContent = !goal ? `No agent starts yet. Your first message starts one${at}.` : `An agent starts${at}. Up to 3 agents, called threads, work side by side on your own ${agent} subscription. Anything that needs a permission still asks you.`;
   $('start').disabled = busy === 'start';
-  $('start').textContent = busy === 'start' ? 'Starting…' : 'Start';
+  $('start').textContent = busy === 'start' ? (goal ? 'Starting…' : 'Creating…') : startWord();
 }
+
+const startWord = () => ($('goal').value.trim() ? 'Start' : 'Create'); // with words an agent really starts
 
 const refuse = (at, r) => {
   for (const x of ['goal', 'folder', 'more']) $(x + '-error').innerHTML = x === at ? html.refusalHTML(r, folder(), state.heads) : '';
@@ -692,9 +722,8 @@ async function start() {
   if (busy) return;
   refuse('');
   const goal = $('goal').value.trim();
-  if (!goal) { refuse('goal', { error: 'Write what should be done first.' }); return $('goal').focus(); }
   if (!folder()) { refuse('folder', { error: 'Choose a folder first.' }); return ($('folder').value === '/' ? $('folder-path') : $('folder')).focus(); }
-  const body = { folder: folder(), goal, kind: $('kind').value, ...($('name').value.trim() && { name: $('name').value.trim() }), ...($('model').value && { model: $('model').value }) };
+  const body = { folder: folder(), ...(goal && { goal }), kind: $('kind').value, ...($('name').value.trim() && { name: $('name').value.trim() }), ...($('model').value && { model: $('model').value }) };
   const sent = JSON.stringify(body);
   if (startKey.sent !== sent) startKey = { sent, key: newIdempotencyKey() };
   busy = 'start';
@@ -703,11 +732,12 @@ async function start() {
   busy = '';
   if (!r.lost) startKey = { sent: '', key: '' };
   if (r.needsPairing) { fromForm = true; paint(); return $('pair-code').focus(); }
-  if (r.error) { refuse(html.fieldOfRefusal(r.code), r.lost ? { error: `${host()} did not answer.`, fix: 'Press Start again: it never starts the same project twice.' } : r); return paint(); }
+  if (r.error) { refuse(html.fieldOfRefusal(r.code), r.lost ? { error: `${host()} did not answer.`, fix: `Press ${startWord()} again: it never makes the same project twice.` } : r); return paint(); }
   fromForm = false;
   store('local', 'sheepdog.projects.folder', body.folder);
   store('session', 'projects.goal', '');
   $('goal').value = $('name').value = '';
+  chosen = false;
   state.heads = [r.got, ...state.heads.filter((h) => h.id !== r.got.id)];
   location.replace('#' + enc(r.got.id)); // back goes to the list, not to an empty form
   refresh();
@@ -775,6 +805,7 @@ function write(words) {
 }
 
 const DOES = {
+  starter: (b) => { if (!firstGoes.has(route.id)) say(html.STARTERS[b.dataset.n][2]); },
   continue: () => project('continue', '/continue', {}),
   reopen: () => project('reopen', '/lead', { how: 'reopen' }, { ms: START_MS }),
   fresh: () => project('fresh', '/lead', { how: 'fresh' }, { ms: START_MS }),
@@ -827,7 +858,7 @@ const DOES = {
 
 const notify = createNotify({ state, refresh, go(to) { // the page of a project for its lead's and its threads' agents
   const pane = to.startsWith('agent/') ? decodeURIComponent(to.slice(6)) : '';
-  const id = state.heads.find((h) => h.lead.pane_id === pane)?.id || state.appState?.agents?.find((a) => a.pane_id === pane)?.project?.id;
+  const id = (pane && state.heads.find((h) => h.lead.pane_id === pane)?.id) || state.appState?.agents?.find((a) => a.pane_id === pane)?.project?.id;
   location.href = id ? '#' + enc(id) : '/voice#' + to;
 } });
 
@@ -936,10 +967,11 @@ $('attach').addEventListener('click', () => $('file').click());
 $('file').addEventListener('change', () => { addFiles([...$('file').files]); $('file').value = ''; });
 
 $('new').addEventListener('submit', (e) => { e.preventDefault(); start(); });
-$('goal').addEventListener('input', () => store('session', 'projects.goal', $('goal').value));
+$('goal').addEventListener('input', () => { store('session', 'projects.goal', $('goal').value); paint(); });
 $('goal').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); start(); } });
-$('folder').addEventListener('change', () => { refuse(''); paint(); if ($('folder').value === '/') $('folder-path').focus(); });
+$('folder').addEventListener('change', () => { chosen = Boolean($('folder').value); refuse(''); paint(); if ($('folder').value === '/') $('folder-path').focus(); });
 $('kind').addEventListener('change', () => { models(); paint(); });
+$('name').addEventListener('input', guess);
 for (const id of ['name', 'folder-path']) $(id).addEventListener('input', () => paint());
 
 $('pair-other').addEventListener('click', () => { $('pair').dataset.other = '1'; paint(); $('pair-code').focus(); });
@@ -1022,7 +1054,7 @@ refresh().then(() => {
   // A wide window has room for a project beside the list: the one that needs you, or the newest.
   const first = html.sorted(state.heads)[0];
   if (route.page === 'list' && wide.matches && first) { history.replaceState(null, '', '#' + enc(first.id)); go(); there = false; }
-  if (route.page === 'list' && state.listRead && !state.heads.length && !state.archived.length) openForm().then(() => $('goal').focus({ preventScroll: true }));
+  if (route.page === 'list' && state.listRead && !state.heads.length && !state.archived.length) openForm().then(() => $('name').focus({ preventScroll: true }));
   read('/api/push/status').then((r) => r.json()).then((p) => { phones = p.enabled ? p.devices : 0; paint(); }).catch(() => {});
 });
 go();

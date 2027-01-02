@@ -185,6 +185,19 @@ func TestCallIt(t *testing.T) {
 	}
 }
 
+// Guards against a project that waits for its first message and is ticked off as done.
+func TestNotStartedIsNotDone(t *testing.T) {
+	empty := projectHead("p1", "Orchard", projects.LineReady, "Not started", "")
+	empty.NotStarted = true
+	done := projectHead("p2", "Garden", projects.LineReady, "Ready", "")
+	if got := projectSign(empty); got == projectSign(done) {
+		t.Errorf("both have the sign %v", got)
+	}
+	if got := byNeed([]projects.Head{empty, done}); got[0].ID != "p2" {
+		t.Errorf("first is %s", got[0].Name)
+	}
+}
+
 // The command against a daemon: a part of the name, the page, the plain and
 // the JSON form, and every way it can fail, each on stderr and not exit 0.
 func TestProjectsCommand(t *testing.T) {

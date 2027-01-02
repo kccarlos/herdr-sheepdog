@@ -39,16 +39,16 @@ final class FactoryNewProjectTests: XCTestCase {
         XCTAssertEqual(form.folders[0].accessibilityLabel, "notes")
 
         XCTAssertTrue(form.folders[1].isExistingProject && !form.folders[1].isSelectable)
-        XCTAssertEqual(form.folders[1].mark, "already a project: open it to give it a new goal")
-        XCTAssertEqual(form.folders[1].accessibilityLabel, "photos, already a project: open it to give it a new goal")
+        XCTAssertEqual(form.folders[1].mark, "Already a factory project. Open it to give it a new goal.")
+        XCTAssertEqual(form.folders[1].accessibilityLabel, "photos, Already a factory project. Open it to give it a new goal.")
 
         XCTAssertFalse(form.folders[3].git)
         XCTAssertTrue(form.folders[3].isSelectable)
-        XCTAssertEqual(form.folders[3].mark, "not a git repository")
-        XCTAssertEqual(form.folders[3].accessibilityLabel, "drafts, not a git repository")
+        XCTAssertEqual(form.folders[3].mark, "Not a git repository")
+        XCTAssertEqual(form.folders[3].accessibilityLabel, "drafts, Not a git repository")
 
         XCTAssertTrue(form.folders[4].isExistingProject && !form.folders[4].isSelectable)
-        XCTAssertEqual(form.folders[4].mark, "already a project: open it to give it a new goal")
+        XCTAssertEqual(form.folders[4].mark, "Already a factory project. Open it to give it a new goal.")
     }
 
     /// Folders go by their name; only two of one name show where they are, also to VoiceOver.
@@ -69,7 +69,7 @@ final class FactoryNewProjectTests: XCTestCase {
             FactoryNewProjectForm(spaces: spaces, heads: heads, selectedFolder: folder, goal: goal, checks: checks)
         }
         let notes = "~/code/notes"
-        let pick = "Start turns on when a folder is picked.", say = "Start turns on when you say what you want."
+        let pick = "Start turns on when a folder is picked.", say = "Start turns on when you say what you want to work on."
         let failing = "Start turns on when no check fails.", ready = "Starting runs agents on your model accounts. They use your quota."
 
         XCTAssertTrue(FactoryNewProjectForm(spaces: nil, heads: [], selectedFolder: nil, goal: "").isEmptyFolders)

@@ -140,6 +140,10 @@ const (
 	// /api/projects routes, and "projects" in /api/state ("Projects"). No
 	// answer lists it before the daemon serves them.
 	FeatureProjects = "projects"
+	// FeatureProjectGoalOptional: POST /api/projects takes no goal, and the
+	// first message to that project becomes it ("Projects"). Always with
+	// FeatureProjects.
+	FeatureProjectGoalOptional = "project-goal-optional"
 	// FeatureVoiceCall: a call put through to an agent's own voice: the call
 	// message, "call" on an agent of /api/state, POST
 	// /api/agents/{pane_id}/call, POST /api/call/end and voice_calls in

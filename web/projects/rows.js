@@ -147,7 +147,8 @@ export function story(view, items, more) {
  * page itself below it, as [key, class, html]. */
 export function projectRows(got, { view, after = [], ...how }) {
   const begun = got.known && got.items.length;
-  const goal = view.goal && !(begun && got.more) ? [{ id: 'goal', kind: 'user', text: view.goal, line: -1 }] : [];
+  const sending = got.sent?.some((s) => s.text.trim() === view.goal); // the first message, until its answer
+  const goal = view.goal && !sending && !(begun && got.more) ? [{ id: 'goal', kind: 'user', text: view.goal, line: -1 }] : [];
   const items = [...goal, ...story(view, got.items, got.more)];
   const trouble = begun || (got.trouble && view.lead.state !== 'starting' && view.lead.state !== 'gone') ? got.trouble : '';
   return [...chatRows({ items, more: got.more, sent: got.sent, working: true, trouble }, { ...how, calm: true }).filter((r) => r.key !== 'work'),
