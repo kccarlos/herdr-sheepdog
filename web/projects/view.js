@@ -196,12 +196,12 @@ function stateOf(run) {
 }
 
 /** One thread. alive: its agent still runs; files: the agent in whose folder they
- * are, or ''; asks: its events asked and told, for what it asked the lead; other:
- * what needs you elsewhere, as [words, address]. */
-export function threadHTML(run, { alive = true, files = '', asks = [], other = null } = {}) {
+ * are, or ''; asks: its events asked and told, for what it asked the lead; question:
+ * { at, there }, its open question, there: whose card stands in the conversation beside it. */
+export function threadHTML(run, { alive = true, files = '', asks = [], question = null, now = Date.now() } = {}) {
   const r = run.result, [what, more] = stateOf(run), mine = run.status === 'waiting';
-  const line = `${mine ? `<b class="warn">${esc(what)}</b>` : esc(what)}${more && `<span class="mu"> · ${esc(more)}</span>`}`;
-  const state = (other ? `<p class="state other"><a href="${other[1]}" data-k="other">${sign('needs_you')}<b class="warn">${esc(other[0])}</b>${glyph('right')}</a></p>` : '') + `<p class="state">${runSign(run)}<span>${line}</span></p>`;
+  const line = `${mine ? `<b class="warn">${esc(what)}</b>` : esc(what)}${more && `<span class="mu"> · ${esc(more)}</span>`}${mine && question?.at ? `<span class="mu"> · <time>${ago(question.at, now)}</time></span>` : ''}`;
+  const state = `<p class="state">${runSign(run)}<span>${line}</span></p>${question?.there ? act('to-question', 'Answer it in the conversation', 'act to-question') : ''}`;
   const brief = section('What the lead asked for', `${para(run.brief, r ? 'mu' : '')}${bullets(run.points, r ? 'mu' : '')}`);
   const steps = section('Steps', run.steps.length && !r ? `<ol class="steps-of">${run.steps.map((s) => { const now = !s.done && s.text === run.now; return `<li class="${s.done ? '' : now ? 'now' : 'mu'}">${sign(s.done ? 'checked' : now && mine ? 'needs_you' : 'idle')}<span><span class="sr">${s.done ? 'Done: ' : now ? 'Now: ' : 'To come: '}</span>${esc(s.text)}</span></li>`; }).join('')}</ol>` : '');
   const questions = asks.flatMap((e, i) => (e.kind === 'asked' ? [[e.say.slice(e.say.indexOf(' asked the lead: ') + 17), asks.slice(i + 1).some((x) => x.kind === 'told')]] : []));
@@ -229,12 +229,12 @@ function fileRow(path, facts, pane) {
   return open ? `<a class="file" href="${voiceHref(pane, 'file')}/${esc(path.split('/').map(encodeURIComponent).join('/'))}" data-k="f-${esc(path)}">${name}${glyph('right')}</a>` : `<p class="file">${name}</p>`;
 }
 
-/** What is missing at a thread that ended, and its buttons. */
-export function threadFoot(run, { alive = true, busy = '' } = {}) {
+/** What is missing at a thread that ended, and its buttons. archived: nothing starts or stops. */
+export function threadFoot(run, { alive = true, busy = '', archived = false } = {}) {
   const off = busy ? ' disabled' : '';
   const lacks = isOpen(run) || run.checked ? '' : run.result ? 'The lead has not checked this yet.' : run.status === 'silent' ? 'It ended its turn and said nothing.' : 'It has no result.';
   return para(lacks) + (alive ? link(voiceHref(run.pane_id), glyph('speech') + 'Chat') + link(voiceHref(run.pane_id, 'term'), glyph('term') + 'Terminal') : '')
-    + (isOpen(run) ? act('thread-stop', glyph('stop') + (busy === 'thread-stop' ? 'Stopping…' : 'Stop'), 'pill', ` data-run="${esc(run.id)}"${off}`)
+    + (archived ? '' : isOpen(run) ? act('thread-stop', glyph('stop') + (busy === 'thread-stop' ? 'Stopping…' : 'Stop'), 'pill', ` data-run="${esc(run.id)}"${off}`)
       : alive && run.status !== 'closed' ? act('thread-close', glyph('stop') + 'End agent', 'pill', ` data-run="${esc(run.id)}"${off} title="Its work and its files stay."`) : '');
 }
 
