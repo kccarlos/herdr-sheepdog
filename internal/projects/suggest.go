@@ -128,20 +128,33 @@ func (p *Project) suggestedAs(title string, now time.Time) error {
 
 // heldWent looks whether held words of the owner have begun the lead's turn:
 // they go without the engine, and the lead's first command may come before the
-// next look.
-func (e *Engine) heldWent(id string) {
-	e.mu.Lock()
-	looks := 0
-	if en := e.all[id]; en != nil {
-		looks = en.looks
+// next look. Words that are just being typed are waited for: the lead can be
+// faster than herdr's answer that it has them.
+func (e *Engine) heldWent(ctx context.Context, id string) {
+	var looks int
+	var lead *Run
+	var s seen
+	for end := time.Now().Add(heldWait); ; {
+		e.mu.Lock()
+		if en := e.all[id]; en != nil {
+			looks = en.looks
+		}
+		e.mu.Unlock()
+		p, err := e.get(id)
+		if err != nil || len(p.Held) == 0 {
+			return
+		}
+		lead = p.lead()
+		s = e.agent(lead)
+		if !s.HeldGoes || !time.Now().Before(end) {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(heldPoll):
+		}
 	}
-	e.mu.Unlock()
-	p, err := e.get(id)
-	if err != nil || len(p.Held) == 0 {
-		return
-	}
-	lead := p.lead()
-	s := e.agent(lead)
 	_ = e.change(id, 0, func(en *entry, p *Project) error {
 		if en.looks != looks || p.lead().ID != lead.ID || !p.settleHeld(en, s, false, e.now(), e.clock()) {
 			return errSame
@@ -149,6 +162,11 @@ func (e *Engine) heldWent(id string) {
 		return nil
 	})
 }
+
+const (
+	heldWait = 5 * time.Second
+	heldPoll = 50 * time.Millisecond
+)
 
 func (e *Engine) cmdSuggest(ctx context.Context, c call) (string, error) {
 	p, err := e.get(c.project)
@@ -170,7 +188,7 @@ func (e *Engine) cmdSuggest(ctx context.Context, c call) (string, error) {
 	if t.write {
 		separate, _, _ = repository(ctx, p.Folder)
 	}
-	e.heldWent(c.project)
+	e.heldWent(ctx, c.project)
 	return e.apply(c, func(en *entry, p *Project, lead *Run) (string, error) {
 		now := e.now()
 		// What an earlier turn or an earlier lead suggested is not added to.
@@ -239,7 +257,7 @@ func (e *Engine) cmdStartSuggested(ctx context.Context, c call) (string, error) 
 	if len(c.Flags) > 0 {
 		return "", errInput(c.Text+" has its own brief.", "Leave out the flags.")
 	}
-	e.heldWent(c.project)
+	e.heldWent(ctx, c.project)
 	var t task
 	err := e.change(c.project, quiet, func(en *entry, p *Project) error {
 		if err := p.mayAnswer(en, c.Text, e.now()); err != nil {

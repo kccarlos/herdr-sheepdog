@@ -72,7 +72,7 @@ async function boot(t, net, hash) {
     chat: () => els['agent-chat-rows'].kids.map((k) => k.innerHTML).join('\n'),
     type(words) { els.words.value = words; els.words.on.input(event); },
     send: () => els.composer.on.submit(event),
-    press(dataset) { const b = { dataset, tagName: 'BUTTON', closest: () => null, matches: () => false }; doc.on.click({ ...event, target: { closest: (s) => (s === 'button, a' ? b : null) } }); },
+    press(dataset, more) { const b = { dataset, tagName: 'BUTTON', closest: () => null, matches: () => false }; doc.on.click({ ...event, ...more, target: { closest: (s) => (s === 'button, a' ? b : null) } }); },
     touch() { doc.on.pointerdown(event); },
     async open(id) { const oldURL = at.href; at.hash = '#' + id; win.on.hashchange({ oldURL }); await turns(); },
     /** The computer has news: the page reads again. */
@@ -384,6 +384,22 @@ test('one tap is one request, and without an answer the page only looks', async 
   await page.tick();
   assert.doesNotMatch(page.chat(), /No answer/);
   assert.deepEqual(net.posts.filter(([to]) => !to.endsWith('/opened')), [['/api/projects/pa/suggestions/2/start', { items: ['s4', 's5'] }]]);
+});
+
+// Catches: a tap meant for what stood there before, which starts two agents.
+test('a card that has just come takes no start', async (t) => {
+  const net = { views: [project('pa')], answer: () => [200, net.views[0]] }, starts = () => net.posts.filter(([to]) => to.endsWith('/start')).length;
+  const page = await boot(t, net, '#pa');
+  net.views = [offer()];
+  await page.news();
+  await page.tick();
+  assert.match(page.chat(), /Start 2/);
+  page.press({ act: 'start-ticked', card: '2' }, { timeStamp: performance.now() });
+  await page.settle();
+  assert.equal(starts(), 0);
+  page.press({ act: 'start-ticked', card: '2' }, { timeStamp: performance.now() + 1000 });
+  await page.settle();
+  assert.equal(starts(), 1);
 });
 
 test('a tick stays on its card, and its words go into the field before a draft', async (t) => {

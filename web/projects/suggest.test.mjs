@@ -65,6 +65,10 @@ test('the brief has the words of the record, and says what a copy of the folder 
   const of = suggestionOf(view, 's4');
   for (const words of [of.item.brief, ...of.item.points, ...of.item.files, 'Changes that are not committed are not in it.']) assert.ok(text(briefHTML(of)).includes(words), words);
   assert.doesNotMatch(briefHTML({ ...of, item: { ...of.item, copy: false } }), /its own copy/);
+  const reads = text(briefHTML({ ...of, item: { ...of.item, write: false, copy: false } }));
+  assert.match(text(briefHTML(of)), /Changes these files/);
+  assert.match(reads, /Files to look at/); // it is told to change none
+  assert.doesNotMatch(reads, /Changes these files/);
   assert.equal(suggestionOf(view, 't1'), null);
   assert.equal(suggestionOf({}, 's4'), null); // a project without cards
 });

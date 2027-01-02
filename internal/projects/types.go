@@ -89,9 +89,11 @@ type AgentNow struct {
 	// has another. It outlives the daemon and /clear.
 	FirstSeen time.Time
 	// Held is the id of the owner's held message, "" for none. HeldStays: it no
-	// longer goes by itself. HeldSent is the id of the last one that went.
+	// longer goes by itself. HeldGoes: it is being typed, and the agent may have
+	// it already. HeldSent is the id of the last one that went.
 	Held      string
 	HeldStays bool
+	HeldGoes  bool
 	HeldSent  string
 }
 

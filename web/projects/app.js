@@ -180,6 +180,7 @@ function go() {
   there = true;
   if (was.id !== route.id) {
     store('session', 'projects.draft.' + was.id, was.id ? $('words').value : undefined);
+    came.clear();
     [picked, own, busy, fresh, landing, arrived, newest] = ['', 0, '', '', null, true, false];
     $('words').value = (route.id && store('session', 'projects.draft.' + route.id)) || '';
     if (route.id) {
@@ -354,9 +355,11 @@ const chat = createChat({
 // ---------------------------------------------------------------- the threads the lead suggests
 
 const cardKey = (card) => route.id + '/' + card.n;
+const came = new Map(); // by card: when it came onto the page that is open
 /** What a card shows of this page: the ticks, and a start from here. */
 function cardHow(card) {
   const now = starts.get(cardKey(card));
+  if (!came.has(cardKey(card))) came.set(cardKey(card), { cameAt: performance.now() });
   return { kept: ticked.get(cardKey(card)), busy: now?.items, says: now?.says, shut: state.offline || paired === false };
 }
 const cardOf = (n) => view()?.suggestions?.find((c) => c.n === Number(n));
@@ -950,6 +953,7 @@ document.addEventListener('click', (e) => {
   const card = b.closest('#cards, #heads, #edit-full-answers, #sheet-ask');
   if (card && b.matches('[data-decide], [data-pending-id], [data-act="dismiss"]') && tooSoon(card, e)) return e.preventDefault();
   const d = b.dataset;
+  if (d.act === 'start-ticked' && tooSoon(came.get(route.id + '/' + d.card) || {}, e)) return e.preventDefault(); // it comes with its rows ticked
   if (bar.live() && b.getAttribute?.('href') === '/voice' && bar.there()) return e.preventDefault(); // the page that has the call, and no second one
   if (d.act) { if (b.tagName === 'A') e.preventDefault(); DOES[d.act]?.(b); }
   else if (d.decide) {

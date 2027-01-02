@@ -38,7 +38,7 @@ var errNothing = errors.New("projects: nothing to send")
 func (e *Engine) send(ctx context.Context, id, run string, owner bool, build func(en *entry, p *Project, r *Run, n int64) (draft, error)) error {
 	var d draft
 	var to Run
-	var n int64
+	var n, answers, cut, by int64 // the last three: what the lead's turn had before
 	began := e.clock()
 	err := e.change(id, must|quiet, func(en *entry, p *Project) error {
 		r := p.run(run)
@@ -51,7 +51,8 @@ func (e *Engine) send(ctx context.Context, id, run string, owner bool, build fun
 			return err
 		}
 		if r.Role == RoleLead { // before it is typed: its first command may come before Deliver returns
-			en.answers, en.cut = d.answers, p.Last.Card
+			answers, cut, by = en.answers, en.cut, en.by
+			en.answers, en.cut, en.by = d.answers, p.Last.Card, n
 		}
 		p.Last.Delivery = n
 		p.Deliveries = append(p.Deliveries, Delivery{N: n, To: run, At: e.now(), Wake: d.wake, State: DeliverySending, Items: list(d.items)})
@@ -98,8 +99,8 @@ func (e *Engine) send(ctx context.Context, id, run string, owner bool, build fun
 			return nil
 		}
 		if state == "" {
-			if r.Role == RoleLead {
-				en.answers, en.cut = 0, 0
+			if r.Role == RoleLead && en.by == n { // the turn that runs, if one does, is still the one before
+				en.answers, en.cut, en.by = answers, cut, by
 			}
 			if d.back != nil {
 				d.back(r)
