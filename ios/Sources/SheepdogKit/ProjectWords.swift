@@ -58,8 +58,21 @@ public enum ProjectSign: Equatable, Sendable {
 }
 
 extension ProjectHead {
+    /// The line; an older computer says "out of quota". Once the limit is over the card below says so at once,
+    /// the computer a little later.
+    private func said(at now: Date) -> String {
+        guard hold == .quota else { return line }
+        if lineKind == .held, let holdUntil, holdUntil <= now {
+            return "The limit is over" + (line.range(of: " · ").map { String(line[$0.lowerBound...]) } ?? "")
+        }
+        return line.replacingOccurrences(of: " is out of quota", with: " is at its usage limit")
+    }
+
     /// The line's first part, which is bold, and the rest. Nothing is bold while everything goes well.
-    public var lineParts: (strong: String, rest: String) {
+    public var lineParts: (strong: String, rest: String) { lineParts(at: Date()) }
+
+    func lineParts(at now: Date) -> (strong: String, rest: String) {
+        let line = said(at: now)
         guard lineKind != .working else { return ("", line) }
         guard let dot = line.range(of: " · ") else { return (line, "") }
         return (String(line[..<dot.lowerBound]), String(line[dot.lowerBound...]))
@@ -67,7 +80,7 @@ extension ProjectHead {
 
     /// The last line in a list: for a ready project that was opened, since when.
     public func listLine(isNew: Bool, now: Date = Date(), calendar: Calendar = .current) -> String {
-        guard isReady, !isNew, let readyAt else { return line }
+        guard isReady, !isNew, let readyAt else { return said(at: now) }
         return "Ready · \(Self.when(readyAt, now: now, calendar: calendar))"
     }
 
@@ -254,12 +267,13 @@ public struct ProjectNotice: Equatable, Sendable {
             let program = ProjectHead.program(head.lead.kind)
             if let until = head.holdUntil, until > now {
                 let time = ProjectHead.when(until, now: now, calendar: calendar)
-                self.init(sign: .quiet, title: "\(program) is out of quota until \(time).",
+                self.init(sign: .quiet, title: "\(program) is at its usage limit until \(time).",
                           text: said("Nothing is lost.", notifies ? "You get a notification then, and Continue appears here." : "Continue appears here then.",
                                      "Writing to the lead then also continues it."), actions: [])
             } else {
-                self.init(sign: .quiet, title: head.holdUntil == nil ? "\(program) is out of quota." : "The quota is there again.",
-                          text: "Nothing is lost. Continue, or write to the lead, when there is quota again.", actions: [.goOn])
+                let isOver = head.holdUntil != nil
+                self.init(sign: .quiet, title: isOver ? "The limit is over." : "\(program) is at its usage limit.",
+                          text: isOver ? "You can let the project go on." : "Nothing is lost. Continue, or write to the lead, when the limit is over.", actions: [.goOn])
             }
         } else if head.hold == .unsure {
             self.init(sign: .stopped, title: "A message may not have arrived.",

@@ -12,12 +12,13 @@ import UIKit
 /// refreshes an open toolbar `Menu` on every update around it, which dims it.
 struct AgentWindowMenu: View, Equatable {
     enum Item: Equatable {
-        case takeOver, copy, files, changes, resetTextSize, showScreen
+        case takeOver, copy, files, changes, background, resetTextSize, showScreen
         case shell(cwd: String)
         case action(AgentWindowAction)
         case switchTo(String)
         case carrier(String)
         case view(AgentWindowMode)
+        case find
         /// A pick of Model or Effort: words to type to the agent.
         case line(String)
         case putAway, bringBack
@@ -54,11 +55,16 @@ struct AgentWindowMenu: View, Equatable {
     /// The daemon lists feature `files`.
     var filesAvailable: Bool
     var changesAvailable = true
+    /// Background work: the computer says what its agents started, and how much of it runs now.
+    var hasBackground = false
+    var backgroundLine: String?
     var working: Bool
     /// Show screen: the Mac the agent runs on (`ScreenEntry.showScreenTarget`).
     var showScreen = false
     /// The window shows the agent's chat, not its terminal; nil when the agent has no chat.
     var showsChat: Bool?
+    /// The chat has something to look through.
+    var canFind = false
     /// A session without a terminal of its own, and the agent whose terminal carries it.
     var viewOnly = false
     var terminal: String?
@@ -80,7 +86,7 @@ struct AgentWindowMenu: View, Equatable {
             && a.canResetTextSize == b.canResetTextSize && a.actionsAvailable == b.actionsAvailable
             && a.filesAvailable == b.filesAvailable && a.changesAvailable == b.changesAvailable
             && a.working == b.working && a.showScreen == b.showScreen && a.showsChat == b.showsChat && a.viewOnly == b.viewOnly && a.terminal == b.terminal && a.others == b.others && a.extra == b.extra && a.picks == b.picks && a.canType == b.canType
-            && a.rowMove == b.rowMove && a.isMoved == b.isMoved && a.laterTimes == b.laterTimes
+            && a.hasBackground == b.hasBackground && a.backgroundLine == b.backgroundLine && a.rowMove == b.rowMove && a.isMoved == b.isMoved && a.canFind == b.canFind && a.laterTimes == b.laterTimes
     }
 
     var body: some View {
@@ -111,11 +117,15 @@ struct AgentWindowMenu: View, Equatable {
         } else if showsChat == false {
             entries.append(.button(.view(.chat), title: "View as chat", image: "bubble.left.and.bubble.right", id: "agentScreen.menu.viewChat"))
         }
+        if canFind { entries.append(.button(.find, title: "Find in chat", image: "magnifyingglass", id: "agentScreen.menu.find")) }
         // What acts on the terminal is not offered while the chat covers it.
         let overTerminal = showsChat != true && !viewOnly
         if overTerminal { entries.append(.button(.copy, title: "Copy screen", image: "doc.on.doc", id: "agentScreen.menu.copy")) }
         if filesAvailable { entries.append(.button(.files, title: "Files", image: "folder", id: "agentScreen.menu.files")) }
         if changesAvailable { entries.append(.button(.changes, title: "Changes", image: "plusminus", id: "agentScreen.menu.changes")) }
+        if hasBackground, !viewOnly {
+            entries.append(.button(.background, title: BackgroundWords.title, image: "square.stack.3d.up", id: "agentScreen.menu.background", subtitle: backgroundLine))
+        }
         if let shellCwd {
             entries.append(.button(.shell(cwd: shellCwd), title: "Open shell here", image: "apple.terminal", id: "agentScreen.menu.shell"))
         }

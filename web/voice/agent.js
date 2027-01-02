@@ -7,9 +7,13 @@ import { esc, renderMarkdown } from '../static/markdown.js';
 import { newIdempotencyKey } from './approvals.js';
 import { chatOffered } from './chat.js';
 import { changeRow } from './files.js';
+import { createFind } from './find.js';
 import { ago, asOf, nameOf, stateFor } from './model.js';
 import { unreadSays } from './misread.js';
 import { createKeys } from './keys.js';
+import { createBackground, offered, runShort } from './background.js';
+import { limitLook } from './limit.js';
+import { reveal } from './motion.js';
 import { createPlan } from './plan.js';
 import { misreadButton, put } from './screens.js';
 import { createLive, LIVE_KEYS } from './terminal.js';
@@ -122,7 +126,10 @@ export function createAgent({ state, read, act, note, showError, files, chat, ou
   let lost = 0; // how often input did not go: a picture asked for before that shows too little
   let offTill = 0; // taps that were on their way to the finger when it failed are not meant for what comes next
   let end = true; // the terminal shows its end, and stays there
-  const plan = createPlan({ state, read, repaint: () => repaint() });
+  const find = createFind({ state, chat: chat.find });
+  const plan = createPlan({ state, read, repaint: () => repaint(), opened: () => background.close() });
+  const background = createBackground({ state, read, repaint: () => repaint(), opened: () => plan.close() });
+  let barAt = ''; // where the bar stood: it opens in its height only while one looks at the same page
   const keys = createKeys({ box: $('agent-keys'), agent: () => agent(), questions: () => state.appState?.questions, live: () => live, isLive: () => isLive(), base: () => (isLive() ? LIVE_KEYS.filter(([k]) => k !== 'paste' || navigator.clipboard?.readText) : KEYS),
     lines: () => live.lines(), send: (key, asked) => pressPicture(key, asked), ready: () => fresh(), reach: () => !state.offline });
   const live = createLive({ box: $('agent-live'), keys, core: () => state.appState?.herdr_backend === 'hc', changed: () => repaint(), covered: () => { const card = $('ask-chat').offsetHeight; return card ? card + 9 : 0; }, // and the gap (.dock)
@@ -287,8 +294,9 @@ export function createAgent({ state, read, act, note, showError, files, chat, ou
     $('tab-chat').hidden = !chatOffered(state.features);
     $('agent-title').textContent = a ? nameOf(a) : why ? 'Did not start' : gone ? 'Agent closed' : '';
     // Without an answer nobody knows what it does now: an empty dot.
-    $('agent-state').textContent = a && !left && !state.offline ? GROUPS[g] : '';
-    $('agent-state').className = 'st ' + (state.offline && a ? 'unknown' : g || '');
+    const limit = a && !left && g === 'done' && limitLook(a, state.offline ? state.seenAt : undefined);
+    $('agent-state').textContent = limit ? limit.short : a && !left && !state.offline ? GROUPS[g] : '';
+    $('agent-state').className = 'st ' + (limit ? (limit.over ? 'limited over' : 'limited') : state.offline && a ? 'unknown' : g || '');
     $('agent-offline').hidden = !state.offline || !a;
     $('agent-offline-text').textContent = 'Offline' + (state.seenAt ? ' · as of ' + asOf(state.seenAt) : '');
     const part = a && files.part();
@@ -313,8 +321,15 @@ export function createAgent({ state, read, act, note, showError, files, chat, ou
     const unread = a?.last_block?.unread && !part;
     $('agent-unread').hidden = !unread;
     put($('agent-unread'), () => (unread ? '<p>' + esc(unreadSays(a.last_block)) + '</p>' + (state.appState.demo ? '' : misreadButton(id)) : ''));
-    const talk = Boolean(a) && inChat();
-    $('agent-latest').hidden = inTerm || talk || Boolean(part);
+    const tall = $('agent-plan').offsetHeight;
+    const withBar = !(inTerm || part || left) && a;
+    plan.paint(withBar || null); // first: what runs has the place it leaves
+    background.paint(withBar || null, shows());
+    const entry = background.entry() && Boolean(withBar), stands = [id, on, entry].join();
+    reveal($('agent-plan'), !entry && !($('plan-line').hidden && $('run-line').hidden), stands === barAt, tall);
+    barAt = stands;
+    const talk = Boolean(a) && inChat() && !entry;
+    $('agent-latest').hidden = inTerm || talk || entry || Boolean(part);
     $('agent-chat').hidden = !talk;
     $('agent-files').hidden = !part;
     $('agent-term').hidden = !inTerm || inLive;
@@ -324,6 +339,8 @@ export function createAgent({ state, read, act, note, showError, files, chat, ou
       $('act-pin').textContent = a.attention?.pinned ? 'Unpin' : 'Pin to the top';
       $('act-pin').hidden = !a.attention;
       $('act-unread').hidden = g !== 'done' || !a.attention?.turn || a.attention.unread;
+      $('act-running').hidden = !offered(state, a);
+      $('act-running-n').textContent = state.offline ? '' : runShort(a.running, a.state === 'done' || a.state === 'idle');
       $('act-interrupt').hidden = g !== 'working';
       $('act-space').hidden = !a.workspace || Boolean(a.computer) || Boolean(state.appState?.demo);
       $('act-terminal').hidden = !a.terminal;
@@ -332,8 +349,9 @@ export function createAgent({ state, read, act, note, showError, files, chat, ou
     }
     put($('agent-latest'), () => (why ? '<div class="hero mu"><p>' + esc(why) + '</p><p>Look in its terminal on ' + esc(state.host || 'your computer') + ', if it is still open.</p></div>' : gone ? '<p class="hero mu">This agent has ended or was closed.</p>' : a ? latestHTML(a, changes, here(), wordsOf(a) === wholeOf ? whole : null) : ''));
     if (part) files.paint(a);
+    $('act-find').hidden = !talk || !chat.find.known();
+    find.paint(talk ? id : '');
     chat.paint(talk ? a : null);
-    plan.paint(inTerm || part || left ? null : a);
     if (inTerm && !inLive) {
       put($('agent-term'), () => screen ? terminalHTML(screen.text) : trouble ? '' : 'Reading the terminal');
       if (end) $('agent-term').scrollTop = $('agent-term').scrollHeight;
@@ -351,7 +369,8 @@ export function createAgent({ state, read, act, note, showError, files, chat, ou
   function tick() {
     outbox.tick();
     live.show(shows() && term() && agent() && state.appState.herdr === 'socket' && still() ? id : '');
-    chat.tick(shows() && Boolean(agent()) && inChat());
+    background.tick(agent(), shows());
+    chat.tick(shows() && Boolean(agent()) && inChat() && !background.entry());
     if (!isLive() && reading !== id && shows() && term() && agent() && Date.now() - readAt > READ_MS) readScreen();
     $('agent-keys').disabled = !fresh();
     keys.tick();
@@ -403,17 +422,21 @@ export function createAgent({ state, read, act, note, showError, files, chat, ou
   });
   $('agent-term').addEventListener('scroll', () => { const t = $('agent-term'); end = t.scrollHeight - t.scrollTop - t.clientHeight < 40; });
   $('agent-menu').addEventListener('toggle', readPicks);
+  document.addEventListener('keydown', (e) => find.key(e, inChat() && !background.entry() && agent() && chat.find.known() ? id : ''));
   // A key beside the keyboard leaves the keyboard open.
   $('agent-keys').addEventListener('mousedown', (e) => { if (isLive()) e.preventDefault(); });
 
   function pressed(b, e) {
     const { key, tab: to, act: what } = b.dataset;
-    if (to) picked = true;
+    if (to) { picked = true; background.leaveOne(); }
     if (b.dataset.send) tell(b.dataset.send); // as typed: refused at a question, like any words
     else if (key) press(key, e);
     else if (b.dataset.take) live.take();
     else if (b.dataset.files) files.press(b.dataset.files);
     else if (b.dataset.chat) chat.press(b);
+    else if (b.dataset.find) find.open(id);
+    else if (what === 'running') { if (!inChat() && tab !== 'latest' || files.part()) turn('chat'); background.show($('agent-menu').querySelector('summary')); }
+    else if (background.press(b)) return true;
     else if (to === 'changes' || to === 'files') go(here() + '/' + to);
     else if (to) { tab = to; end = true; if (files.part()) go(here()); else paint(); }
     else if (what === 'pin' || what === 'unread') pinOrUnread(what);
@@ -428,5 +451,8 @@ export function createAgent({ state, read, act, note, showError, files, chat, ou
   /** The chat is where words wait; the terminal is where a prompt is that only it can answer. */
   const turn = (to) => { [tab, picked] = [to, true]; if (files.part()) go(here()); else paint(); };
 
-  return { open, paint, tick, heard: keys.learn, pressed, tell, sending, agent, chat: () => { if (!inChat()) turn('chat'); }, terminal: () => turn('term'), id: () => id, busy: () => Object.values(queues).some((q) => q.busy) };
+  /** Esc on its page: the entry, or the open list under the title, closes. */
+  const escape = () => !$('agent-plan').closest?.('[hidden]') && plan.escape() || background.escape();
+
+  return { open, paint, tick, escape, heard: keys.learn, pressed, tell, sending, agent, chat: () => { if (!inChat()) turn('chat'); }, terminal: () => turn('term'), id: () => id, busy: () => Object.values(queues).some((q) => q.busy) };
 }

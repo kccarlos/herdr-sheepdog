@@ -63,10 +63,21 @@ type live struct {
 	waited   time.Duration // of BriefWait
 	foreign  bool          // another agent is in its terminal
 	failed   int           // texts in a row that failed for no known reason
+	stopBy   string        // who ends its turn: a look may see the end first
+	stopAt   time.Time
 }
 
 func newEntry(p *Project) *entry {
 	return &entry{p: p, runs: map[string]*live{}, answering: map[int64]bool{}, doing: map[string]chan struct{}{}}
+}
+
+// stopper is who ended the turn, "" when their stop is so long ago that somebody
+// else did, in the terminal.
+func (l *live) stopper(now time.Time) string {
+	if now.Sub(l.stopAt) > stopSeen {
+		return ""
+	}
+	return l.stopBy
 }
 
 func (en *entry) live(run string) *live {
@@ -402,6 +413,16 @@ func (p *Project) lastHold() Event {
 	return Event{}
 }
 
+// asked is the newest question of a thread to the lead, 0 for none.
+func (p *Project) asked(run string) int64 {
+	for i := len(p.Events) - 1; i >= 0; i-- {
+		if ev := p.Events[i]; ev.Kind == EventAsked && ev.Run == run {
+			return ev.N
+		}
+	}
+	return 0
+}
+
 // toldQuota: the owner knows that this run stopped for the quota, and it got
 // nothing since.
 func (p *Project) toldQuota(run string) bool {
@@ -572,9 +593,15 @@ func (p *Project) heardOut(en *entry, w HeldWords, now, clock time.Time) {
 	for i := range p.Decisions {
 		if d := &p.Decisions[i]; w.Decision != 0 && d.N == w.Decision && !d.Closed {
 			d.Answer, d.Closed = w.Answer, true
-			p.event(EventDecided, "", w.Say, now)
+			p.decided(w.Decision, w.Say, w.Device, now)
 		}
 	}
+}
+
+func (p *Project) decided(decision int64, say, device string, now time.Time) {
+	p.event(EventDecided, "", say, now)
+	ev := &p.Events[len(p.Events)-1]
+	ev.Decision, ev.Device = decision, device
 }
 
 // settleHeld looks what became of the owner's words in the lead's held message.
@@ -615,16 +642,19 @@ func (p *Project) fail(r *Run, why string, now time.Time) {
 	p.queue(p.lead().ID, ItemFailed, r.ID, threadName(r)+" failed: "+why, now)
 }
 
-func (p *Project) stopped(r *Run, now time.Time) {
+// stopped and closed: by is Event.By.
+func (p *Project) stopped(r *Run, by string, now time.Time) {
 	r.Phase, r.Why = PhaseStopped, ""
 	p.drop(r.ID, ItemRemind)
 	p.event(EventStopped, r.ID, r.Title+" was stopped.", now)
+	p.Events[len(p.Events)-1].By = by
 }
 
-func (p *Project) closed(r *Run, now time.Time) {
+func (p *Project) closed(r *Run, by string, now time.Time) {
 	r.Phase, r.Ended = PhaseClosed, &now
 	p.drop(r.ID, ItemTell, ItemRemind)
 	p.event(EventClosed, r.ID, r.Title+" was closed.", now)
+	p.Events[len(p.Events)-1].By = by
 }
 
 // random is n letters nobody can guess.

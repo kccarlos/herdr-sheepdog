@@ -113,7 +113,7 @@ type Observer interface { // the engine, as the supervisor's own events see it
 }
 ```
 
-A `result` is `{at, text, points, paths, links, not_done, question, facts}`; `facts` is what code found (section 6.4): `{paths: [{path, found}], git}`, and `git` is `{commits, uncommitted, outside}` or null. `checked` is `{at, by, text}`. `by` is `owner` or a run. `why` is the question of a thread that asked, and the reason of one that is blocked or failed. `stop` (section 5.1) is there from Stop all to Continue. Times are UTC in whole seconds, as in a chat.
+A `result` is `{at, text, points, paths, links, not_done, question, facts}`; `facts` is what code found (section 6.4): `{paths: [{path, found}], git}`, and `git` is `{commits, uncommitted, outside}` or null. `checked` is `{at, by, text}`. `by` is `owner` or a run. `why` is the question of a thread that asked, and the reason of one that is blocked or failed. `stop` (section 5.1) is there from Stop all to Continue. `opened` is the `ready_at` that the owner opened on any device; ready again has another time, so it is new again. An event has the optional facts of section 5.1, and a held answer the `device` it was given on. Records written before have none of these and stay as they are. Times are UTC in whole seconds, as in a chat.
 
 `last` has the last number given in each list, so that a number whose entry was dropped is never given again. `starts` are those of the last day, `tells` and `wakes` those of the last hour, and `wakes_alone` counts since the owner's last message: the 50 `deliveries` are too few to count from.
 
@@ -148,6 +148,7 @@ All routes are in `internal/web/projects.go`; `server.go` only lists them. Featu
 | `POST /api/projects/{id}/lead` | paired | `{"how":"reopen"\|"fresh"}` | View |
 | `POST /api/projects/{id}/settings` | paired | `{"name"?,"at_once"?}` | View |
 | `POST /api/projects/{id}/archive` | paired | `{"on":true}` | View |
+| `POST /api/projects/{id}/opened` | paired | `{"ready_at":"…"}`, the Head's that was on the screen | View. Another `ready_at` than the present one changes nothing and is no error |
 | `POST /api/projects/{id}/decisions/{n}` | paired | `{"option":0}` or `{"text"}` or `{"dismiss":true}` | View |
 | `POST /api/projects/{id}/notes` | paired | `{"text","pinned"?}` | View |
 | `POST /api/projects/{id}/notes/{n}` | paired | `{"pinned":true}` | View |
@@ -202,7 +203,7 @@ A refusal is `{"code","error","fix"}`, the shape `writeFactoryRefusal` gives:
 |---|---|---|
 | a question or decision is open | "New header needs you · 2 working", "The lead needs you"; from two on "2 things need you · 2 working" | `needs_you` |
 | `hold` = `stopped`, or archived | "Stopped", "Archived" | `stopped` |
-| `hold` = `restart` / `quota` | "Waiting since a restart" / "The lead is out of quota until 14:10", or the thread's title (without the time when it is not known) | `held` |
+| `hold` = `restart` / `quota` | "Waiting since a restart" / "The lead is at its usage limit until 14:10", or the thread's title (without the time when it is not known) | `held` |
 | the lead is gone | "The lead is not running · 2 results wait" | `gone` |
 | a held message of the owner no longer goes by itself | "A message of yours was not sent"; after a hold: "Stopped · a message of yours was not sent" | `held` |
 | a thread failed or went quiet since the owner last wrote | "New header stopped with an error · 1 working", "New header went quiet · 1 working", "2 threads did not finish" | `failed` |
@@ -215,7 +216,7 @@ A refusal is `{"code","error","fix"}`, the shape `writeFactoryRefusal` gives:
 
 For the list, Head also has `question_ids`; `asks`, who asks the oldest thing that needs the owner, `{run, title, role, question_id}`, without `question_id` when it is the open decision; `line_run`, the one thread that `line` names (it needs the owner, failed or went quiet); `steps`, `{done, of}` over the open threads that gave steps; `results`, the number of threads with a result; and `left_out`, the not-done lines of the results since the owner last wrote. All but `question_ids` and `results` are left out when they say nothing.
 
-Four more fields are left out when they say nothing. `open_decision` is the oldest open decision, `{n, at, text, options, reason}`, so that a list can take the answer. `say` is the first sentence of the state note, at most 120 characters. `ready_at` is when everything was done, the last thread and the lead's own turn; it is there only while nothing is open, nothing waits and there is no hold, and it is kept in the record, so that a note or a look at the terminal does not move it. `hold_until` is when the quota starts again, if the program gave a time that can be read; a clock without a date is the next one after the turn ended.
+Five more fields are left out when they say nothing. `open_decision` is the oldest open decision, `{n, at, text, options, reason}`, so that a list can take the answer. `say` is the first sentence of the state note, at most 120 characters. `ready_at` is when everything was done, the last thread and the lead's own turn; it is there only while nothing is open, nothing waits and there is no hold, and it is kept in the record, so that a note or a look at the terminal does not move it. `opened` is true when the owner opened the project since `ready_at`, on one of their devices. `hold_until` is when the quota starts again, if the program gave a time that can be read; a clock without a date is the next one after the turn ended.
 
 View is Head plus:
 
@@ -238,6 +239,18 @@ View is Head plus:
 ```
 
 `runs` are the threads only, closed ones too, the first started first. `waiting.why` says what the reports wait for: `""` (the lead comes to rest), `hold`, `lead_gone`, `hour` (20 wakes), or `owner` (30 wakes: Continue starts the count again). `question_ids` are ids of `questions` in `/api/state`: the client draws the card it already has. There is one record of a question. `stop` is there only after **Stop all**, until **Continue**; `roles` has the role of each run in its lists, and while `done` is below `of` the turns are still being ended. The event `included` has the number of reports in `count`.
+
+An event has these beside its sentence, each left out when it is not known, as in every event of an older daemon. A client makes its row of them and never reads them out of `say`:
+
+| Field | Of | Is |
+|---|---|---|
+| `text` | `told` | what the lead wrote, at most 2,000 characters; several messages are lines |
+| `answers` | `told` | the `n` of the event `asked` that it answers; absent for words nobody asked for |
+| `decision` | `decision`, `decided` | the `n` of the decision, as on its card |
+| `by` | `stopped`, `closed` | `owner`, the lead's run, or the thread's own run when its agent ended. Absent after a stop in its terminal: nobody can tell who pressed the key |
+| `device` | `decided` | the name of the paired device at that time; absent for the voice |
+
+These are words to show. None of them approves anything (section 8.4). `testdata/events.json` has the row of each.
 
 Event kinds: `started`, `returned`, `checked`, `asked`, `told`, `blocked`, `failed`, `silent`, `stopped`, `closed`, `decision`, `decided`, `included`, `note`, `lead`, `hold`. A client shows an unknown kind by its `say`.
 
@@ -698,11 +711,14 @@ Menu (`project.menu`): Stop all (`project.stopAll`), Notes and results, the lead
 | `started` | the thread, with its **present** status: "Check the links · working 1/2". Tap opens its sheet |
 | `returned` | "Check the links returned", then the first two lines of the result, "2 not checked", Open |
 | `checked` | "Checked by the lead: opened both pages" |
-| `asked`, `told` | "New header asked the lead: …", "The lead answered" |
-| `failed`, `silent`, `stopped` | the sentence, with Open terminal |
-| `decision`, `decided` | the question, then "You chose Keep" |
+| `asked`, `told` | "New header asked the lead"; then "New header asked, the lead answered" with at most two lines of the answer. Tap opens the question and the whole answer |
+| `failed`, `silent` | the sentence, with Open terminal |
+| `stopped`, `closed` | "You stopped New header", "The lead stopped New header", "New header ended" when its agent ended; "New header was stopped" where nobody knows by whom |
+| `decision`, `decided` | the question on its card, then "You chose Keep, on iPhone" with the question below it |
 | `lead` | a line across: "New lead from here" |
 | `included`, `hold`, `note` | small grey text |
+
+A ready project is new (a green tick) until the owner opened it on one of their devices (`opened`). A client says so only for what was on the screen, in front; the web page also waits for a key, a tap or a scroll when it chose the project itself or the tab was left open. With an older daemon each device knows only what it opened itself.
 
 `step` makes no row. The thread's progress changes in its `started` row and its chip.
 

@@ -50,6 +50,10 @@ final class AgentChatController {
     private(set) var contextUsed: Int?
     /// The reader is at the end, where the list follows what comes.
     private(set) var isAtEnd = true
+    /// The last row is on the screen, also where find took the reader there and the list does not follow.
+    private var seesEnd = true
+    /// Latest leads somewhere.
+    var offersLatest: Bool { !isAtEnd && !(seesEnd && away == nil) }
     /// Something came while the reader was further up.
     private(set) var hasNews = false
     /// The paths named in the replies that open a file, as written → from the agent's folder.
@@ -73,6 +77,7 @@ final class AgentChatController {
             redraw()
             // The next question would else wait for up to half a minute.
             if !isOffline { misses = 0; wake() }
+            find.connectionChanged()
         }
     }
     /// The words of a message to quote into the field.
@@ -92,15 +97,33 @@ final class AgentChatController {
     /// That message's first row, once it is known.
     @ObservationIgnored private(set) var topRow: String?
 
+    /// Find in this chat (`AgentChatController+Find.swift`).
+    let find: ChatFindController
+    /// A part further up, in place of the items held, and its reading on.
+    @ObservationIgnored var away: AgentChatPart?
+    @ObservationIgnored var isWidening = false
+    /// The lines that pages begin at, for the way down from a part further up.
+    @ObservationIgnored var pageLines: Set<Int64> = []
+    /// The reader was taken to a place: news does not move them, however near the end it is.
+    @ObservationIgnored var holdsPlace = false
+    /// One more when the lines mean something else; one more with each way to a place.
+    @ObservationIgnored var age = 0
+    @ObservationIgnored var reveals = 0
+    /// The daemon's side, while the chat asks.
+    @ObservationIgnored private(set) var source: Source?
+    @ObservationIgnored private var runs = 0
+    /// The rows are those of `away`.
+    @ObservationIgnored private var drewAway = false
+
     @ObservationIgnored let pictures = AgentChatPictures()
     @ObservationIgnored weak var list: AgentChatListController?
 
-    @ObservationIgnored private var log = AgentChatLog()
+    @ObservationIgnored var log = AgentChatLog()
     /// The rows of a project, with what folds and the space between them.
     @ObservationIgnored private var page = ProjectStory.Page()
-    @ObservationIgnored private var words: [String: AgentChatWords] = [:]
+    @ObservationIgnored var words: [String: AgentChatWords] = [:]
     /// The rows the reader opened, kept here: a list's cells come and go.
-    @ObservationIgnored private var open: Set<String> = []
+    @ObservationIgnored var open: Set<String> = []
     @ObservationIgnored private var isWorking = false
     @ObservationIgnored private var wantsOlder = false
     /// Paths not yet asked about. One that was no file is asked again when a later message names it.
@@ -116,8 +139,10 @@ final class AgentChatController {
     @ObservationIgnored private var skipsNap = false
     @ObservationIgnored private let sleep: @MainActor (Duration) async -> Void
 
-    init(sleep: @escaping @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }) {
+    init(sleep: @escaping @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) }, find: ChatFindController? = nil) {
         self.sleep = sleep
+        self.find = find ?? ChatFindController()
+        self.find.chat = self
     }
 
     // MARK: - Asking
@@ -126,14 +151,23 @@ final class AgentChatController {
     func run(_ source: Source) async {
         pictures.load = source.picture
         misses = 0
+        self.source = source
+        runs += 1
+        let mine = runs
+        // Another run can have begun before this one has ended.
+        defer { if mine == runs { self.source = nil } }
+        find.chatChanged(again: false)
         await restore(source)
         while !Task.isCancelled {
             let ask = wantsOlder ? log.olderAsk ?? log.nextAsk : log.nextAsk
             wantsOlder = false
+            let asked = age
             do {
                 let page = try await source.page(ask)
                 let made = await Self.words(for: page.items, known: words)
                 guard !Task.isCancelled else { return }
+                // Find heard meanwhile that the record is another one.
+                guard asked == age else { continue }
                 take(page, to: ask, made)
                 keep(source)
                 await check(source)
@@ -158,6 +192,7 @@ final class AgentChatController {
         asOf = kept.asOf
         phase = .shown
         redraw()
+        find.chatChanged(again: true)
     }
 
     /// Keeps what came: at once when it is new, else now and then for its time.
@@ -198,27 +233,34 @@ final class AgentChatController {
         wake()
     }
 
-    private func take(_ page: AgentChatPage, to ask: AgentChatLog.Ask, _ made: [AgentChatWords]) {
+    func take(_ page: AgentChatPage, to ask: AgentChatLog.Ask, _ made: [AgentChatWords]) {
         misses = 0
+        let wasKept = log.isKept, lastLine = log.lastLine, wasHeld = holdsPlace || away != nil
         log.apply(page, to: ask, keepsAbove: !isAtEnd)
         if page.reset {
             open = []
             filled = 0
             pictures.forget()
+            beginsAgain()
         }
+        if away != nil, log.lastLine > lastLine, !hasNews { hasNews = true }
+        if let first = log.items.first { pageLines.insert(first.line) }
         for item in made {
             words[item.item.id] = item
             let new = item.paths.filter { found[$0] == nil && !unchecked.contains($0) }
             unchecked += new
         }
         if isAtEnd { log.trim() }
-        if words.count > log.items.count {
-            let held = Set(log.items.map(\.id))
+        if let first = log.items.first { pageLines.insert(first.line) }
+        if words.count > log.items.count + (away?.log.items.count ?? 0) {
+            let held = Set((log.items + (away?.log.items ?? [])).map(\.id))
             words = words.filter { held.contains($0.key) }
         }
         if phase != .shown { phase = .shown }
         if stale != nil { stale = nil }
         redraw()
+        if page.reset, wasHeld { toLatest() }
+        if page.reset || wasKept { find.chatChanged(again: true) } else if !page.unchanged { find.chatChanged(again: false) }
     }
 
     /// Asks the computer which of the new paths are files. Without an answer they stay for the next round.
@@ -267,22 +309,29 @@ final class AgentChatController {
     }
 
     /// Markdown is read off the main actor, before the rows that need it are drawn.
-    private static func words(for items: [AgentChatItem], known: [String: AgentChatWords]) async -> [AgentChatWords] {
+    static func words(for items: [AgentChatItem], known: [String: AgentChatWords]) async -> [AgentChatWords] {
         let new = items.filter { !($0.kind == .tool || $0.kind == .thinking) && known[$0.id]?.item != $0 }
         guard !new.isEmpty else { return [] }
         return await Task.detached(priority: .userInitiated) { new.map { AgentChatWords($0) } }.value
     }
 
-    private func redraw() {
+    func redraw() {
         if isProject { page = story?.page(log, words: words, open: open) ?? .init() }
         if opensAtLastMessage, log.isLoaded, topRow == nil { topRow = story?.hasAllInText == true ? "project.line" : page.lastMessage }
-        let next = !isProject ? AgentChatRow.rows(log, words: words, open: open, working: isWorking && !isOffline) + outbox.rows : page.rows
+        let next = if let away {
+            AgentChatRow.rows(away.log, words: words, open: open)
+        } else {
+            !isProject ? AgentChatRow.rows(log, words: words, open: open, working: isWorking && !isOffline) + outbox.rows : page.rows
+        }
+        // Another part of the chat is no news.
+        let isSamePart = away == nil && !drewAway
+        drewAway = away != nil
         if next != rows {
-            if !isAtEnd, !hasNews, let last = next.last(where: \.isContent)?.id, last != rows.last(where: \.isContent)?.id { hasNews = true }
+            if isSamePart, !isAtEnd, !hasNews, let last = next.last(where: \.isContent)?.id, last != rows.last(where: \.isContent)?.id { hasNews = true }
             rows = next
         }
         if contextUsed != log.contextUsed { contextUsed = log.contextUsed }
-        let pictures = AgentChatAlbum(log.items)
+        let pictures = AgentChatAlbum(shown.items)
         if pictures != album { album = pictures }
         weighEmpty()
     }
@@ -323,7 +372,7 @@ final class AgentChatController {
     func willSend(_ text: String) -> Int {
         let id = log.send(text, working: isWorking)
         redraw()
-        list?.scrollToEnd()
+        toLatest()
         return id
     }
 
@@ -340,7 +389,7 @@ final class AgentChatController {
         }
         touch.change(to: outbox.mark)
         redraw()
-        if outbox.messages.count > old.messages.count { list?.scrollToEnd() }
+        if outbox.messages.count > old.messages.count { toLatest() }
     }
 
     /// These rows are on the screen. Others can be on their way already.
@@ -365,13 +414,14 @@ final class AgentChatController {
 
     func toggle(_ row: String) {
         list?.hold(row)
-        open = !isProject ? AgentChatRow.toggled(row, in: log.items, open: open) : page.toggled(row, open: open)
+        open = !isProject ? AgentChatRow.toggled(row, in: shown.items, open: open) : page.toggled(row, open: open)
         redraw()
     }
 
     /// The first rows are near. Without the reader's hand the list is only too short to scroll, and a
     /// few pages are enough: a page of folded steps is one line.
     func nearsTop(byReader: Bool) {
+        if away != nil { return widen(-1) }
         guard !wantsOlder, log.olderAsk != nil else { return }
         if byReader { filled = 0 } else if filled >= 3 { return } else { filled += 1 }
         wantsOlder = true
@@ -379,7 +429,19 @@ final class AgentChatController {
     }
 
     func endReached(_ atEnd: Bool) {
+        if seesEnd != atEnd { seesEnd = atEnd }
+        let atEnd = atEnd && mayFollow
         if isAtEnd != atEnd { isAtEnd = atEnd }
         if atEnd, hasNews { hasNews = false }
+    }
+
+    /// The end of the rows is the end of the chat, and the reader was not taken to a place.
+    var mayFollow: Bool { away == nil && !holdsPlace }
+
+    func leavesEnd() { if isAtEnd { isAtEnd = false } }
+
+    func reachesEnd() {
+        if !isAtEnd { isAtEnd = true }
+        if hasNews { hasNews = false }
     }
 }

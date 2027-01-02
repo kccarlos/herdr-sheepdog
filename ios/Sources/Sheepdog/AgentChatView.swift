@@ -26,11 +26,15 @@ struct AgentChatView: View {
     var isProject = false
     /// The agent's own plan, over the chat.
     var plan: AgentPlanSource?
+    /// What the agent still has running, beside the plan.
+    var work: BackgroundWorkSource?
     /// The computer cannot be used now, and its name.
     var offline: OfflineLine?
     var computer = ""
     /// The height of the line that says so.
     var offlineHeight: CGFloat = 0
+    /// ⌘F looks in this chat: on iPad only in the pane that has the keyboard.
+    var takesFind = false
     /// Puts a message's words into the field.
     let quote: (String) -> Void
 
@@ -54,14 +58,16 @@ struct AgentChatView: View {
                     nothing
                 } else {
                     AgentChatList(rows: chat.rows, chat: chat, agent: agent, top: offlineHeight) { viewed = $0 }
-                    if !chat.isAtEnd { latest }
+                    // While something is looked for it would cover the place.
+                    if chat.offersLatest, !chat.find.isOpen { latest }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .modifier(PlanLine(source: plan))
+            .modifier(PlanLine(source: plan, work: work))
             if let needsTerminal { line(needsTerminal, id: "agentChat.needsTerminal", button: true) }
         }
         .background(Theme.surface)
+        .modifier(ChatFindShortcut(find: chat.find, isOn: takesFind && !chat.isEmpty))
         .task(id: scenePhase == .active) {
             guard scenePhase == .active else { return }
             await chat.run(source)
@@ -145,7 +151,7 @@ struct AgentChatView: View {
 
     /// The terminal's own Latest, with a dot when something came meanwhile.
     private var latest: some View {
-        Button { chat.list?.scrollToEnd() } label: {
+        Button { chat.toLatest() } label: {
             HStack(spacing: 6) {
                 if chat.hasNews { Circle().fill(Color.accentColor).frame(width: 8, height: 8) }
                 Label(isProject ? "Jump to latest" : "Latest", systemImage: "arrow.down")

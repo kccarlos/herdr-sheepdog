@@ -161,6 +161,12 @@ const (
 	// FeatureAgentPlan: plan on an agent of /api/state and GET
 	// /api/agents/{pane_id}/plan ("An agent's plan").
 	FeatureAgentPlan = "agent-plan"
+	// FeatureAgentRunning: running on an agent of /api/state, still_running in
+	// its attention and GET /api/agents/{pane_id}/running ("What still runs").
+	FeatureAgentRunning = "agent-running"
+	// FeatureUsageLimit: usage_limit on an agent of /api/state ("Stopped at a
+	// usage limit").
+	FeatureUsageLimit = "usage-limit"
 )
 
 // Message types. Client→server: client-ready, mute, silence, speaking,

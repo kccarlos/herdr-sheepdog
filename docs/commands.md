@@ -29,7 +29,7 @@ At a terminal the most used commands show you what is wrong first, with signs, a
 | `sheepdog restart` | Stop, then start; with the login service, one restart through launchd or systemd (nothing is unloaded). Reads the env file the last run loaded (not the `./.env` of the directory you are in); `--env-file PATH` overrides it. |
 | `sheepdog status` | Running or not: pid, version, URL, models, herdr, phones, whether it [keeps the computer awake](config.md#keep-the-computer-awake) now (when that setting is on), last error, and which env file the keys came from (with a warning when it is not `~/.config/sheepdog/.env`). `--json` for scripts. Exit 0 running, 3 not running, 1 error. |
 | `sheepdog logs` | The runtime log. `-f` follows, `-n N` sets the lines (default 100). |
-| `sheepdog agents` | Which agent needs you, and what the others do: needs you, works, done, idle, state not known, put off and put away. It [only reads](#agents-and-usage-in-scripts). `sheepdog agents shop` shows one, by a part of its name or its id: its whole question with the command and the answers, or its last words. You answer on its page, on your phone or in its terminal; `sheepdog agents open shop` opens its page. `--watch` draws it again on every change until Ctrl+C. `--plain` and `--json` for scripts. Exit 0 shown, 1 error, 2 wrong flag, 3 not running. |
+| `sheepdog agents` | Which agent needs you, and what the others do: needs you, works, done, idle, state not known, put off and put away. An agent that is done while something it started goes on says so ("Done, 1 command still runs") and stands with those that work; one that stopped at its plan's limit says "Usage limit until 14:30". It [only reads](#agents-and-usage-in-scripts). `sheepdog agents shop` shows one, by a part of its name or its id: its whole question with the command and the answers, or its last words. You answer on its page, on your phone or in its terminal; `sheepdog agents open shop` opens its page. `--watch` draws it again on every change until Ctrl+C. `--plain` and `--json` for scripts. Exit 0 shown, 1 error, 2 wrong flag, 3 not running. |
 | `sheepdog usage` | What is left of your Claude Code, Codex and Antigravity plans, and when each limit is full again, as the page [Usage](app-screens.md#usage) shows it. `sheepdog usage claude`, `codex` or `agy` shows one. `--plain` and `--json` [for scripts](#agents-and-usage-in-scripts). Exit 0 shown, 1 error, 2 wrong flag, 3 not running. |
 | `sheepdog projects` | Which of your projects needs you, and where each stands. `sheepdog projects garden` shows one, by a part of its name: its open question with the answers, its threads and its folder. You answer on its page, on your phone or in the lead's terminal; `sheepdog projects open garden` opens its page. In a pipe or with `--plain`: one line for each project, with tabs between the kind (`needs_you`, `gone`, `failed`, `stopped`, `held`, `working`, `ready`; a project that waits for its first message is `ready` with the line `Not started`), the name, the line, and the question or sentence. `--json` for the whole record. Exit 0 shown, 3 not running, 1 error. (The command `project`, without the s, is for the agents of a project.) |
 | `sheepdog open` | Open the voice page; `sheepdog open setup`, `sheepdog open factory` and `sheepdog open debug` open the others. Over SSH it opens nothing and prints the `ssh -N -L` line that reaches the page. The factory board is served directly at `http://127.0.0.1:7777/factory`. |
@@ -44,7 +44,8 @@ columns do not move. Times are RFC 3339.
 
 - `sheepdog agents`: state (`needs_you`, `working`, `done`, `idle`, `unknown`, `later`,
   `put_away`), name, program, folder, since when (empty when the state is not known), the
-  question or the step. For one agent, lines that begin with `command` and `answer` follow.
+  question or the step, how many things it started still run (empty for none), and until when its
+  usage limit holds (`unknown` without a time, empty for no limit). For one agent, lines that begin with `command` and `answer` follow.
 - `sheepdog usage`: program, limit, per cent left, when it is full again, as of when the
   number is (only when that is an hour ago or more). A limit that is full again since then
   has no per cent. A program without numbers has one line: its name, three empty fields,
@@ -52,8 +53,8 @@ columns do not move. Times are RFC 3339.
 
 `sheepdog agents --json` prints `{"agents": […]}`, for one agent the record alone:
 `state`, `name`, `id`, `kind` (`claude`, `codex`, `agy`, …), `program`, `folder`, `path`,
-`since` (or null), and, when there are any, `question`, `command`, `answers`, `step` and
-`last_words`. `sheepdog usage --json` prints `{"programs": […]}`, each with `kind`, `name`,
+`since` (or null), and, when there are any, `question`, `command`, `answers`, `step`,
+`last_words`, `running` and `failed` (each `commands`, `agents`) and `usage_limit` (`which`, `resets`, `resets_at`). `sheepdog usage --json` prints `{"programs": […]}`, each with `kind`, `name`,
 `state` (`read`, `unknown` or `failed`) and `limits`: `limit`, `left` (null once it is full
 again), `full_again` (or null) and, when the number is old, `as_of`.
 

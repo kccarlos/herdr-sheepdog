@@ -286,6 +286,23 @@ final class IPadUITests: UITestCase {
         shot("new-agent-sheet")
     }
 
+    // ui-only: the keyboard's shortcut belongs to the pane on the screen, which only a real iPad window has.
+    func testCommandFLooksInTheChatOfThePaneThatIsAlone() throws {
+        let app = launchDemo(["-sheepdogAgentChat"])
+        XCTAssertTrue(element(app, "sidebar.agent.claude-auth").waitForExistence(timeout: 10))
+        app.typeKey("1", modifierFlags: .command)
+        XCTAssertTrue(app.collectionViews["agentChat.list"].waitForExistence(timeout: 15), "its chat")
+        // iOS now and then keeps the first ⌘F of an app for itself (`ChatFindKey`), also after another key: once more then.
+        for _ in 0 ..< 2 where !app.textFields["chatFind.field"].exists {
+            app.typeKey("f", modifierFlags: .command)
+            _ = app.textFields["chatFind.field"].waitForExistence(timeout: 5)
+        }
+        XCTAssertTrue(app.textFields["chatFind.field"].exists, "⌘F with one pane")
+        XCTAssertEqual(app.collectionViews["agentChat.list"].frame.maxX - app.buttons["chatFind.done"].frame.maxX, 20, accuracy: 1, "the iPad's margin")
+        app.typeKey(".", modifierFlags: .command) // `AgentChatUITests`: XCTest sends no Esc
+        XCTAssertTrue(app.textFields["chatFind.field"].waitForNonExistence(timeout: 10), "⌘. closes it")
+    }
+
     /// Several computers: the sidebar's computer level (in the store's
     /// order, the voice computer marked), and All agents' sections.
     func testSidebarComputerLevel() throws {

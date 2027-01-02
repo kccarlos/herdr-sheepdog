@@ -166,6 +166,7 @@ func (e *Engine) view(id string, p *Project, at map[string]seen) View {
 	}
 	if p.nothingOpen() && v.NeedsYou == 0 && at[lead.ID].Held == "" && v.Lead.State == LeadIdle {
 		v.ReadyAt = p.ReadyAt
+		v.Opened = p.ReadyAt != nil && p.Opened != nil && p.Opened.Equal(*p.ReadyAt)
 	}
 	v.Line, v.LineKind, v.LineRun = e.line(p, &v, wakes, unsent)
 	return v
@@ -399,14 +400,18 @@ var (
 	reZone  = regexp.MustCompile(`\(([A-Za-z_]+(?:/[A-Za-z0-9_+-]+)*)\)`)
 )
 
-// resets is when the quota of an agent starts again, nil when its program gave
-// no time that can be read. A clock without a date is the next one after the
-// turn ended.
-func (e *Engine) resets(s seen) *time.Time {
-	from := s.Since.In(e.zone)
-	at := world.ParseLimitReset(s.Stop.Message, from)
-	if m := reClock.FindStringSubmatch(strings.TrimSpace(s.Stop.ResetsAt)); at.IsZero() && m != nil {
-		if z := reZone.FindStringSubmatch(s.Stop.Message); z != nil {
+func (e *Engine) resets(s seen) *time.Time { return LimitReset(s.Stop, s.Since.In(e.zone)) }
+
+// LimitReset is when the quota of an agent whose turn stopped at from starts
+// again, nil when its program gave no time that can be read. A clock without a
+// date is the next one after from, in from's zone unless the program names one.
+func LimitReset(stop *workerlog.TurnError, from time.Time) *time.Time {
+	at := world.ParseLimitReset(stop.Message, from)
+	if at.IsZero() && stop.ResetAfter > 0 {
+		at = from.Add(stop.ResetAfter)
+	}
+	if m := reClock.FindStringSubmatch(strings.TrimSpace(stop.ResetsAt)); at.IsZero() && m != nil {
+		if z := reZone.FindStringSubmatch(stop.Message); z != nil {
 			loc, err := time.LoadLocation(z[1])
 			if err != nil {
 				return nil

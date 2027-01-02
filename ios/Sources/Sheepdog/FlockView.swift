@@ -277,12 +277,12 @@ private struct FlockScrollContent: View {
         } else if !current.isEmpty {
             if sectioned { ComputerHeaderRow(id: currentID).keepsHeight("computer.\(currentID)") }
             rows(current, id: currentID)
-            ForEach(current.agents.moved + current.agents.notRunning) { card($0, primary: false) }
+            cards(current.agents.moved + current.agents.notRunning, in: "moved", primary: false)
         }
         ForEach(others) { computer in
             ComputerHeaderRow(id: computer.id).keepsHeight("computer.\(computer.id)")
             rows(computer.factoryList.matching(search), id: computer.id, computer: computer)
-            ForEach(computer.factoryList.matching(search).agents.moved) { card($0, primary: false, computer: computer) }
+            cards(computer.factoryList.matching(search).agents.moved, in: "moved", primary: false, computer: computer)
         }
         if current.isEmpty, shown.kept[currentID] == nil, others.isEmpty, projects.isEmpty { NoAgentFound() }
         if let model = ui?.search {
@@ -323,9 +323,7 @@ private struct FlockScrollContent: View {
             if !flock.notRunning.isEmpty {
                 notRunningRow
                 if showNotRunning {
-                    ForEach(flock.notRunning) { agent in
-                        card(agent, primary: false)
-                    }
+                    cards(flock.notRunning, in: AgentGroup.notRunning.rawValue, primary: false)
                 }
             }
             EndedAgentsSection(listed: shown.ended)
@@ -360,7 +358,7 @@ private struct FlockScrollContent: View {
             let count = agents.count + heads.count + (group == .needsYou ? asks.count + needy.count : 0)
             if group == .done && list.hasStoppedSection {
                 AgentSectionHeader(group: .working, count: list.stoppedHeads.count, title: "Stopped")
-                ForEach(list.stoppedHeads) { head($0, computer: computer) }
+                ForEach(list.stoppedHeads, id: \.[in: "stopped"]) { head($0, computer: computer) }
             }
             if count > 0 {
                 let folded = group == .done && !heads.isEmpty
@@ -383,8 +381,8 @@ private struct FlockScrollContent: View {
                                 .keepsHeight("ask.\(ask.id)", grows: true)
                         }
                     }
-                    ForEach(heads) { head($0, computer: computer) }
-                    ForEach(agents) { card($0, computer: computer) }
+                    ForEach(heads, id: \.[in: group.rawValue]) { head($0, computer: computer) }
+                    cards(agents, in: group.rawValue, computer: computer)
                 }
             }
         }
@@ -395,6 +393,15 @@ private struct FlockScrollContent: View {
             inputs.approvals?.model.factoryAskCard($0, computer: computer) ?? .init(pending: $0)
         }
         return FactoryProjectCard(item: item, computer: computer, dialog: dialog, answer: answer).keepsHeight("head.\(item.id)", grows: true)
+    }
+
+    private func cards(_ agents: [Agent], in section: String, primary: Bool? = nil, computer: ComputerSnapshot? = nil) -> some View {
+        ForEach(agents, id: \.[in: Self.place(section, search, computer?.id)]) { card($0, primary: primary, computer: computer) }
+    }
+
+    /// The list and the list that a search found are two.
+    private static func place(_ section: String, _ search: AgentSearch, _ computer: String?) -> String {
+        [search.isEmpty ? "" : "found", section, computer ?? ""].joined(separator: " ")
     }
 
     private func card(_ agent: Agent, primary: Bool? = nil, computer: ComputerSnapshot? = nil) -> some View {
@@ -419,7 +426,6 @@ private struct FlockScrollContent: View {
         .transformEnvironment(\.answersWait) { if isOver { $0 = true } }
         .accessibilityFocused($voiceOver, equals: key)
         .tellsInView(key, hold)
-        .id(key)
     }
 
     /// The first agent of this computer that stands there with its question.
@@ -499,15 +505,15 @@ private struct FlockScrollContent: View {
             }
         ) else { return }
         ui?.search.clear()  // it may hide the agent
-        let scrollID: String
+        let agents = isOther ? computers.first { $0.id == target.computerID }?.agents ?? [] : flock.all
+        guard let agent = agents.first(where: { $0.paneID == target.paneID }) else { return }
+        let scrollID = agent[in: Self.place(agent.group.rawValue, AgentSearch(""), isOther ? target.computerID : nil)]
         if isOther, let cid = target.computerID {
             let key = "\(cid)|\(target.paneID)"
             if remoteCard(cid, target.paneID) == nil { expanded.insert(key) }
-            scrollID = key
         } else {
             if flock.notRunning.contains(where: { $0.paneID == target.paneID }) { showNotRunning = true }
             if question(target.paneID) == nil { expanded.insert(target.paneID) }
-            scrollID = target.paneID
         }
         DispatchQueue.main.async {
             guard focusedAgent == target else { return }
@@ -515,6 +521,12 @@ private struct FlockScrollContent: View {
             focusedAgent = nil
         }
     }
+}
+
+private extension Identifiable where ID == String {
+    /// The id of a row, another one in each section: with the same id in two of them a `LazyVStack` takes the row
+    /// along to its next section as it was, and never draws it again.
+    subscript(in section: String) -> String { "\(section) \(id)" }
 }
 
 /// Collapsible disclosure row shared by "Done (N)" and "Not running (N)".
@@ -642,7 +654,6 @@ struct AgentCard: View {
     @Environment(\.openAgentWindow) private var openWindow
     @EnvironmentObject private var model: SessionViewModel
     @Environment(\.sceneID) private var sceneID
-    @State private var browser: BrowserTab?
     @Environment(\.rowMoveOffer) private var rowMoveOffer
 
     private var waiting: Bool { question != nil }
@@ -662,7 +673,6 @@ struct AgentCard: View {
         return line.isEmpty ? nil : line
     }
     private var showsDetails: Bool { !waiting && expanded }
-    private var tint: Color { Theme.color(for: agent.shownState) }
 
     @Environment(\.listHold) private var hold
     private var still: StillRow { row ?? StillRow(agent) }
@@ -677,20 +687,22 @@ struct AgentCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 10) {
-                Button {
-                    guard !waiting else { return }
-                    if !expanded { model.lookAtCode(agent, computer: computer) }
-                    withAnimation(Theme.ease(reduceMotion: reduceMotion)) { expanded.toggle() }
-                } label: {
-                    summary
+                LimitClock(limit: agent.shownLimit) { clock in
+                    Button {
+                        guard !waiting else { return }
+                        if !expanded { model.lookAtCode(agent, computer: computer) }
+                        withAnimation(Theme.ease(reduceMotion: reduceMotion)) { expanded.toggle() }
+                    } label: {
+                        summary(clock)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(summaryLabel(clock))
+                    .accessibilityValue(AgentAttentionWords.value(agent))
+                    .accessibilityHint(waiting ? "" : (expanded ? "Hides the details" : "Shows the details"))
+                    .accessibilityAddTraits(waiting ? [] : .isButton)
+                    .accessibilityIdentifier("flock.agent.\(agent.alias).toggle")
+                    .accessibilityActions { if let rowMoveOffer { Button(rowMoveOffer.move.title, action: rowMoveOffer.begin) } }
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(summaryLabel)
-                .accessibilityValue(AgentAttentionWords.value(agent))
-                .accessibilityHint(waiting ? "" : (expanded ? "Hides the details" : "Shows the details"))
-                .accessibilityAddTraits(waiting ? [] : .isButton)
-                .accessibilityIdentifier("flock.agent.\(agent.alias).toggle")
-                .accessibilityActions { if let rowMoveOffer { Button(rowMoveOffer.move.title, action: rowMoveOffer.begin) } }
                 Group {
                     if !showsDetails { CardTalkButton(agent: agent, computer: computer, style: .row).padding(.trailing, -10) }
                     windowButton
@@ -751,19 +763,6 @@ struct AgentCard: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("flock.agent.\(agent.alias)")
-        .sheet(item: $browser) { tab in
-            BrowserSheet(
-                target: BrowserTarget(
-                    title: agent.displayName, subtitle: browserSubtitle,
-                    scope: .agent(paneID: agent.paneID), changesPane: agent.paneID, folder: agent.cwd,
-                    filesAvailable: showsFiles
-                ),
-                services: model.browserServices(scope: .agent(paneID: agent.paneID), changesPane: agent.paneID, computer: computer),
-                start: tab,
-                comments: model.browserComments(for: agent, computer: computer)
-            )
-            .presentationSizing(.page)
-        }
     }
 
     /// Pin / Unpin and Mark as unread, on the agent's own computer: the
@@ -776,7 +775,7 @@ struct AgentCard: View {
             Label(agent.isPinned ? "Unpin" : "Pin to top", systemImage: agent.isPinned ? "pin.slash" : "pin")
         }
         .accessibilityIdentifier("flock.agent.\(agent.alias).pin")
-        if agent.group == .done, !agent.isUnread {
+        if agent.canMarkUnread {
             Button {
                 model.markUnread(agent, computer: computer)
             } label: {
@@ -795,7 +794,7 @@ struct AgentCard: View {
     private func openSpace() { model.showSpace(holding: agent.paneID, from: sceneID) }
 
     private var filesButton: some View {
-        Button { browser = .files } label: { Label("Files", systemImage: "folder") }
+        Button { hold?.browsed = .init(agent: agent, computer: computer, subtitle: browserSubtitle, showsFiles: showsFiles) } label: { Label("Files", systemImage: "folder") }
             .accessibilityHint("Opens this agent's folder and what it changed, to read")
             .accessibilityIdentifier("flock.agent.\(agent.alias).files")
     }
@@ -829,25 +828,47 @@ struct AgentCard: View {
         return primary ? Color.accentColor : Theme.blocked
     }
 
-    private var summaryLabel: String {
+    private func summaryLabel(_ clock: WordClock) -> String {
         var parts = [agent.alias]
         if let kind = agent.kind?.trimmedOrNil { parts.append(kind) }
-        parts.append(isClosed ? StillRow.closed : waiting ? "waiting on you" : Theme.word(for: agent.shownState))
+        parts.append(isClosed ? StillRow.closed : waiting ? "waiting on you" : agent.spokenState(clock))
         if let line = agent.cardLine { parts.append(line) }
         if let plan = agent.shownPlan { parts.append(plan.spoken) }
+        if !waiting, let work = agent.workLine { parts.append(work) }
+        if !waiting, let failed = agent.shownFailed { parts.append(failed.failedWords) }
         if let code = agent.codeLine { parts.append(code) }
         return parts.joined(separator: ", ")
     }
 
     // MARK: - Collapsed
 
-    private var summary: some View {
+    /// Words stand in the place of the state and its time.
+    private var hasStanding: Bool { !isClosed && !waiting && agent.movedWord == nil && agent.standing != .plain }
+
+    private func summary(_ clock: WordClock) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             if dynamicTypeSize.isAccessibilitySize {
                 // Stacked: nothing is cut to "au…".
                 HStack(spacing: 7) { dot; name }
                 kindText
-                stateText
+                stateText(clock)
+            } else if hasStanding {
+                // These words are always whole: the kind goes first, then the name is cut.
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 7) {
+                        dot
+                        name.fixedSize()
+                        kindText.fixedSize()
+                        Spacer(minLength: 4)
+                        stateText(clock).fixedSize()
+                    }
+                    HStack(alignment: .firstTextBaseline, spacing: 7) {
+                        dot
+                        name
+                        Spacer(minLength: 4)
+                        stateText(clock).fixedSize()
+                    }
+                }
             } else {
                 // One line while it fits; else the state goes under the
                 // name rather than cutting either.
@@ -857,11 +878,11 @@ struct AgentCard: View {
                         name.fixedSize()
                         kindText.fixedSize()
                         Spacer(minLength: 4)
-                        stateText.fixedSize()
+                        stateText(clock).fixedSize()
                     }
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(alignment: .firstTextBaseline, spacing: 7) { dot; name; kindText }
-                        stateText.padding(.leading, 15)
+                        stateText(clock).padding(.leading, 15)
                     }
                 }
             }
@@ -880,7 +901,12 @@ struct AgentCard: View {
                 }
                 .padding(.leading, 15)
             }
-            if let plan = lines.plan { PlanCardLine(plan: plan) }
+            if let plan = lines.plan {
+                PlanCardLine(words: plan.line)
+            } else if !waiting, let work = lines.work {
+                PlanCardLine(words: work)
+            }
+            if !waiting, let failed = lines.failed { PlanCardLine(words: failed, color: Theme.ink) }
             // Said by the card's VoiceOver label.
             if !lines.codeParts.isEmpty {
                 // One line while it fits; else the pull request starts its own.
@@ -901,10 +927,9 @@ struct AgentCard: View {
     }
 
     private var dot: some View {
-        Circle().fill(isClosed ? Color.clear : tint).frame(width: 8, height: 8)
-            .overlay { if isClosed { Circle().strokeBorder(Theme.muted, lineWidth: 1.5) } }
-            .doneFlash(agent.shownState)
-            .animation(Theme.ease, value: agent.shownState)
+        AgentDot(agent: agent, isClosed: isClosed)
+            .doneFlash(agent.dotState)
+            .animation(Theme.ease, value: agent.dotState)
             .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 1 }
     }
 
@@ -913,7 +938,7 @@ struct AgentCard: View {
             Text(agent.alias)
                 .font(.body.weight(agent.isUnread ? .bold : .regular))
                 .foregroundStyle(isClosed ? Theme.muted : Theme.ink)
-                .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                 .accessibilityIdentifier(agent.isUnread ? "flock.agent.\(agent.alias).unread" : "")
             // Said by the card's VoiceOver value, so the glyphs are silent.
             if agent.isPinned {
@@ -943,18 +968,34 @@ struct AgentCard: View {
     }
 
     @ViewBuilder
-    private var stateText: some View {
+    private func stateText(_ clock: WordClock) -> some View {
         if isClosed {
             Text(StillRow.closed)
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(Theme.muted)
                 .accessibilityIdentifier("flock.agent.\(agent.alias).state")
         } else {
-            CardCallState(agent: agent, computer: computer) { agentState }
+            CardCallState(agent: agent, computer: computer) { agentState(clock) }
         }
     }
 
-    private var agentState: some View {
+    @ViewBuilder
+    private func agentState(_ clock: WordClock) -> some View {
+        if hasStanding, let words = agent.standing.words(isLong: dynamicTypeSize.isAccessibilitySize, clock) {
+            Text(words)
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(Theme.textColor(for: agent.standing, at: clock.now))
+                .contentTransition(.opacity)
+                .animation(Theme.ease(reduceMotion: reduceMotion), value: words)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                .fixedSize(horizontal: false, vertical: dynamicTypeSize.isAccessibilitySize)
+                .accessibilityIdentifier("flock.agent.\(agent.alias).state")
+        } else {
+            timedState
+        }
+    }
+
+    private var timedState: some View {
         // Turns with the chat's "Working for 4 min".
         TimelineView(.minutes(since: agent.stateSince)) { context in
             let since = agent.timeInState(at: DemoClock.shifted(context.date))
@@ -1028,7 +1069,7 @@ struct AgentCard: View {
                     Label(agent.isPinned ? "Unpin" : "Pin to top", systemImage: agent.isPinned ? "pin.slash" : "pin")
                 }
                 .accessibilityIdentifier("flock.agent.\(agent.alias).pinButton")
-                if agent.group == .done, !agent.isUnread {
+                if agent.canMarkUnread {
                     Button {
                         model.markUnread(agent, computer: computer)
                     } label: {

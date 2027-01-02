@@ -117,10 +117,15 @@ test('a result leads only to a web address and to a file in the folder', () => {
   assert.doesNotMatch(v.threadHTML(run(['a.md'], []), {}), /href=/); // no agent is there to read it
 });
 
-test('out of quota is said once in the line and once with the program in the card, and the list keeps the first words', () => {
-  const held = { ...view, ...sample('head-quota') }, text = (h) => h.replace(/<[^>]+>/g, '');
-  assert.equal(text(v.lineHTML(held)), 'Out of quota until 3pm');
-  assert.match(text(v.noticeHTML(held, { now })), /^Claude Code is out of quota until 3pm\./);
+test('a usage limit is said once in the line and once with the program in the card, also for an older computer, and the list keeps the first words', () => {
+  const text = (h) => h.replace(/<[^>]+>/g, '');
+  for (const says of ['is out of quota', 'is at its usage limit']) {
+    const held = { ...view, ...sample('head-quota'), line: `The lead ${says} until 3pm` }, thread = { ...held, line: `Links ${says} until 14:10` };
+    assert.equal(text(v.lineHTML(held)), 'Usage limit until 3pm');
+    assert.match(text(v.noticeHTML(held, { now })), /^Claude Code is at its usage limit until 3pm\./);
+    assert.equal(text(v.lineHTML(thread)), 'Links is at its usage limit until 14:10');
+    assert.match(text(v.noticeHTML(held, { now: Date.parse(held.hold_until) + 1000 })), /^The limit is over\. ?You can let the project go on\./);
+  }
   const row = (line, line_kind) => text(v.listHTML([{ ...view, name: '', say: '', line, line_kind }]));
   assert.equal(row('New header went quiet · 1 working', 'failed'), 'New header went quiet');
   assert.equal(row('2 working · 1 returned', 'working'), '2 working · 1 returned');

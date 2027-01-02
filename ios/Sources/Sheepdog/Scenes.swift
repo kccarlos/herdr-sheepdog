@@ -98,6 +98,13 @@ final class SceneUI {
     /// The search over the list of agents. It stays while the user looks at what it found.
     let search = AgentSearchModel()
 
+    /// What ⌘F opens: find in the chat on the screen, of two panes the focused one's.
+    @ObservationIgnored private(set) weak var chatFind: ChatFindController?
+    func findsIn(_ find: ChatFindController, _ isOn: Bool) {
+        // A chat that leaves does not take the key from the one that came.
+        if isOn { chatFind = find } else if chatFind === find { chatFind = nil }
+    }
+
     // iPad (IPadRootView)
     var detail: IPadDetail = .conversation {
         didSet { if detail != oldValue { coordinatorDraft = .init() } }

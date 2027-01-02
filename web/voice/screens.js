@@ -6,13 +6,18 @@ import { askerOf, askOf, labelOf, optionsHTML, ownWordsHTML, summaryOf, waitingQ
 import { letterOf } from './call.js';
 import { commandHTML } from './command.js';
 import { editHTML, isReading, notSentHTML } from './edit.js';
-import { ago, findAgents, nameOf, nobodyAnswers, nowGroups, progress, stateFor, WAITS_SAYS, waitsElsewhere } from './model.js';
+import { lineParts } from '../projects/view.js';
+import { failedWords, runShort, runWords } from './background.js';
+import { limitLook } from './limit.js';
+import { ago, findAgents, nameOf, nobodyAnswers, nowGroups, progress, stateFor, stillRuns, WAITS_SAYS, waitsElsewhere } from './model.js';
 import { SAYS, unreadSays } from './misread.js';
 import { planWords } from './plan.js';
 
 const PATHS = {
   ask: '<path d="M9 9.2a3 3 0 115 2.2c-1.200 1-2 1.500-2 3M12 18.200v.1"/>',
   work: '<path d="M20 12a8 8 0 11-3-6.2"/>',
+  still: '<path d="M20 12a8 8 0 11-3-6.2"/>', // the working sign of an agent whose own turn is over: it stands still
+  gauge: '<path d="M5.800 18a8.500 8.500 0 1112.400 0M12 13.500l3.500-4"/>',
   check: '<path d="M5 12.5l4.500 4.500L19 7.5"/>',
   fac: '<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8.500 6h7M7.200 8.200l3.600 7.500M16.800 8.200l-3.600 7.500"/>',
   left: '<path d="M15 5l-7 7 7 7"/>',
@@ -74,15 +79,27 @@ const LOOK = { needs_you: ['b', 'ask'], working: ['w', 'work'], running: ['', 'd
 /** In place of the time: where a search finds what the user moved. */
 const MOVED = { later: 'Later', put_away: 'Put away' };
 
+/** In place of its time: that something still runs, or its usage limit. Little words to look at,
+ * whole ones to hear and in the largest text. */
+function standsFor(a, group, now) {
+  const words = (cls, short, full, shows = true) => `<span class="${shows ? 'in-short ' : ''}${cls}" aria-hidden="true">${esc(short)}</span><span class="${shows ? 'in-full ' + cls : 'sr'}">${esc(full)}<span class="sr">.</span></span>`;
+  if (group === 'working' && stillRuns(a)) return { look: ['w', 'still'], words: words('runs', 'Done, ' + runShort(a.running, true), 'Done, ' + runWords(a.running, true)) };
+  const limit = group === 'done' && limitLook(a, now);
+  return limit ? { look: ['', 'gauge'], limit, words: words(limit.over ? 'over' : 'limited', limit.short, limit.full) } : null;
+}
+
 /** talks: an agent with a voice of its own has a button for it. */
 function agentRow(a, group, now, on, talks = false) {
   // Here only when no card asks for it: Sheepdog cannot send this answer.
   const asks = a.last_block?.unread && (group === 'needs_you' || !a.last_block.question) ? unreadSays(a.last_block)
     : group === 'needs_you' && a.state === 'blocked' && `Answer in its terminal${a.last_block?.question && !a.last_block.answered ? `: ${a.last_block.question}` : ''}`;
   const what = [a.unreachable && `Can't reach ${a.computer} right now`, waitsElsewhere(a) && WAITS_SAYS, asks, a.current_task, a.last_task, a.last_result?.spoken].map((s) => String(s || '').trim()).find(Boolean);
-  const unread = group === 'done' && a.attention?.unread;
-  const code = [group === 'working' && planWords(a.plan), a.code_state, a.pull_request?.line].filter(Boolean).map((s) => `<span class="mu sm cut">${esc(s)}</span>`).join('');
-  const row = `<button class="row${unread ? ' new' : ''}" data-agent="${esc(a.pane_id)}"${a.pane_id === on ? ' aria-current="page"' : ''}>${avatar(...LOOK[group])}<span class="grow"><span class="l1"><b class="cut">${esc(nameOf(a))}</b>${unread ? '<span class="sr">New.</span>' : ''}<time>${MOVED[group] || (group === 'needs_you' && a.attention?.back_from_later ? 'Back from Later, ' : '') + stateFor(a.state_since, now)}</time></span><span class="mu cut">${esc(what || a.workspace_label || '')}</span>${code}</span></button>`;
+  const stands = standsFor(a, group, now);
+  const unread = (group === 'done' || stands) && a.attention?.unread;
+  const runs = stands?.limit ? runWords(a.running, true) : group === 'working' && !stands && (planWords(a.plan) || runWords(a.running, false));
+  const failed = group === 'done' ? failedWords(a) : '';
+  const code = (failed && `<span class="sm cut">${esc(failed)}</span>`) + [runs, a.code_state, a.pull_request?.line].filter(Boolean).map((s) => `<span class="mu sm cut">${esc(s)}</span>`).join('');
+  const row = `<button class="row${unread ? ' new' : ''}" data-agent="${esc(a.pane_id)}"${a.pane_id === on ? ' aria-current="page"' : ''}>${avatar(...(stands?.look || LOOK[group]))}<span class="grow"><span class="l1"><b class="cut">${esc(nameOf(a))}</b>${unread ? '<span class="sr">New.</span>' : ''}<time>${MOVED[group] || stands?.words || (group === 'needs_you' && a.attention?.back_from_later ? 'Back from Later, ' : '') + stateFor(a.state_since, now)}</time></span><span class="mu cut">${esc(what || a.workspace_label || '')}</span>${code}</span></button>`;
   return talks && a.call?.can ? `<div class="talks">${row}<button class="ib" data-talk="${esc(a.pane_id)}" aria-label="${esc('Talk to ' + nameOf(a))}">${icon('wave')}</button></div>` : row;
 }
 
@@ -102,21 +119,22 @@ const WORK = { needs_you: ['b', 'ask'], working: ['w', 'work'], ready: ['d', 'ch
 /** A project with a lead, which has a page of its own. That page keeps one tab, and a call here goes on. */
 function leadRow(p) {
   const needs = p.line_kind === 'needs_you';
-  return `<a class="row" href="/projects#${esc(encodeURIComponent(p.id))}" target="projects" data-lead="${esc(p.id)}">${avatar(...((!p.not_started && WORK[p.line_kind]) || ['', 'off']))}<span class="grow"><b class="cut">${esc(p.name)}</b><span class="cut ${needs ? 'warn' : 'mu'}">${esc(p.line)}</span></span></a>`;
+  return `<a class="row" href="/projects#${esc(encodeURIComponent(p.id))}" target="projects" data-lead="${esc(p.id)}">${avatar(...((!p.not_started && WORK[p.line_kind]) || ['', 'off']))}<span class="grow"><b class="cut">${esc(p.name)}</b><span class="cut ${needs ? 'warn' : 'mu'}">${esc(lineParts(p).join(''))}</span></span></a>`;
 }
 /** What the lead of a project wants to know, for which no card is here. */
 const asksYou = (p) => p.line_kind === 'needs_you' && Boolean(p.open_decision);
 
 const LAST = { needs_you: 'Needs you', working: 'Working', running: 'Running', done: 'Done' };
 /** The agents as they were when the computer last answered: to look at. A press opens the chat; there is
- * nothing else to press, and no time, which would go on. */
-export function keptList(app, on) {
+ * nothing else to press, and no time, which would go on. now: when that was, for a usage limit. */
+export function keptList(app, on, now) {
   const groups = nowGroups(app);
   const row = (a, group) => {
-    const word = group === 'done' && a.state === 'idle' ? 'Idle' : LAST[group];
+    const limit = group === 'done' && limitLook(a, now);
+    const word = group === 'working' && stillRuns(a) ? 'Done, ' + runShort(a.running, true) : limit ? limit.short : group === 'done' && a.state === 'idle' ? 'Idle' : LAST[group];
     const what = [group === 'needs_you' && !a.last_block?.answered && a.last_block?.question, a.current_task, a.last_task, a.workspace_label].map((s) => String(s || '').trim()).find(Boolean) || '';
     const kind = String(a.kind || '');
-    return `<button class="row kept" data-agent="${esc(a.pane_id)}"${a.pane_id === on ? ' aria-current="page"' : ''}><span class="sr">Offline. </span><i class="hollow" aria-hidden="true"></i><span class="grow"><span class="l1"><b class="cut">${esc(nameOf(a))}</b><small>${esc(kind && kind[0].toUpperCase() + kind.slice(1))}</small><span class="was">${word}</span></span><span class="cut">${esc(what)}</span></span></button>`;
+    return `<button class="row kept" data-agent="${esc(a.pane_id)}"${a.pane_id === on ? ' aria-current="page"' : ''}><span class="sr">Offline. </span><i class="hollow" aria-hidden="true"></i><span class="grow"><span class="l1"><b class="cut">${esc(nameOf(a))}</b><small>${esc(kind && kind[0].toUpperCase() + kind.slice(1))}</small><span class="was">${esc(word)}</span></span><span class="cut">${esc(what)}</span></span></button>`;
   };
   return Object.keys(LAST).flatMap((group) => groups[group].map((a) => row(a, group))).join('');
 }
@@ -192,7 +210,7 @@ export function searchList({ app, words, chats, now, on }) {
   const hits = (chats?.hits || []).filter((h) => listed.has(h.pane_id));
   const hit = ({ pane_id, text }) => {
     const [a, group] = listed.get(pane_id);
-    return `<button class="row" data-agent="${esc(pane_id)}" data-tab="chat"${pane_id === on ? ' aria-current="page"' : ''}>${avatar(...LOOK[group])}<span class="grow"><b class="cut">${esc(nameOf(a))}</b><span class="mu cut">${esc(text)}</span></span></button>`;
+    return `<button class="row" data-agent="${esc(pane_id)}" data-tab="chat"${pane_id === on ? ' aria-current="page"' : ''}>${avatar(...(standsFor(a, group, now)?.look || LOOK[group]))}<span class="grow"><b class="cut">${esc(nameOf(a))}</b><span class="mu cut">${esc(text)}</span></span></button>`;
   };
   return h2('Agents') + (named.map(([a, group]) => agentRow(a, group, now, on)).join('') || note('No agent has this in its name, title, space or folder.'))
     + (!chats ? '' : h2('In chats') + hits.map(hit).join('')

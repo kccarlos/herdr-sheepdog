@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/factory"
 	"github.com/kccarlos/herdr-sheepdog/internal/projects"
@@ -157,8 +158,8 @@ func TestProjectOwnerRoutesNeedADevice(t *testing.T) {
 			refused("device "+`"`+dev+`"`, w)
 		}
 	}
-	if walked < 13 {
-		t.Errorf("walked only %d owner routes, the contract has 13", walked)
+	if walked < 14 {
+		t.Errorf("walked only %d owner routes, the contract has 14", walked)
 	}
 	if f.api.got != nil {
 		t.Errorf("the engine was asked: %v", f.api.got)
@@ -184,6 +185,7 @@ func TestProjectActs(t *testing.T) {
 		{"POST /p3k9/settings", `{"name":"Garden","at_once":5}`, act(projects.Act{Verb: "settings", Text: "Garden", N: 5})},
 		{"POST /p3k9/archive", `{"on":true}`, act(projects.Act{Verb: "archive", On: true})},
 		{"POST /p3k9/archive", `{"on":false}`, act(projects.Act{Verb: "archive"})},
+		{"POST /p3k9/opened", `{"ready_at":"2027-01-02T10:52:00Z"}`, act(projects.Act{Verb: "opened", At: time.Date(2027, 1, 2, 10, 52, 0, 0, time.UTC)})},
 		{"POST /p3k9/decisions/3", `{"option":0}`, act(projects.Act{Verb: "decide", N: 3, Option: &zero})},
 		{"POST /p3k9/decisions/3", `{"text":"Both"}`, act(projects.Act{Verb: "decide", N: 3, Text: "Both"})},
 		{"POST /p3k9/decisions/3", `{"dismiss":true}`, act(projects.Act{Verb: "decide", N: 3, On: true})},
@@ -195,6 +197,7 @@ func TestProjectActs(t *testing.T) {
 		// An act that is not said clearly is none: {} would end the archive, or unpin.
 		{"POST /p3k9/archive", `{}`, nil},
 		{"POST /p3k9/notes/2", `{}`, nil},
+		{"POST /p3k9/opened", `{}`, nil},
 		{"POST /p3k9/lead", `{"how":"new"}`, nil},
 		{"POST /p3k9/decisions/3", `{}`, nil},
 		{"POST /p3k9/decisions/3", `{"option":0,"text":"Both"}`, nil},

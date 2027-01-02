@@ -19,10 +19,12 @@ const last = (path) => String(path || '').split('/').filter(Boolean).at(-1) || '
 
 // ---------------------------------------------------------------- the line
 
-const LEAD_OUT = /^The lead is out of quota/;
+// An older computer says "out of quota".
+const LEAD_OUT = /^The lead is (?:out of quota|at its usage limit)/;
+const limitWords = (line) => line.replace(LEAD_OUT, 'Usage limit').replace(/ is out of quota(?=$| until | · )/, ' is at its usage limit');
 /** The line of a project in two parts: what it says, and what goes with it. */
 export function lineParts(head) {
-  const line = String(head.line || '').replace(LEAD_OUT, 'Out of quota'), i = line.indexOf(' · ');
+  const line = head.hold === 'quota' ? limitWords(String(head.line || '')) : String(head.line || ''), i = line.indexOf(' · ');
   return head.line_kind === 'working' || i < 0 ? [line, ''] : [line.slice(0, i), line.slice(i)];
 }
 
@@ -136,7 +138,8 @@ export function noticeHTML(view, { now = Date.now(), busy = '' } = {}) {
   }
   if (view.hold === 'quota') {
     const until = Date.parse(view.hold_until), waits = until > now;
-    return box('quiet', sentence(LEAD_OUT.test(view.line) ? lineParts(view)[0].replace(/^Out/, (AGENT[view.lead.kind] || 'The lead') + ' is out') : lineParts(view)[0]), [waits ? `Nothing is lost. At ${at(view.hold_until)} Continue appears here. Writing to the lead then also continues it.` : 'Nothing is lost. Continue when the quota is back.'], ...(waits ? [] : [goOn()]));
+    if (until <= now) return box('quiet', 'The limit is over.', ['You can let the project go on.'], goOn());
+    return box('quiet', sentence(lineParts(view)[0].replace(/^Usage limit/, (AGENT[view.lead.kind] || 'The lead') + ' is at its usage limit')), [waits ? `Nothing is lost. At ${at(view.hold_until)} Continue appears here. Writing to the lead then also continues it.` : 'Nothing is lost. Continue when the limit is over.'], ...(waits ? [] : [goOn()]));
   }
   if (view.hold === 'unsure') return box('quiet', sentence(lineParts(view)[0]) || 'A message may not have arrived.', ['Look at the lead’s terminal first, so that nothing is done twice.'], lead(), goOn('act'));
   if (view.waiting.why === 'owner') return box('quiet', 'It waits for you.', ['The lead and its threads went on for a long time without a word from you. A message also continues it.'], goOn());

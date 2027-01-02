@@ -26,6 +26,7 @@ let boots = 0;
 /** net.views has the projects; net.answer(path, body) what an act gets: [status, body], or a promise of it. */
 async function boot(t, net, hash) {
   const els = {}, kept = {}, ticks = [];
+  let signedIn = false;
   net.posts = [];
   const reply = (status, body) => ({ ok: status < 300, status, json: async () => body });
   const at = new URL('http://127.0.0.1:7777/projects' + hash);
@@ -33,7 +34,7 @@ async function boot(t, net, hash) {
   const fetch = async (url, init = {}) => {
     const path = String(url);
     if (path === '/api/auth/challenge') return reply(200, { daemon_id: 'D1', nonce: 'n' });
-    if (path === '/api/auth/session') return reply(200, {});
+    if (path === '/api/auth/session') { signedIn = true; return reply(200, {}); }
     if (init.method) { net.posts.push([path, JSON.parse(init.body)]); return reply(...await net.answer(path)); }
     if (path === '/api/hello') return reply(200, { computer: { id: 'D1', name: 'Mac' } });
     if (path === '/api/state') return reply(200, { projects: net.views, agents: [], questions: net.questions || [] });
@@ -64,6 +65,7 @@ async function boot(t, net, hash) {
   t.after(async () => { await turns(); before.forEach(([k, d]) => (d ? Object.defineProperty(globalThis, k, d) : delete globalThis[k])); });
   for (const [k, value] of Object.entries(stand)) Object.defineProperty(globalThis, k, { value, configurable: true, writable: true });
   await import('./app.js?boot=' + ++boots);
+  while (!signedIn) await turns(1); // its key is a real one, so a busy computer takes any number of turns
   await turns();
   const event = { preventDefault() {}, timeStamp: 1e9 };
   return { els, field: els.words, settle: turns,
@@ -71,6 +73,7 @@ async function boot(t, net, hash) {
     type(words) { els.words.value = words; els.words.on.input(event); },
     send: () => els.composer.on.submit(event),
     press(dataset) { const b = { dataset, tagName: 'BUTTON', closest: () => null, matches: () => false }; doc.on.click({ ...event, target: { closest: (s) => (s === 'button, a' ? b : null) } }); },
+    touch() { doc.on.pointerdown(event); },
     async open(id) { const oldURL = at.href; at.hash = '#' + id; win.on.hashchange({ oldURL }); await turns(); },
     /** The computer has news: the page reads again. */
     async news() { net.look(); await turns(); },
@@ -310,4 +313,47 @@ test('a first message whose lead did not start can be sent again, also from a pa
   assert.deepEqual(net.posts, [['/api/projects/pa/say', { text: 'Move it' }]]);
   assert.equal(later.chat().match(/Move it/g).length, 1);
   assert.doesNotMatch(later.chat(), /Not sent/);
+});
+
+// Catches a result that looks read on every device because a tab stood open, and one that stays new after you read it.
+test('a result counts as opened once somebody is there, and only the one that was on the screen', async (t) => {
+  const ready = (at, more) => project('pa', { line: 'Ready · 1 result', line_kind: 'ready', ready_at: at, ...more });
+  const net = { views: [ready('2027-01-02T10:00:00Z')], answer: () => [404, {}] };
+  const page = await boot(t, net, '#pa');
+  const sent = () => net.posts.splice(0);
+  assert.deepEqual(sent(), [['/api/projects/pa/opened', { ready_at: '2027-01-02T10:00:00Z' }]]);
+  await page.news();
+  assert.deepEqual(sent(), [], 'an older Sheepdog is asked once');
+  net.views = [project('pa')];
+  await page.news();
+  net.views = [ready('2027-01-02T11:00:00Z')];
+  await page.news();
+  assert.deepEqual(sent(), [], 'nobody is there');
+  assert.match(page.els['line-sign'].innerHTML, /s-checked/);
+  page.touch();
+  await page.settle();
+  assert.deepEqual(sent(), [['/api/projects/pa/opened', { ready_at: '2027-01-02T11:00:00Z' }]]);
+  net.views = [ready('2027-01-02T12:00:00Z', { opened: true })];
+  await page.news();
+  page.touch();
+  assert.deepEqual(sent(), [], 'it was opened on the phone');
+});
+
+// Catches one lost request that leaves the result new on the other devices until a reload.
+test('a result that could not be told as opened is told again with the next news', async (t) => {
+  const answers = [[503, {}], [429, {}], [200, {}]];
+  const net = { views: [project('pa', { line: 'Ready · 1 result', line_kind: 'ready', ready_at: '2027-01-02T10:00:00Z' })], answer: () => answers.shift() };
+  const page = await boot(t, net, '#pa');
+  for (const sent of [2, 3, 3]) {
+    await page.news();
+    assert.equal(net.posts.length, sent);
+  }
+});
+
+test('a project that was opened on another device is not new here', async (t) => {
+  const at = '2027-01-02T10:00:00Z';
+  const net = { views: [project('pa'), project('pb', { line_kind: 'ready', ready_at: at, opened: true }), project('pc', { line_kind: 'ready', ready_at: at })], answer: () => [200, {}] };
+  const page = await boot(t, net, '#pa');
+  const row = (id) => new RegExp(`data-k="${id}"[^]*?class="sign s-(\\w+)`).exec(page.els.heads.innerHTML)[1];
+  assert.deepEqual([row('pb'), row('pc')], ['idle', 'checked']);
 });

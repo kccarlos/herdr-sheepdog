@@ -48,6 +48,12 @@ type AgentAttention struct {
 	Later *LaterMark `json:"later,omitempty"`
 	// BackFromLater: its time came, and the question still waits.
 	BackFromLater bool `json:"back_from_later,omitempty"`
+	// StillRunning: its turn is over, but something it started runs; a client
+	// that knows the feature agent-running lists it under Working.
+	StillRunning bool `json:"still_running,omitempty"`
+	// Running and Failed are the numbers, for the agent of /api/state.
+	Running Running `json:"-"`
+	Failed  Running `json:"-"`
 }
 
 // LaterMark is a question the user put off. It always has an end.
@@ -65,6 +71,8 @@ type AttentionCounts struct {
 	// what was put off.
 	Later   int `json:"later,omitempty"`
 	PutAway int `json:"put_away,omitempty"`
+	// StillRunning counts the done agents with StillRunning.
+	StillRunning int `json:"still_running,omitempty"`
 }
 
 // SpaceMuteInfo is one muted space in /api/state.
@@ -143,6 +151,9 @@ func (s *Supervisor) AttentionState(ctx context.Context, agents []state.Agent) A
 	for _, row := range agents {
 		a := s.attentionNow(row, marksOf(all, row), s.rowMuted(idx, row))
 		out.Agents[row.PaneID] = a
+		if a.StillRunning && a.Later == nil {
+			out.Counts.StillRunning++
+		}
 		switch {
 		case a.Later != nil:
 			out.Counts.Later++

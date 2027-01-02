@@ -524,7 +524,7 @@ func (e *Engine) cmdStop(ctx context.Context, c call) (string, error) {
 	}
 	say := threadName(r) + " does not work now."
 	if p.takesPlace(r) {
-		if !e.stopThread(ctx, c.project, r.ID) {
+		if !e.stopThread(ctx, c.project, r.ID, c.run.ID) {
 			return "", refuse(CodeStillWorking, threadName(r)+" is still working.", "Look at what it does, then try again.")
 		}
 		say = threadName(r) + " is stopped."
@@ -541,7 +541,7 @@ func (e *Engine) cmdClose(ctx context.Context, c call) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := e.closeThread(ctx, c.project, r.ID); err != nil {
+	if err := e.closeThread(ctx, c.project, r.ID, c.run.ID); err != nil {
 		return "", err
 	}
 	return e.apply(c, func(*entry, *Project, *Run) (string, error) {
@@ -570,6 +570,7 @@ func (e *Engine) cmdDecide(_ context.Context, c call) (string, error) {
 		p.Last.Decision++
 		p.Decisions = append(p.Decisions, Decision{N: p.Last.Decision, At: e.now(), Text: c.Text, Options: list(c.Flags["option"]), Reason: c.one("reason")})
 		tell = p.notice("", p.event(EventDecision, "", c.Text, e.now()))
+		p.Events[len(p.Events)-1].Decision = p.Last.Decision
 		tell.Text = p.Name + " asks: " + c.Text
 		return "The user sees the question. The answer comes to you.", nil
 	})

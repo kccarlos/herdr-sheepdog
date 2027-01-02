@@ -305,7 +305,8 @@ Diagnostics ▸ Health.
 
 - While an agent on this computer works, the computer does not fall asleep on its
   own. About 2 minutes after the last one stops, it sleeps as usual again. An agent
-  that waits for your answer does not count as working.
+  that waits for your answer does not count as working. A command or a sub-agent that a
+  Claude Code agent left running counts for 15 minutes after the agent is done, unless you put that agent away.
 - The screen may still turn off, and **a laptop still sleeps when you close the lid**.
 - It uses more battery.
 - Sheepdog runs the system's own helper (`caffeinate` on a Mac, `systemd-inhibit` on

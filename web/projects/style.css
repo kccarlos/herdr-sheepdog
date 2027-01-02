@@ -129,6 +129,13 @@ svg.g-right, svg.g-down { width: 13px; height: 13px; stroke-width: 2.4; color: v
 details.quiet { display: block; }
 .quiet b { font-weight: 400; color: var(--fg); }
 .quiet > summary { list-style: none; }
+.quiet.had-of, .quiet > summary:has(.two) { align-items: flex-start; padding-block: 12px; } /* the sign beside the first line */
+.quiet > summary:has(.two) > svg:last-child { margin-top: 3px; }
+.quiet small { display: block; margin-top: 2px; font-size: .8125rem; line-height: 1.125rem; }
+.quiet .two { margin-top: 2px; color: var(--fg); }
+.quiet[open] .two { display: none; }
+.quiet > div > p { white-space: pre-line; overflow-wrap: anywhere; }
+.quiet > div > p.mu { margin-bottom: 6px; color: var(--muted); }
 .quiet[open] > summary svg:last-child { transform: rotate(90deg); }
 .quiet > div { padding: 0 0 10px 28px; color: var(--fg); }
 .quiet > div > a { display: flex; align-items: center; min-height: 44px; color: var(--primary-text); font-weight: 500; }

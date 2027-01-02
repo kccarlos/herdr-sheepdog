@@ -29,6 +29,7 @@ type desk struct {
 	needs int
 	next  *Notification // what the pane asks after its question
 	since time.Time
+	runs  string // what the agent left running
 }
 
 func (d *desk) host() Host {
@@ -49,6 +50,7 @@ func (d *desk) host() Host {
 			return
 		},
 		FinishStands: func(_ context.Context, pane string) (ok bool) { locked(func() { ok = !d.seen[pane] }); return },
+		StillRuns:    func(string) (words string) { locked(func() { words = d.runs }); return },
 		Here:         func(context.Context) (st presence.State) { locked(func() { st = d.here; d.asked++ }); return },
 		CanTell:      func(context.Context) bool { return true },
 	}
@@ -174,6 +176,29 @@ func TestFailureAndFinishWait(t *testing.T) {
 	d.want(tokB, "failed", "finished")
 }
 
+// A finish that waited 10 minutes for what the agent left running waits 5 more at
+// the computer, not 15, and what it says of that is decided as it goes out.
+func TestFinishWaitsFifteenMinutesInAll(t *testing.T) {
+	d := newDesk(t, "")
+	d.phone(tokA, WhenAlways)
+	d.phone(tokB, WhenAway)
+	d.runs = "2 commands still run."
+	d.s.Notify(Notification{EventID: "e2", PaneID: "w1:p2", Kind: KindDone, Text: "auth finished.", Since: d.now.Add(-10 * time.Minute)})
+	d.want(tokA, "auth finished. 2 commands still run.")
+	d.pass(4*time.Minute + 58*time.Second)
+	d.want(tokB)
+	d.set(func() { d.runs = "1 command still runs." })
+	d.pass(time.Second)
+	d.want(tokB, "auth finished. 1 command still runs.")
+	d.pass(FinishWait)
+	d.want(tokA, "auth finished. 2 commands still run.")
+	d.want(tokB, "auth finished. 1 command still runs.")
+
+	d.s.Notify(Notification{EventID: "e3", PaneID: "w1:p2", Kind: KindDone, Text: "auth finished.", Since: d.now.Add(-FinishWait)})
+	d.pass(time.Second)
+	d.want(tokB, "auth finished. 1 command still runs.", "auth finished. 1 command still runs.")
+}
+
 func TestWhatNoLongerMattersIsDropped(t *testing.T) {
 	d := newDesk(t, "")
 	d.phone(tokB, WhenAway)
@@ -194,7 +219,7 @@ func TestFinishIsNotTakenForSeenTooEarly(t *testing.T) {
 	d.s.Notify(Notification{EventID: "e2", PaneID: "w1:p2", Kind: KindDone, Text: "finished"})
 	d.pass(marksLate - time.Second)
 	d.set(func() { d.seen = map[string]bool{} })
-	d.pass(finishWait)
+	d.pass(FinishWait)
 	d.want(tokB, "finished")
 }
 

@@ -448,6 +448,8 @@ type Project struct {
 	// ReadyAt is Head.ReadyAt. It is kept, since a look at the terminal changes
 	// the state of an agent at rest.
 	ReadyAt *time.Time `json:"ready_at,omitempty"`
+	// Opened is the ReadyAt that the owner has opened, on any device.
+	Opened *time.Time `json:"opened,omitempty"`
 }
 
 // Last are the last numbers given.
@@ -484,6 +486,7 @@ type HeldWords struct {
 	Decision int64     `json:"decision,omitempty"`
 	Answer   string    `json:"answer,omitempty"`
 	Say      string    `json:"say,omitempty"` // of the event, once it went
+	Device   string    `json:"device,omitempty"`
 }
 
 // StateNote is the lead's word on where the project stands.
@@ -658,6 +661,20 @@ type Event struct {
 	Say  string    `json:"say"`
 	// Count is the number of reports of included, left out for every other kind.
 	Count int `json:"count,omitempty"`
+	// Text is what the lead wrote, of told. Answers is the event asked that it
+	// answers, 0 for words nobody asked for. Like the next ones they are absent
+	// in events of an older daemon.
+	Text    string `json:"text,omitempty"`
+	Answers int64  `json:"answers,omitempty"`
+	// Decision is the Decision.N of decision and decided.
+	Decision int64 `json:"decision,omitempty"`
+	// By is who ended the thread, of stopped and closed: ByOwner, the lead's run,
+	// or the thread's own when its agent ended; "" when it is not known, as after
+	// a stop in its terminal.
+	By string `json:"by,omitempty"`
+	// Device is the name, at that time, of the device the owner answered on, of
+	// decided; "" for the voice.
+	Device string `json:"device,omitempty"`
 }
 
 // Kept is the reply to a command, for a repeat of it.
@@ -709,6 +726,8 @@ type Head struct {
 	// their turns. It is there only while nothing is open, nothing waits and
 	// there is no hold.
 	ReadyAt *time.Time `json:"ready_at,omitempty"`
+	// Opened: the owner opened it since ReadyAt, on one of their devices.
+	Opened bool `json:"opened,omitempty"`
 	// HoldUntil is when the quota starts again, only with HoldQuota and only
 	// when the program said it. Line has its own words.
 	HoldUntil *time.Time `json:"hold_until,omitempty"`
@@ -913,6 +932,7 @@ type Act struct {
 	N      int64
 	Option *int // counted from 0
 	On     bool
+	At     time.Time
 }
 
 // The verbs of Act.
@@ -928,6 +948,7 @@ const (
 	ActNoteDelete  = "note_delete"  // N; one that is gone is no error
 	ActThreadStop  = "thread_stop"  // Target: the thread
 	ActThreadClose = "thread_close" // Target: the thread
+	ActOpened      = "opened"       // At: the Head.ReadyAt that was on the screen; another one is no error
 )
 
 // The targets of ActLead.

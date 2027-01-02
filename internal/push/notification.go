@@ -1,6 +1,9 @@
 package push
 
-import "cmp"
+import (
+	"cmp"
+	"time"
+)
 
 // The sheepdog.kind values.
 const (
@@ -67,6 +70,8 @@ type Notification struct {
 	// Computer is the daemon id (sheepdog.computer), filled in by the
 	// Sender from Config.ComputerID.
 	Computer string
+	// Since is when the turn of a finish ended, zero when it goes out at once.
+	Since time.Time
 	// AlsoPanes are the other agents of a finish that stands for several.
 	AlsoPanes []string
 	// waiting is how many agents need the user as the alert goes out, at the

@@ -97,6 +97,9 @@ func (s *Supervisor) attentionNow(row state.Agent, m herdr.Marks, muted bool) Ag
 			a.Later = &LaterMark{PendingID: l.PendingID, Until: l.Until}
 		}
 	}
+	a.Running, a.Failed = s.Background(row.PaneID)
+	// At a usage limit it does not go on, whatever runs.
+	a.StillRunning = a.Running.Any() && a.Group == attention.GroupDone && !a.PutAway && row.UsageLimit == nil
 	return a
 }
 

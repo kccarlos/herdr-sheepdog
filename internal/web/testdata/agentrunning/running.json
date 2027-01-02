@@ -1,0 +1,52 @@
+{
+  "items": [
+    {
+      "id": "b1qfxv8dm",
+      "kind": "command",
+      "title": "Water the beds",
+      "state": "running",
+      "began": "2027-01-01T23:49:13Z",
+      "output": "watering bed 1\nwatering bed 2",
+      "output_cut": true
+    },
+    {
+      "id": "a8093478000fff630",
+      "kind": "agent",
+      "title": "Name the birds",
+      "state": "running",
+      "began": "2027-01-01T23:50:07Z"
+    },
+    {
+      "id": "bfaei6yfh",
+      "kind": "command",
+      "title": "Weed the path",
+      "state": "failed",
+      "began": "2027-01-01T23:49:13Z",
+      "ended": "2027-01-01T23:49:19Z",
+      "output": "watering bed 1\nwatering bed 2"
+    },
+    {
+      "id": "af5484a9374c25016",
+      "kind": "agent",
+      "title": "Count the seeds",
+      "state": "done",
+      "began": "2027-01-01T23:48:07Z",
+      "ended": "2027-01-01T23:48:15Z",
+      "answer": "12 seeds\n\nThe script printed \"watering bed 1\" and \"watering bed 2\"."
+    },
+    {
+      "id": "bhc8zsxwi",
+      "kind": "command",
+      "title": "./slow.sh 300",
+      "state": "stopped",
+      "began": "2027-01-01T23:47:00Z",
+      "ended": "2027-01-01T23:47:50Z"
+    },
+    {
+      "id": "bq1o22o4z",
+      "kind": "command",
+      "title": "",
+      "state": "unknown"
+    }
+  ]
+}

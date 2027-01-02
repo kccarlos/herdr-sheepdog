@@ -135,6 +135,14 @@ final class AgentChatListController: UIViewController, UICollectionViewDelegate 
     private var lastOffset: CGFloat = 0
     /// What stands over the list and moves it down.
     private var top: CGFloat = 0
+    /// Where find in the chat has taken the reader: a row, and how far down in it, from 0 to 1. It stays in
+    /// sight when a card or the keyboard takes room, until the reader goes on.
+    private var found: (row: String, part: CGFloat, hit: ChatFinder.Hit?)?
+    /// Where the row says that a place stands: `part` is a guess, by the number of letters.
+    private var standing: (row: String, at: AgentChatRowView.Stands)?
+    private var standsAnew = false
+    /// The way there, while it is on the screen.
+    private var glide: (link: CADisplayLink, began: CFTimeInterval, by: CGFloat, gone: CGFloat)?
 
     static let readable: CGFloat = 680
     /// Nearer the end than this counts as the end for the Latest button.
@@ -143,6 +151,9 @@ final class AgentChatListController: UIViewController, UICollectionViewDelegate 
     private static let followSlack: CGFloat = 8
     /// Nearer the first row than this, the page before it is asked for.
     private static let topReach: CGFloat = 700
+    /// A place found keeps so much free over it and under it.
+    private static let foundOver: CGFloat = 24, foundUnder: CGFloat = 72
+    private static let glideTime: CFTimeInterval = 0.2
 
     init(chat: AgentChatController) {
         self.chat = chat
@@ -235,7 +246,7 @@ final class AgentChatListController: UIViewController, UICollectionViewDelegate 
         }
         guard isLaidOut else { return }
         if follows { goToEnd() } else if let place { restore(place) }
-        if held != nil, distanceToEnd <= 1 { follows = true }
+        if held != nil, distanceToEnd <= 1, chat.mayFollow { follows = true }
         drawAgain(changed)
         report()
     }
@@ -342,6 +353,8 @@ final class AgentChatListController: UIViewController, UICollectionViewDelegate 
             }
         } else if let place = placeBeforeNewWidth {
             restore(place)
+        } else if found != nil, glide == nil, standsAnew || abs(settled.bounds - list.bounds.height) > 0.5 {
+            bringFound()
         }
         placeBeforeNewWidth = nil
         settled = (list.contentSize.height, list.bounds.height)
@@ -356,11 +369,110 @@ final class AgentChatListController: UIViewController, UICollectionViewDelegate 
             Task { [chat] in chat.endReached(atEnd) }
         }
         if list.contentOffset.y < Self.topReach { chat.nearsTop(byReader: !follows) }
+        if distanceToEnd < Self.topReach, chat.away != nil { chat.widen(1) }
+    }
+
+    // MARK: - A place that was found
+
+    /// To this row, which the chat has: in 200 ms, and farther than two screens without movement.
+    func go(to row: String, part: CGFloat, hit: ChatFinder.Hit? = nil, calm: Bool) {
+        guard isViewLoaded else { return }
+        endGlide()
+        follows = false
+        // The rows can be newer than what SwiftUI has handed over.
+        take(AgentChatList(rows: chat.rows, chat: chat, agent: agent, top: top, show: showPicture))
+        found = (row, part, hit)
+        guard list.bounds.height > 0, let target = wayToFound() else { return }
+        let by = target - list.contentOffset.y
+        if calm || abs(by) > 2 * list.bounds.height {
+            bringFound()
+            report()
+        } else {
+            let link = CADisplayLink(target: self, selector: #selector(glides(_:)))
+            glide = (link, CACurrentMediaTime(), by, 0)
+            link.add(to: .main, forMode: .common)
+        }
+    }
+
+    /// The row has drawn the place, or has it elsewhere now.
+    func stands(_ at: AgentChatRowView.Stands, in row: String) {
+        standing = (row, at)
+        guard found?.row == row, found?.hit == at.hit else { return }
+        standsAnew = true
+        list.setNeedsLayout()
+    }
+
+    /// Where the place is, in the list's content.
+    private var foundPlace: (from: CGFloat, to: CGFloat)? {
+        guard let found, let path = source.indexPath(for: found.row), let frame = list.layoutAttributesForItem(at: path)?.frame else { return nil }
+        if let standing, standing.row == found.row, standing.at.hit == found.hit { return (frame.minY + standing.at.from, frame.minY + standing.at.to) }
+        let y = frame.minY + found.part * frame.height
+        return (y, y)
+    }
+
+    /// How far below the list's top edge the place is that the row has drawn; nil before that.
+    var foundInSight: ClosedRange<CGFloat>? {
+        guard let standing, standing.at.hit == found?.hit, let place = foundPlace else { return nil }
+        return place.from - list.contentOffset.y ... place.to - list.contentOffset.y
+    }
+
+    /// The offset that shows the place in the middle; nil when it is in sight already.
+    private func wayToFound() -> CGFloat? {
+        guard let (from, to) = foundPlace else { return nil }
+        // Between a card and the keyboard there can be room for one line: then it gets all of it.
+        let height = list.bounds.height, free = max(0, height - (to - from))
+        let over = min(Self.foundOver, free / 2), under = min(Self.foundUnder, free / 2)
+        let top = from - list.contentOffset.y, end = to - list.contentOffset.y
+        if top >= over - 0.5, end <= height - under + 0.5 { return nil }
+        let target = min(max(0, (from + to - height) / 2), endOffset)
+        return abs(target - list.contentOffset.y) > 0.5 ? target : nil
+    }
+
+    /// Without movement, again as the rows that came into view take their real heights.
+    private func bringFound() {
+        standsAnew = false
+        adjusting {
+            for _ in 0 ..< 6 {
+                guard let target = wayToFound() else { return }
+                list.contentOffset.y = target
+                list.layoutIfNeeded()
+            }
+        }
+    }
+
+    /// Step by step from where it is: older messages can come in above meanwhile.
+    @objc private func glides(_ link: CADisplayLink) {
+        guard var now = glide else { return link.invalidate() }
+        let part = min(1, max(0, (CACurrentMediaTime() - now.began) / Self.glideTime))
+        let to = now.by * CGFloat(1 - pow(1 - part, 4))
+        adjusting { list.contentOffset.y = min(max(0, list.contentOffset.y + to - now.gone), endOffset) }
+        now.gone = to
+        glide = now
+        guard part >= 1 else { return }
+        endGlide()
+        bringFound()
+        report()
+    }
+
+    private func endGlide() {
+        glide?.link.invalidate()
+        glide = nil
+    }
+
+    /// The reader goes on by hand.
+    private func letGo() {
+        endGlide()
+        found = nil
+        guard chat.holdsPlace else { return }
+        chat.letGo()
+        saidAtEnd = false
     }
 
     // MARK: - What the chat asks for
 
     func scrollToEnd() {
+        endGlide()
+        found = nil
         follows = true
         guard isViewLoaded, !ids.isEmpty, list.bounds.height > 0 else { return }
         goToEnd()
@@ -372,10 +484,14 @@ final class AgentChatListController: UIViewController, UICollectionViewDelegate 
 
     // MARK: - Scrolling
 
-    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) { follows = false }
+    func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+        follows = false
+        letGo()
+    }
 
     func scrollViewShouldScrollToTop(_ scrollView: UIScrollView) -> Bool {
         follows = false
+        letGo()
         return true
     }
 
@@ -385,6 +501,7 @@ final class AgentChatListController: UIViewController, UICollectionViewDelegate 
         let sameSize = settled.content == scrollView.contentSize.height && settled.bounds == scrollView.bounds.height
         // Up without a drag: VoiceOver, a trackpad, the keyboard.
         if follows, sameSize, offset < lastOffset - 1, distanceToEnd > Self.endSlack { follows = false }
+        if sameSize, abs(offset - lastOffset) > 1 { letGo() }
         lastOffset = offset
         if sameSize { report() }
     }
@@ -398,7 +515,7 @@ final class AgentChatListController: UIViewController, UICollectionViewDelegate 
 
     /// At rest at the end, the list follows again, however it got there.
     private func cameToRest() {
-        if distanceToEnd <= Self.followSlack { follows = true }
+        if distanceToEnd <= Self.followSlack, chat.mayFollow { follows = true }
         list.setNeedsLayout()
     }
 }

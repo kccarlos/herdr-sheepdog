@@ -247,6 +247,9 @@ without one.
   lead** when the lead has looked at it. Press it for what was left out, the files it
   named and whether they are there. **Results and notes** in the menu has them all, and the
   facts that every thread gets.
+- **Short lines** between the messages say what the lead answered a thread (press for all of
+  it), what you chose and on which device, and who stopped a thread. A project that is ready
+  has a green tick until you open it, here or on your phone.
 - **Write to the lead** at any time. While it works, your message waits until it is done;
   **Change** or **Take back** until then.
 - **Stop all**, in the menu, asks nothing and says what has really stopped. Nothing starts
@@ -255,6 +258,25 @@ without one.
 
 A browser on the computer itself can look at once. To start, write or answer it must be
 paired once: the page says where you get the code.
+
+### What still runs
+
+A Claude Code agent can be done while a command or a sub-agent it started still works. It then
+stands under **Working** and says **Done, 1 still runs**. On its page a line under the tabs says what
+runs, beside the agent's plan if it has one. Press it for the list, and a row for the last output of
+a command or the answer of a sub-agent. When one failed after the agent was done, its row and that line
+say **1 command failed** until the agent works again. Without a line, **Background work** in the **⋯** of the page opens the same list. You can
+only look: nothing there stops or starts anything. **Put away** works on such an agent too; what it
+started goes on.
+
+"State not known" means that Claude Code wrote down no end.
+
+### At a usage limit
+
+An agent that stopped at the usage limit of its plan says **Limit until 16:10**, and a card above its
+message field says which limit it is, when the program said so. **Usage** on the card shows what is left of your plans. After that
+time it says **Limit is over**. The agent does not go on by itself: write to it. Without a
+time Sheepdog does not know when the limit ends. **Out of credit** has none: add credit, then write to the agent.
 
 ### Later and Put away
 
