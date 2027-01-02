@@ -25,7 +25,7 @@ struct AgentChatList: UIViewControllerRepresentable {
 
     func updateUIViewController(_ list: AgentChatListController, context: Context) {
         list.take(self)
-        list.view.accessibilityElementsHidden = context.environment.chatIsCovered
+        list.isCovered = context.environment.chatIsCovered
     }
 }
 
@@ -127,6 +127,10 @@ final class AgentChatListController: UIViewController, UICollectionViewDelegate 
     private var showPicture: (AgentChatItem.Picture) -> Void = { _ in }
 
     private lazy var list = AgentChatCollectionView(frame: .zero, collectionViewLayout: AgentChatListController.layout())
+    /// VoiceOver does not see it.
+    var isCovered = false {
+        didSet { if isCovered != oldValue { list.accessibilityElementsHidden = isCovered } }
+    }
     private var source: UICollectionViewDiffableDataSource<Int, String>!
     private var ids: [String] = []
     private var rows: [String: AgentChatRow] = [:]
