@@ -19,7 +19,7 @@ struct AgentChatList: UIViewControllerRepresentable {
         let list = AgentChatListController(chat: chat)
         list.take(self)
         // A new list opens at the end, wherever the one before it was left.
-        Task { chat.endReached(list.follows) }
+        Task { chat.endReached(true) }
         return list
     }
 
@@ -174,12 +174,6 @@ final class AgentChatListController: UIViewController, UICollectionViewDelegate 
     init(chat: AgentChatController) {
         self.chat = chat
         super.init(nibName: nil, bundle: nil)
-        // Turning an iPad makes the whole window's views anew (`SplitStyle`): the one still on the screen
-        // knows where the reader is.
-        if let last = chat.list, last.isViewLoaded, last.view.window != nil, !last.follows {
-            placeBeforeNewWidth = last.place()
-            (follows, saidAtEnd) = (false, false)
-        }
         chat.list = self
     }
 
@@ -310,14 +304,14 @@ final class AgentChatListController: UIViewController, UICollectionViewDelegate 
     private var distanceToEnd: CGFloat { endOffset - list.contentOffset.y }
 
     /// The rows on screen, top first, and how far below the top edge each was.
-    private struct Place { var rows: [(id: String, y: CGFloat, height: CGFloat)] }
+    private struct Place { var rows: [(id: String, y: CGFloat)] }
 
     private func place(at row: String? = nil) -> Place {
         let top = list.contentOffset.y
         let onScreen = list.visibleCells
-            .compactMap { cell -> (id: String, y: CGFloat, height: CGFloat)? in
+            .compactMap { cell -> (id: String, y: CGFloat)? in
                 guard let path = list.indexPath(for: cell), let id = source.itemIdentifier(for: path) else { return nil }
-                return (id: id, y: cell.frame.minY - top, height: cell.frame.height)
+                return (id: id, y: cell.frame.minY - top)
             }
             .sorted { $0.y < $1.y }
         guard let row, let held = onScreen.first(where: { $0.id == row }) else { return Place(rows: onScreen) }
@@ -325,15 +319,13 @@ final class AgentChatListController: UIViewController, UICollectionViewDelegate 
     }
 
     /// Puts the first of the place's rows that is still there back where it was, again as the rows
-    /// around it take their real heights. With another width a row that begins over the edge has its words in
-    /// other lines: then the same part of it stands at the edge.
-    private func restore(_ place: Place, isNewWidth: Bool = false) {
+    /// around it take their real heights.
+    private func restore(_ place: Place) {
         adjusting {
             for _ in 0 ..< 4 {
                 guard let row = place.rows.first(where: { $0.id != AgentChatRow.older.id && rows[$0.id] != nil }),
                       let path = source.indexPath(for: row.id), let frame = list.layoutAttributesForItem(at: path)?.frame else { return }
-                let y = isNewWidth && row.y < 0 && row.height > 0 ? row.y * frame.height / row.height : row.y
-                let target = min(max(0, frame.minY - y), endOffset)
+                let target = min(max(0, frame.minY - row.y), endOffset)
                 guard abs(target - list.contentOffset.y) > 0.5 else { return }
                 // The property, not setContentOffset: a finger or a fling keeps its hold.
                 list.contentOffset.y = target
@@ -368,7 +360,7 @@ final class AgentChatListController: UIViewController, UICollectionViewDelegate 
         if follows {
             if !isMoving, abs(restOffset - list.contentOffset.y) > 0.5 { goToEnd() }
         } else if let place = placeBeforeNewWidth {
-            restore(place, isNewWidth: true)
+            restore(place)
         } else if found != nil, glide == nil, standsAnew || abs(settled.bounds - list.bounds.height) > 0.5 {
             bringFound()
         }

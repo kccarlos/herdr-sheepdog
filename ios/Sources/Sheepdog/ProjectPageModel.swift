@@ -255,7 +255,7 @@ final class ProjectPageModel {
         let isShown = views.values.contains(true)
         session?.projectPages.shows(route, isShown)
         starts.shows(isShown)
-        if views.isEmpty { closed() }
+        if isInFront == nil { closed() }
     }
 
     func isShown(besides id: UUID) -> Bool { views.contains { $0.key != id } }
