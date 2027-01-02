@@ -159,3 +159,21 @@ test('a thread that ended says when, by whom and what is missing', () => {
   assert.deepEqual([foot({}), foot({ status: 'silent' }), foot({ status: 'returned', result }), foot({ status: 'returned', result, checked: { text: '' } })],
     ['It has no result.', 'It ended its turn and said nothing.', 'The lead has not checked this yet.', '']);
 });
+
+const css = readFileSync(new URL('./style.css', import.meta.url), 'utf8');
+const ruleOf = (sel) => css.split('\n').filter((l) => l.trim().startsWith(sel + ' {')).join('\n');
+
+test('a long name on a card of the list stays one line, so it covers no question', () => {
+  const html = v.listHTML([{ ...view, name: '把花园网站的全部旧地址逐一重定向到新的页面并检查每一个外部链接' }], { cards: true, now });
+  assert.match(html, /<a class="who"[^>]*><b class="cut">/);
+  assert.match(ruleOf('.ask :is(.who, .who b)'), /min-width: 0/); // or it grows out of the card
+});
+
+test('at the largest text nothing above a page lies over something else or outside the window', () => {
+  assert.doesNotMatch(ruleOf('.site'), /nowrap/); // Voice and Factory go to a second line
+  const rows = ruleOf('.phead').match(/"back title menu" [^"]+|grid-template-rows: [^;]+/g);
+  assert.equal(rows.length, 2);
+  for (const row of rows) assert.match(row, /minmax\(52px, auto\)/, row); // a name of two lines
+  assert.doesNotMatch(ruleOf('.newbar'), /[^-]height: 52px/);
+  assert.doesNotMatch(ruleOf('.newbar .act'), /[^-]width: 84px/); // "Cancel" ran into the title
+});

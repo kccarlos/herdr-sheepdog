@@ -70,7 +70,7 @@ function listCard(head, answer, now) {
   const own = d && (!head.asks || !head.asks.question_id);
   const body = !own ? `<p class="t">${esc(head.asks?.title || 'The lead')} waits for your answer.</p>` + link(to, 'See the question')
     : `<p class="t">${esc(d.text)}</p>${d.reason ? `<p class="why">${esc(d.reason)}</p>` : ''}` + (d.options.length > MOST ? link(to, `See ${d.options.length} answers`) : options(head.id, d, answer)) + trouble(answer);
-  return `<section class="ask" data-card="${esc(head.id)}/${own ? d.n : ''}" aria-label="${esc(head.name)} needs you"><div class="h">${sign('needs_you')}<a class="who" href="${to}" data-k="c-${esc(head.id)}"><b>${esc(head.name)}</b><span class="mu">${esc(more)}</span>${glyph('right')}</a>${own ? `<time>${ago(d.at, now)}</time>` : ''}</div>${body}</section>`;
+  return `<section class="ask" data-card="${esc(head.id)}/${own ? d.n : ''}" aria-label="${esc(head.name)} needs you"><div class="h">${sign('needs_you')}<a class="who" href="${to}" data-k="c-${esc(head.id)}"><b class="cut">${esc(head.name)}</b><span class="mu">${esc(more)}</span>${glyph('right')}</a>${own ? `<time>${ago(d.at, now)}</time>` : ''}</div>${body}</section>`;
 }
 
 // ---------------------------------------------------------------- a decision
