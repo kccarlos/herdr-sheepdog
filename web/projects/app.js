@@ -655,7 +655,7 @@ function paintSheet() {
 
 // ---------------------------------------------------------------- a new project
 
-let places = null, picked = false, startKey = { sent: '', key: '' };
+let places = null, chosen = false, startKey = { sent: '', key: '' };
 async function openForm() {
   for (const at of ['goal', 'folder', 'more']) $(at + '-error').innerHTML = '';
   if (!$('goal').value) $('goal').value = store('session', 'projects.goal') || '';
@@ -664,8 +664,8 @@ async function openForm() {
   const was = $('folder').value, all = html.foldersOf(got, state.heads, state.appState?.factory);
   places = got && { ...got, all };
   $('folder').innerHTML = html.folderOptions(all);
-  picked = picked && (was === '/' || all.some((f) => f.path === was && !f.why));
-  $('folder').value = picked ? was : '';
+  chosen = chosen && (was === '/' || all.some((f) => f.path === was && !f.why));
+  $('folder').value = chosen ? was : '';
   guess();
   const kinds = (got?.kinds || []).filter((k) => k.kind === 'claude' || k.kind === 'codex');
   $('kind').innerHTML = (kinds.length ? kinds : [{ kind: 'claude', name: 'Claude Code' }]).map((k) => `<option value="${esc(k.kind)}">${esc(k.name)}</option>`).join('');
@@ -679,7 +679,7 @@ function models() {
 }
 /** Until you choose a folder, a free one is proposed; the line below names it. */
 function guess() {
-  if (!picked && places) $('folder').value = html.guessFolder(places.all.filter((f) => !state.appState?.agents?.some((a) => a.cwd === f.path && a.state === 'working')), $('name').value, store('local', 'sheepdog.projects.folder'));
+  if (!chosen && places) $('folder').value = html.guessFolder(places.all.filter((f) => !state.appState?.agents?.some((a) => a.cwd === f.path && a.state === 'working')), $('name').value, store('local', 'sheepdog.projects.folder'));
 }
 const folder = () => ($('folder').value === '/' ? $('folder-path').value.trim() : $('folder').value);
 
@@ -724,7 +724,7 @@ async function start() {
   store('local', 'sheepdog.projects.folder', body.folder);
   store('session', 'projects.goal', '');
   $('goal').value = $('name').value = '';
-  picked = false;
+  chosen = false;
   state.heads = [r.got, ...state.heads.filter((h) => h.id !== r.got.id)];
   location.replace('#' + enc(r.got.id)); // back goes to the list, not to an empty form
   refresh();
@@ -956,7 +956,7 @@ $('file').addEventListener('change', () => { addFiles([...$('file').files]); $('
 $('new').addEventListener('submit', (e) => { e.preventDefault(); start(); });
 $('goal').addEventListener('input', () => { store('session', 'projects.goal', $('goal').value); paint(); });
 $('goal').addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); start(); } });
-$('folder').addEventListener('change', () => { picked = Boolean($('folder').value); refuse(''); paint(); if ($('folder').value === '/') $('folder-path').focus(); });
+$('folder').addEventListener('change', () => { chosen = Boolean($('folder').value); refuse(''); paint(); if ($('folder').value === '/') $('folder-path').focus(); });
 $('kind').addEventListener('change', () => { models(); paint(); });
 $('name').addEventListener('input', guess);
 for (const id of ['name', 'folder-path']) $(id).addEventListener('input', () => paint());
