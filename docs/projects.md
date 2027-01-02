@@ -21,9 +21,10 @@ threads are not listed again as agents.
 
 **A project's page** is the conversation with the lead. What a thread brought back
 is a card between the messages: tap it for the whole result, its files, what it
-did not do, and whether the lead checked it. Between them stand short lines: what the
-lead answered a thread (tap for the question and the whole answer), what you chose and
-on which device, and whether you or the lead stopped a thread. A project that is
+did not do, and whether the lead checked it. Where the lead names a thread, the name is
+a link to it, with the sign of how it stands now. Between the messages stand short lines:
+what the lead answered a thread (tap for the question and the whole answer), what you chose
+and on which device, and whether you or the lead stopped a thread. A project that is
 ready has a green tick until you open it on one of your devices.
 
 **Suggested threads.** The lead starts what you asked for. For what you did not ask
@@ -37,7 +38,11 @@ and **Ask for it again** puts the words into the message field.
 
 - **The line under the title** says how the project stands. Tap it for the
   threads. A thread's page has what it was asked, its steps, its **Chat** and
-  **Terminal**, and **Stop**.
+  **Terminal**, and **Stop**. When it is done, **3 files** opens the list of its files, and
+  **PR #42** its pull request, if the thread named one. A file opens while the agent that
+  has it still runs. In the web app a thread stands beside the conversation when the window
+  is wide enough, so you can go on writing. Press another thread to change to it, and **×**,
+  Escape or Back to close it.
 - **Write to a thread that ended** at the foot of its page. It works again, with
   everything it knew, and its old result stands as the earlier one until a new one
   comes. The lead is told. If it cannot go on, for example because its copy of the folder is

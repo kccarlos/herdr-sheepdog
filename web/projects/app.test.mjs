@@ -20,17 +20,32 @@ const el = () => {
     insertBefore(e, next) { e.remove(); e.in = this; this.kids.splice(next ? this.kids.indexOf(next) : this.kids.length, 0, e); }, remove() { const p = this.in; if (p) p.kids.splice(p.kids.indexOf(this), 1); this.in = null; },
     get firstElementChild() { return this.kids[0]; }, get nextElementSibling() { return this.in?.kids[this.in.kids.indexOf(this) + 1]; }, showModal() { this.open = true; }, show() { this.open = true; }, close() { this.open = false; }, querySelector: () => null, querySelectorAll: () => [] };
 };
+/** The address and the history of a tab: a new address is a step, and Back is heard a moment later. */
+function past(url, win, earlier) { // earlier: the tab before a reload
+  const all = earlier?.all || [{ url: new URL(url).href, state: null }];
+  let i = all.length - 1;
+  const to = (next) => new URL(next, all[i].url).href;
+  const moved = (oldURL) => { if (new URL(oldURL).hash !== new URL(all[i].url).hash) setImmediate(() => win().on.hashchange?.({ oldURL })); };
+  const step = (by) => { const old = all[i].url; if (all[i + by]) { i += by; moved(old); } };
+  return {
+    all, steps: () => all.slice(0, i + 1).map((e) => new URL(e.url).hash),
+    location: { replace(next) { const old = all[i].url; all[i] = { url: to(next), state: null }; moved(old); },
+      get href() { return all[i].url; }, set href(next) { const old = all[i].url; all.splice(++i, Infinity, { url: new URL(next, old).href, state: null }); moved(old); },
+      get hash() { return new URL(all[i].url).hash; }, set hash(next) { this.href = '#' + next.replace(/^#/, ''); } },
+    history: { get length() { return all.length; }, get state() { return all[i].state; }, replaceState(state, _, next) { all[i] = { url: next === undefined ? all[i].url : to(next), state }; }, go: (by) => setImmediate(step, by), back: () => setImmediate(step, -1) },
+  };
+}
 const turns = async (n = 40) => { while (n--) await new Promise((r) => { setImmediate(r); }); };
 let boots = 0;
 
 /** net.views has the projects; net.answer(path, body) what an act gets: [status, body], or a promise of it. */
-async function boot(t, net, hash) {
+async function boot(t, net, hash, { width = 360, earlier } = {}) {
   const els = {}, kept = {}, ticks = [];
   let signedIn = false;
   net.posts = [];
   net.focused = []; // with whether the form was hidden then
   const reply = (status, body) => ({ ok: status < 300, status, json: async () => body });
-  const at = new URL('http://127.0.0.1:7777/projects' + hash);
+  const way = past('http://127.0.0.1:7777/projects' + hash, () => win, earlier), at = way.location;
   const win = el(), doc = { ...el(), body: el(), documentElement: el(), getElementById: (id) => (els[id] ||= Object.assign(el(), { focus: () => net.focused.push([id, els.new?.hidden]) })), createElement: el };
   const fetch = async (url, init = {}) => {
     const path = String(url);
@@ -57,9 +72,9 @@ async function boot(t, net, hash) {
     return o;
   } };
   const storage = { getItem: (k) => kept[k] ?? null, setItem: (k, v) => { kept[k] = v; }, removeItem: (k) => { delete kept[k]; } };
-  win.matchMedia = () => ({ matches: false, addEventListener() {} });
+  win.matchMedia = (query) => ({ matches: Number(/min-width: (\d+)/.exec(query)?.[1] ?? Infinity) <= width, addEventListener() {} });
   win.BroadcastChannel = net.Channel;
-  const stand = { document: doc, window: win, matchMedia: win.matchMedia, location: at, history: { length: 1, replaceState() {} }, fetch, indexedDB: idb, localStorage: storage, sessionStorage: storage, innerWidth: 360, CSS: { supports: () => true }, navigator: { userAgent: '', maxTouchPoints: 0 },
+  const stand = { document: doc, window: win, matchMedia: win.matchMedia, location: at, history: way.history, fetch, indexedDB: idb, localStorage: storage, sessionStorage: storage, innerWidth: width, CSS: { supports: () => true }, navigator: { userAgent: '', maxTouchPoints: 0 },
     EventSource: class { addEventListener(e, f) { if (e === 'open') net.look = f; } close() {} }, setInterval: (f) => { ticks.push(f); return 0; }, setTimeout: (f, ms) => (ms > 5000 ? undefined : setImmediate(f)), // no test waits for a clock
     clearTimeout: (x) => clearImmediate(x) };
   const before = Object.keys(stand).map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]);
@@ -75,7 +90,17 @@ async function boot(t, net, hash) {
     send: () => els.composer.on.submit(event),
     press(dataset, more) { const b = { dataset, tagName: 'BUTTON', closest: () => null, matches: () => false }; doc.on.click({ ...event, ...more, target: { closest: (s) => (s === 'button, a' ? b : null) } }); },
     touch() { doc.on.pointerdown(event); },
-    async open(id) { const oldURL = at.href; at.hash = '#' + id; win.on.hashchange({ oldURL }); await turns(); },
+    async open(id) { at.hash = '#' + id; await turns(); },
+    way,
+    /** A click on a link of the page; the browser follows it when the page does not. */
+    async follow(href, more) {
+      let here = false;
+      const b = { dataset: { k: href }, tagName: 'A', getAttribute: () => href, closest: () => null, matches: () => false };
+      doc.on.click({ ...event, ...more, preventDefault() { here = true; }, target: { closest: (s) => (s === 'button, a' ? b : null) } });
+      if (!here && !more) at.hash = href;
+      await turns();
+      return here;
+    },
     /** The computer has news: the page reads again. */
     async news() { net.look(); await turns(); },
     async tick() { ticks.forEach((f) => f()); await turns(); } };
@@ -436,4 +461,114 @@ test('a tick stays on its card, and its words go into the field before a draft',
   page.press({ act: 'start-ticked', card: '2' });
   await page.settle();
   assert.deepEqual(net.posts.filter(([to]) => !to.endsWith('/opened')), [['/api/projects/pa/suggestions/2/start', { items: ['s5'] }]]);
+});
+
+const back = async (page) => { history.back(); await page.settle(); };
+// Catches: Back that walks through every thread, and x that leaves the project in the history twice, so that Back does nothing once.
+test('threads take one step of the history together, and x takes it back', async (t) => {
+  const net = { views: [project('pa')] }, page = await boot(t, net, '', { width: 900 }), steps = page.way.steps;
+  await page.open('pa');
+  await page.follow('#pa/t1');
+  assert.ok(await page.follow('#pa/t2'));
+  assert.deepEqual(steps(), ['', '#pa', '#pa/t2']);
+  assert.equal(page.els['detail-title'].textContent, 'Check the links');
+  await back(page);
+  assert.deepEqual(steps(), ['', '#pa']);
+  await page.follow('#pa/t1');
+  await page.follow('#pa/t2');
+  page.els['detail-close'].on.click({});
+  page.els['detail-close'].on.click({}); // twice is once
+  await page.settle();
+  assert.deepEqual([steps(), page.els.detail.hidden], [['', '#pa'], true]);
+  await back(page);
+  assert.deepEqual(steps(), ['']);
+});
+
+test('a reload and the results on the way change nothing: x is the project, and then Back is the list', async (t) => {
+  const net = { views: [project('pa')] }, page = await boot(t, net, '', { width: 900 }), steps = page.way.steps, close = async () => { page.els['detail-close'].on.click({}); await page.settle(); };
+  await page.open('pa');
+  await page.follow('#pa/results');
+  await page.follow('#pa/t2'); // a row of the results: Back leads to them
+  assert.deepEqual(steps(), ['', '#pa', '#pa/results', '#pa/t2']);
+  await close();
+  assert.deepEqual(steps(), ['', '#pa']);
+  await page.follow('#pa/t2');
+  for (const [earlier, left] of [[page.way, ['', '#pa']], [undefined, ['#pa']]]) { // a reload; a link, which has nothing to go back to
+    const later = await boot(t, net, '#pa/t2', { width: 900, earlier });
+    later.els['detail-close'].on.click({});
+    await later.settle();
+    assert.deepEqual(later.way.steps(), left);
+  }
+});
+
+// Catches: a click that is meant for a new tab and also changes this one.
+test('a click with a key held is the browser’s', async (t) => {
+  const page = await boot(t, { views: [project('pa')] }, '#pa/t1', { width: 900 });
+  for (const held of ['metaKey', 'ctrlKey', 'shiftKey']) assert.equal(await page.follow('#pa/t2', { [held]: true }), false);
+  assert.equal(page.els['detail-title'].textContent, 'Build the new theme');
+});
+
+test('a thread is not called gone before the project was read', async (t) => {
+  let read;
+  const page = await boot(t, { views: [project('pa')], hold: new Promise((r) => { read = r; }) }, '#pa/t99');
+  const says = () => [page.els['detail-title'].textContent, page.els['detail-body'].innerHTML.replace(/<[^>]+>/g, '')];
+  assert.deepEqual(says(), ['Thread', 'Reading the project…']);
+  read();
+  await page.settle();
+  assert.deepEqual(says(), ['Thread', 'This thread is not here any more.Back to the project']);
+});
+
+const asks = (id, pane_id, command) => ({ id, kind: 'answer_prompt', pane_id, question: 'run ' + command, summary: 'asks to run ' + command, command, options: [{ index: 1, label: 'Yes' }], created_at: sample.last_at });
+const waiting = () => ({ views: [project('pa', { question_ids: ['q1', 'q2'], needs_you: 2, line_kind: 'needs_you', runs: sample.runs.map((r) => (/t[34]/.test(r.id) ? { ...r, status: 'waiting' } : r)) })], questions: [asks('q1', 'w3:p7', 'one'), asks('q2', 'w6:p1', 'two')] });
+// Catches: two cards for one question side by side, and "Answer it in the conversation" beside the card of another thread.
+test('beside the conversation a thread has no card, and its question comes to the front', async (t) => {
+  const page = await boot(t, waiting(), '#pa', { width: 900 }), card = () => /class="t">([^<]+)/.exec(page.els.cards.innerHTML)?.[1];
+  assert.equal(card(), 'asks to run one');
+  await page.follow('#pa/t3');
+  assert.equal(card(), 'asks to run two');
+  assert.equal(page.els['detail-ask'].innerHTML, '');
+  assert.match(page.els['detail-body'].innerHTML, /data-act="to-question"/);
+  page.press({ q: '1' });
+  assert.equal(card(), 'asks to run one');
+  page.press({ act: 'to-question' });
+  assert.equal(card(), 'asks to run two');
+});
+
+test('alone a thread has its card, the way back says that something else needs you, and the call hears who asks', async (t) => {
+  const said = [], call = { pane: 'w3:p7', spoken: 'pictures', program: 'Codex', it: 'pictures', s: 'listening', row: '', time: '', amber: false, muted: false, waits: [] };
+  let hears;
+  class Channel { constructor() { hears = (data) => this.onmessage({ data }); } postMessage(m) { said.push(m); } }
+  const net = { ...waiting(), Channel }, page = await boot(t, net, '#pa');
+  hears({ call });
+  assert.equal(said.at(-1).asks, false, 'the one in the call asks in front');
+  await page.follow('#pa/t3');
+  assert.equal(said.at(-1).asks, true);
+  hears({ call: { ...call, waits: [{ id: 'q1', agent: 'pictures' }, { id: 'q2', agent: 'header' }] } });
+  assert.equal(page.els['vc-news-name'].textContent, 'pictures'); // its card is under the thread, out of sight
+  assert.match(page.els['detail-ask'].innerHTML, /asks to run two/);
+  assert.match(page.els['detail-back-sign'].innerHTML, /s-needs_you/);
+  await page.follow('#pa/t1');
+  assert.equal(said.at(-1).asks, false, 'no card can be seen now');
+  await page.follow('#pa/t3');
+  [net.questions, net.views] = [[net.questions[1]], [{ ...net.views[0], question_ids: ['q2'], needs_you: 1 }]];
+  await page.news();
+  assert.equal(page.els['detail-back-sign'].innerHTML, '');
+});
+
+test('an answer that is being written is not turned away by opening a thread', async (t) => {
+  const net = waiting(), ask = { ...ASK, at: '2026-01-01T00:00:00Z' };
+  net.views[0] = { ...net.views[0], decisions: [ask], open_decision: ask };
+  const page = await boot(t, net, '#pa', { width: 900 });
+  page.press({ act: 'own' });
+  page.type('Until summer');
+  await page.follow('#pa/t3');
+  assert.match(page.els.cards.innerHTML, /Your answer to[^]*Keep the blog/);
+  assert.equal(page.field.value, 'Until summer');
+});
+
+test('what a thread refuses stands in the thread', async (t) => {
+  const page = await boot(t, { views: [project('pa')], answer: () => [409, { code: 'x', error: 'It has just ended.' }] }, '#pa/t4');
+  page.press({ act: 'thread-stop', run: 't4' });
+  await page.settle();
+  assert.equal(page.els['detail-error'].textContent, 'It has just ended.');
 });

@@ -115,6 +115,18 @@
 
   <aside id="aside" aria-label="Threads, results and notes"></aside>
 
+  <section id="detail" aria-labelledby="detail-title" hidden>
+    <a id="detail-back" href="#"><svg class="g" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span id="detail-back-name" class="cut"></span><span id="detail-back-sign"></span></a>
+    <div class="shead"><h1 id="detail-title" tabindex="-1"></h1><button type="button" id="detail-close" class="ib" aria-label="Close this thread"><span><svg class="g" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></span></button></div>
+    <div id="detail-scroll">
+      <div id="detail-ask"></div>
+      <div id="detail-body"></div>
+    </div>
+    <p id="detail-error" class="bad" role="alert"></p>
+    <div id="detail-pair"></div>
+    <div id="detail-foot"></div>
+  </section>
+
   <section id="edit-full" class="edit-full" role="region" aria-labelledby="edit-full-title" hidden>
     <header class="top">
       <button type="button" id="edit-full-close" class="ib" aria-label="Close, answer later"><svg class="g" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
@@ -127,13 +139,11 @@
   <dialog id="sheet" aria-labelledby="sheet-title">
     <div class="shead"><h1 id="sheet-title" tabindex="-1" autofocus></h1><button type="button" id="sheet-close" class="ib" aria-label="Close this view"><span><svg class="g" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></span></button></div>
     <div id="sheet-scroll">
-      <div id="sheet-ask"></div>
       <div id="sheet-body"></div>
       <form id="note-form" class="fields" hidden><label>A fact that every thread gets<textarea id="note-words" rows="3" maxlength="300"></textarea></label><label class="tick"><input type="checkbox" id="note-pin">Pin it, so that it comes first</label><button class="pill pri">Add the note</button></form>
       <form id="set-form" class="fields" hidden><label>Name<input id="set-name" maxlength="40" autocomplete="off"></label><label>Threads at once<select id="set-atonce"></select></label><p id="set-note" class="mu sm"></p><button class="pill pri">Save</button></form>
       <p id="sheet-error" class="bad" role="alert"></p>
     </div>
-    <div id="sheet-foot"></div>
   </dialog>
 </div>
 

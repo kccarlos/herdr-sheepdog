@@ -702,3 +702,27 @@ test('an older page that does not come leaves the chat as it is', async (t) => {
   assert.equal(await p.chat.find.reveal(5), false);
   assert.deepEqual(spans(p), [361, 400, 40]);
 });
+
+// Catches: names as links in your words or in a step, and a message that is drawn again, with the
+// selection in it lost, each time the record is read or a thread has another state.
+test('the words of an agent can be changed as they are drawn, and are drawn again only for what they are made from', () => {
+  const pic = { ref: 'r1', name: 'a.png' }, items = [item(1, 'user'), item(2, 'thinking'), tool(3), item(4, 'notice'), item(5, 'assistant', { text: '**Hi**', images: [pic] })];
+  const seen = [], words = { html: (made, it) => { seen.push(it.id); return '[' + made + ']'; }, of: 'a' };
+  const rows = (list, how) => chatRows({ items: list }, { words, lost: new Map(), ...how });
+  const flat = (list) => list.flatMap((r) => r.rows || [r]), last = (list, how) => rows(list, how).at(-1).of;
+  const list = flat(rows(items));
+  assert.deepEqual(seen, []); // only when a row is drawn
+  const html = list.map((r) => r.html());
+  assert.deepEqual(seen, ['5.0']);
+  assert.match(html.at(-1), /^<div class="card-body words">\[<p><strong>Hi<\/strong><\/p>\]<\/div><button class="picture"/);
+  assert.equal(itemHTML({ kind: 'assistant', text: '' }, { words }), '');
+
+  const [it] = items.slice(-1), was = last(items);
+  assert.equal(typeof was, 'string');
+  assert.equal(last([{ ...it, images: [{ ...pic }] }], { words: { ...words } }), was);
+  for (const other of [last([{ ...it, text: 'Hi' }]), last([{ ...it, cut: true }]), last([{ ...it, images: [] }]), last([it], { lost: new Map([['r1', 'It is gone.']]) }), last([it], { words: { ...words, of: 'b' } })]) assert.notEqual(other, was);
+  // The other rows, and a chat without the option, are compared as before.
+  assert.equal(rows(items)[0].of, items[0]);
+  assert.equal(chatRows({ items: [it] }, {}).at(-1).of, it);
+  assert.equal(chatRows({ items: [it] }, { lost: new Map([['r1', 'It is gone.']]) }).at(-1).of, null);
+});

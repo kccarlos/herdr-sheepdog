@@ -5,6 +5,7 @@
 import { esc } from '../static/markdown.js';
 import { chatRows } from '../voice/chat.js';
 import { clock } from '../voice/model.js';
+import { linkNames } from './links.js';
 import { glyph, sign, threadHref, voiceHref } from './parts.js';
 import { cardHTML, liveRows, oldCardHTML } from './suggest.js';
 
@@ -176,6 +177,7 @@ export function projectRows(got, { view, after = [], cards, ...how }) {
   const goal = view.goal && !sending && !(begun && got.more) ? [{ id: 'goal', kind: 'user', text: view.goal, line: -1 }] : [];
   const items = [...goal, ...story(view, got.items, got.more, cards)];
   const trouble = begun || (got.trouble && view.lead.state !== 'starting' && view.lead.state !== 'gone') ? got.trouble : '';
-  return [...chatRows({ items, more: got.more, sent: got.sent, working: true, trouble }, { ...how, calm: true }).filter((r) => r.key !== 'work'),
+  const words = { html: (made, it) => linkNames(made, view.runs, { id: view.id, item: it.id }), of: JSON.stringify(view.runs.map((r) => [r.id, r.title])) };
+  return [...chatRows({ items, more: got.more, sent: got.sent, working: true, trouble }, { ...how, words, calm: true }).filter((r) => r.key !== 'work'),
     ...after.map(([key, cls, html]) => ({ key, cls, of: html, html: () => html }))];
 }

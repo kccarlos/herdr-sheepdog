@@ -88,3 +88,13 @@ for (const c of sample('events')) {
     assert.deepEqual([text(line), text(under)], [c.words, c.under || '']);
   });
 }
+
+// Catches: names that are not links, and a whole message that is put in again because a thread took a step.
+test('the names of threads in the lead’s words lead to them, and a new state does not draw the words again', () => {
+  const rows = (runs) => projectRows({ items: [{ id: 'a', line: 1, kind: 'assistant', text: 'New header is at it.' }, { id: 'u', line: 2, kind: 'user', text: 'New header?' }], known: true, sent: [] }, { view: { ...view, events: [], runs } });
+  const [now, later, named] = [view.runs, view.runs.map((r) => ({ ...r, status: 'failed' })), view.runs.map((r) => ({ ...r, title: r.title + ' again' }))].map(rows), at = (list, key) => list.find((r) => r.key === key);
+  assert.match(at(now, 'ia').html(), /<a class="tl" href="#p3k9\/t3" data-k="tl-a-t3"/);
+  assert.doesNotMatch(at(now, 'iu').html(), /class="tl"/);
+  assert.equal(at(later, 'ia').of, at(now, 'ia').of);
+  assert.notEqual(at(named, 'ia').of, at(now, 'ia').of);
+});

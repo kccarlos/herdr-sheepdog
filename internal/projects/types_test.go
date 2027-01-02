@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -109,6 +111,57 @@ type storyCard struct {
 	Closed time.Time `json:"closed"`
 }
 
+// linkCases are the cases of links.json, which every client shares.
+type linkCases struct {
+	Names []nameCase `json:"names"`
+	Pulls []pullCase `json:"pulls"`
+}
+
+// nameCase is a message of the lead, as Markdown, and the titles in it that
+// become links to their threads, in the order of the words. Before and After are
+// all the words around a link in its own block (paragraph, heading, item of a
+// list, cell), as they stand on the screen once the links are made. Any run of
+// white space in them is the same as one space. Some rules in exact words:
+//   - Chinese, Japanese or Korean is a character of these ranges: 1100–11FF,
+//     2E80–2FDF, 3005–3007, 3021–3029, 3031–3035, 3040–30FF, 3105–312F, 3131–318E,
+//     31A0–31BF, 31F0–31FF, 3400–4DBF, 4E00–9FFF, A960–A97F, AC00–D7FF, F900–FAFF,
+//     FF66–FFDC, 20000–3FFFF. Lengths are counted in code points.
+//   - A word of a title has a letter or a digit in it.
+//   - The place of a title is taken wherever it stands within its borders, also
+//     where it gets no link: a second time, with the number of another thread, or
+//     as the title of two threads. No shorter title is looked for there.
+//   - Titles of the same length are looked for in the order of the threads.
+type nameCase struct {
+	Name string `json:"name"`
+	Text string `json:"text"`
+	Runs []struct {
+		ID    string `json:"id"`
+		Title string `json:"title"`
+	} `json:"runs"`
+	Links []struct {
+		Run    string `json:"run"`
+		Before string `json:"before"`
+		Text   string `json:"text"`
+		After  string `json:"after"`
+	} `json:"links"`
+}
+
+// pullCase is the links of a result: those that are pull requests, each once,
+// and the rest, which stay whole addresses. Words is what stands on the pill.
+// A name in the path has only letters and digits of ASCII, ".", "_" and "-".
+type pullCase struct {
+	Name  string   `json:"name"`
+	Links []string `json:"links"`
+	Pulls []struct {
+		Number  string `json:"number"`
+		Repo    string `json:"repo"`
+		Host    string `json:"host"`
+		Words   string `json:"words"`
+		Address string `json:"address"`
+	} `json:"pulls"`
+	Rest []string `json:"rest"`
+}
+
 // Guards against a field that is renamed, added or left out in the types or in
 // the samples alone: the Swift and JavaScript clients are tested with these
 // samples only, so they would go on reading what the daemon no longer sends.
@@ -118,7 +171,7 @@ func TestSamplesAreTheTypes(t *testing.T) {
 		"head.json": &Head{}, "head-quota.json": &Head{}, "head-ready.json": &Head{}, "head-opened.json": &Head{}, "view.json": &View{}, "view-stopped.json": &View{}, "view-not-started.json": &View{},
 		"view-suggested.json": &View{}, "view-suggested-started.json": &View{}, "view-reopened.json": &View{}, "thread-foot.json": &[]footCase{}, "states.json": &[]stateCase{}, "cards.json": &[]storyCase{},
 		"refusals.json": &codes, "chat.json": &[]chatCase{}, "rows.json": &[]rowsCase{}, "sentences.json": &[]sentenceCase{},
-		"events.json": &[]eventCase{}, "push.json": &map[string]any{}, // internal/push has its test
+		"events.json": &[]eventCase{}, "links.json": &linkCases{}, "push.json": &map[string]any{}, // internal/push has its test
 	}
 	files, err := filepath.Glob("testdata/*")
 	if err != nil || len(files) != len(samples) {
@@ -157,5 +210,50 @@ func TestSamplesAreTheTypes(t *testing.T) {
 	}
 	if !reflect.DeepEqual(status, Status) {
 		t.Errorf("refusals.json has the statuses\n%v, the code\n%v", status, Status)
+	}
+}
+
+// Guards against a case of links.json that no client can pass: a link to a thread
+// that is not in the case, or words that are not its title or not in the message.
+func TestLinkCasesAreSound(t *testing.T) {
+	b, err := os.ReadFile("testdata/links.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases linkCases
+	if err := json.Unmarshal(b, &cases); err != nil {
+		t.Fatal(err)
+	}
+	if len(cases.Names) == 0 || len(cases.Pulls) == 0 {
+		t.Fatal("links.json has no cases")
+	}
+	one := func(s string) string { return strings.Join(strings.Fields(s), " ") }
+	seen := map[string]bool{}
+	for _, c := range cases.Names {
+		if seen[c.Name] {
+			t.Errorf("two cases are called %q", c.Name)
+		}
+		seen[c.Name] = true
+		titles := map[string]string{}
+		for _, r := range c.Runs {
+			titles[r.ID] = one(r.Title)
+		}
+		for _, l := range c.Links {
+			if title, ok := titles[l.Run]; !ok || title != one(l.Text) || !strings.Contains(one(c.Text), title) {
+				t.Errorf("%s: %q is not the title of %s in the message", c.Name, l.Text, l.Run)
+			}
+			delete(titles, l.Run) // a thread has one link in a message
+		}
+	}
+	for _, c := range cases.Pulls {
+		if seen["pull "+c.Name] {
+			t.Errorf("two cases are called %q", c.Name)
+		}
+		seen["pull "+c.Name] = true
+		for _, p := range c.Pulls {
+			if !slices.Contains(c.Links, p.Address) || slices.Contains(c.Rest, p.Address) {
+				t.Errorf("%s: %s is not one of the links, or also in the rest", c.Name, p.Address)
+			}
+		}
 	}
 }

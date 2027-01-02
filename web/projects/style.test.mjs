@@ -38,3 +38,13 @@ test('with large text in a narrow window names take the whole line, and the focu
   assert.match(css, /^\.s-starting \.track \{ stroke: var\(--muted\)/m);
   assert.match(css, /^\.begin h2 \{ color: var\(--fg\)/m);
 });
+
+// Catches: a row whose focus is one line under it, as the box of the list cuts the rest.
+test('the ring of the focus is inside a row, wherever the box around the rows cuts', () => {
+  const css = read('./style.css');
+  for (const [box, row] of [['#heads > .rows', '.prow'], ['.sg', '.sb'], ['#tag-list:not([hidden])', '#tag-list .file']]) {
+    assert.ok(css.split('\n').some((l) => l.startsWith(box + ' {') && l.includes('overflow: hidden')), box + ' does not cut any more');
+    const rule = css.split('\n').find((l) => l.split('{')[0].split(',').some((s) => s.trim() === row + ':focus-visible'));
+    assert.match(rule || '', /outline-offset: -\dpx/, row);
+  }
+});
