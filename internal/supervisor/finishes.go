@@ -35,11 +35,17 @@ type finishNews struct {
 	mu      sync.Mutex
 	waiting []waitingFinish // oldest first, one for each pane
 	told    map[string]time.Time
+	// late are the agents whose finish was told while something they started ran.
+	// A turn that only tells how that ended is no news then.
+	late map[string]bool
 }
 
 type waitingFinish struct {
 	at time.Time
 	n  push.Notification
+	// held: its agent had something running at the time at. waited: it was held
+	// once, so that the user may have seen it by now.
+	held, waited bool
 }
 
 // noteFinish keeps a plain finish until sendDueFinishes. text is the line
@@ -53,9 +59,14 @@ func (s *Supervisor) noteFinish(a announcement, text string) {
 		return
 	}
 	pane, now := a.row.PaneID, s.cfg.Now()
+	_, w := s.backgroundOf(pane)
 	f := &s.finishes
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.late[pane] && w.Woken {
+		return
+	}
+	delete(f.late, pane)
 	if at, ok := f.told[pane]; ok && now.Sub(at) < finishApart {
 		return
 	}
@@ -65,26 +76,39 @@ func (s *Supervisor) noteFinish(a announcement, text string) {
 	}
 	f.drop(pane)
 	f.waiting = append(f.waiting, waitingFinish{at: now, n: push.Notification{
-		EventID: a.eventID, PaneID: pane, Kind: push.KindDone, Finish: true,
+		EventID: a.eventID, PaneID: pane, Kind: push.KindDone, Finish: true, Since: restsSince(a.row, w),
 		Agent: s.cfg.Redactor.String(a.row.Alias), Text: s.cfg.Redactor.String(text),
 	}})
 }
 
 // sendDueFinishes sends the finishes that stayed at rest: one in its own
-// words, several as a number, whose tap opens the last.
+// words, several as a number, whose tap opens the last. One of an agent that
+// still has something running (running.go) waits for that, until runningHolds
+// after the end of its turn.
 func (s *Supervisor) sendDueFinishes() {
 	f, now := &s.finishes, s.cfg.Now()
+	s.holdRunning(now)
 	f.mu.Lock()
-	if len(f.waiting) == 0 || now.Sub(f.waiting[len(f.waiting)-1].at) < finishSettle && now.Sub(f.waiting[0].at) < finishLongest {
+	rest := slices.DeleteFunc(slices.Clone(f.waiting), func(w waitingFinish) bool { return w.held })
+	if len(rest) == 0 || now.Sub(rest[len(rest)-1].at) < finishSettle && now.Sub(rest[0].at) < finishLongest {
 		f.mu.Unlock()
 		return
 	}
 	var due []push.Notification
+	var seen []string // held ones that nobody need hear of any more
+	for _, w := range f.waiting {
+		if w.waited && !w.held {
+			seen = append(seen, w.n.PaneID)
+		}
+	}
+	f.mu.Unlock()
+	seen = slices.DeleteFunc(seen, func(pane string) bool { return s.PushFinishStands(context.Background(), pane) })
+	f.mu.Lock()
 	f.waiting = slices.DeleteFunc(f.waiting, func(w waitingFinish) bool {
-		if now.Sub(w.at) < finishSettle {
+		if w.held || now.Sub(w.at) < finishSettle {
 			return false
 		}
-		if !s.paneMutedCached(w.n.PaneID) {
+		if !s.paneMutedCached(w.n.PaneID) && !slices.Contains(seen, w.n.PaneID) {
 			due = append(due, w.n)
 			f.tell(w.n.PaneID, w.at)
 		}
@@ -99,28 +123,93 @@ func (s *Supervisor) sendDueFinishes() {
 		n.EventID, n.Agent, n.Text = "", "", fmt.Sprintf("%d agents finished.", len(due))
 		for _, d := range due[:len(due)-1] {
 			n.AlsoPanes = append(n.AlsoPanes, d.PaneID)
+			if d.Since.Before(n.Since) {
+				n.Since = d.Since
+			}
 		}
 	}
 	s.cfg.Notifier.Notify(n)
 }
 
+// holdRunning holds each finish whose agent has something running. Its wait
+// begins when that is over: the agent may go on then, and finish once more.
+func (s *Supervisor) holdRunning(now time.Time) {
+	f := &s.finishes
+	f.mu.Lock()
+	waiting := slices.Clone(f.waiting)
+	f.mu.Unlock()
+	for _, w := range waiting {
+		if w.held && now.Sub(w.at) < runningEvery && now.Sub(w.n.Since) < runningHolds {
+			continue // looked at just now
+		}
+		runs := s.StillRuns(w.n.PaneID).Any()
+		if !runs && !w.held {
+			continue
+		}
+		over := now.Sub(w.n.Since) >= runningHolds
+		f.mu.Lock()
+		if runs && over {
+			f.tellLate(w.n.PaneID)
+		}
+		if i := slices.IndexFunc(f.waiting, func(o waitingFinish) bool { return o.n.EventID == w.n.EventID && o.n.PaneID == w.n.PaneID }); i >= 0 {
+			w.waited = true
+			if w.held, w.at = runs && !over, now; over {
+				w.at = now.Add(-finishSettle) // it goes now
+			}
+			f.waiting = append(slices.Delete(f.waiting, i, i+1), w)
+		}
+		f.mu.Unlock()
+	}
+}
+
 // dropFinish forgets the pane's waiting finish: it works again, asks or is gone.
-func (s *Supervisor) dropFinish(pane string) {
+// Once it asked, which was told too, the end of its turn is news.
+func (s *Supervisor) dropFinish(pane string, works bool) {
 	s.finishes.mu.Lock()
 	defer s.finishes.mu.Unlock()
 	s.finishes.drop(pane)
+	if !works {
+		delete(s.finishes.late, pane)
+	}
+}
+
+// finishHolds reports whether the finish of an agent that works still stands: it
+// was told while something ran, and now a turn of Claude Code's own tells how that
+// ended, which makes no finish of its own (noteFinish). Until that turn is in the
+// record, the record still rests.
+func (s *Supervisor) finishHolds(row state.Agent) bool {
+	s.finishes.mu.Lock()
+	late := s.finishes.late[row.PaneID]
+	s.finishes.mu.Unlock()
+	if !late || row.State != herdr.StateWorking {
+		return false
+	}
+	w := s.work(row)
+	return w.Woken || !w.Ended.IsZero()
 }
 
 // finishTold is a finish that was pushed at once, as owed to the user.
 func (s *Supervisor) finishTold(pane string) {
+	runs := s.StillRuns(pane).Any()
 	s.finishes.mu.Lock()
 	defer s.finishes.mu.Unlock()
+	delete(s.finishes.late, pane)
+	if runs {
+		s.finishes.tellLate(pane)
+	}
 	s.finishes.drop(pane)
 	s.finishes.tell(pane, s.cfg.Now())
 }
 
 func (f *finishNews) drop(pane string) {
 	f.waiting = slices.DeleteFunc(f.waiting, func(w waitingFinish) bool { return w.n.PaneID == pane })
+}
+
+func (f *finishNews) tellLate(pane string) {
+	if f.late == nil {
+		f.late = map[string]bool{}
+	}
+	f.late[pane] = true
 }
 
 func (f *finishNews) tell(pane string, at time.Time) {

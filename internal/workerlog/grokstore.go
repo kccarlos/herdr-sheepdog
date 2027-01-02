@@ -59,7 +59,11 @@ func (r *Reader) openLog(path string) (*logFile, error) {
 		_ = fh.Close()
 		return nil, missing(ReasonUnreadable, err)
 	}
-	return &logFile{ReaderAt: fh, Closer: fh, size: st.Size(), info: st}, nil
+	var at io.ReaderAt = fh
+	if r.wrap != nil {
+		at = r.wrap(fh)
+	}
+	return &logFile{ReaderAt: at, Closer: fh, size: st.Size(), info: st}, nil
 }
 
 // grokStore is what was read from a session's database last. Once nobody

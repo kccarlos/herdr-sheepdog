@@ -73,6 +73,9 @@ func (s *Server) features() []string {
 		if _, ok := s.deps.Supervisor.(PlanSource); ok {
 			f = append(f, wsproto.FeatureAgentPlan)
 		}
+		if _, ok := s.deps.Supervisor.(RunningSource); ok {
+			f = append(f, wsproto.FeatureAgentRunning, wsproto.FeatureUsageLimit)
+		}
 		if a, ok := s.deps.Supervisor.(Attention); ok {
 			if a.HasAttention() {
 				f = append(f, wsproto.FeatureAttention)

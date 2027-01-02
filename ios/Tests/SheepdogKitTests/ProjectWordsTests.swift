@@ -68,14 +68,33 @@ final class ProjectWordsTests: XCTestCase {
     }
 
     /// Catches a Continue that the daemon would only answer with the same quota again, and a promise of a notification that never comes.
-    func testOutOfQuota() throws {
+    func testTheLeadIsAtItsUsageLimit() throws {
+        XCTAssertEqual(ProjectHead(id: "p", name: "P", hold: .quota, line: "The lead is out of quota until 3pm", lineKind: .held).lineParts.strong,
+                       "The lead is at its usage limit until 3pm", "an older computer")
         let until = now.addingTimeInterval(3600)
         let held = detail(ProjectHead(id: "p", name: "P", hold: .quota, holdUntil: until))
         let notice = try XCTUnwrap(ProjectNotice(held, notifies: true, now: now))
+        XCTAssertTrue(notice.title.hasPrefix("Claude Code is at its usage limit until "), notice.title)
         XCTAssertEqual(notice.actions, [])
         XCTAssertTrue(notice.text.contains("notification"))
         XCTAssertFalse(try XCTUnwrap(ProjectNotice(held, notifies: false, now: now)).text.contains("notification"))
-        XCTAssertEqual(ProjectNotice(held, notifies: true, now: until)?.actions, [.goOn])
+        let over = try XCTUnwrap(ProjectNotice(held, notifies: true, now: until))
+        XCTAssertEqual(over.title, "The limit is over.")
+        XCTAssertEqual(over.text, "You can let the project go on.")
+        XCTAssertEqual(over.actions, [.goOn])
+    }
+
+    /// Catches a line that says "until 3pm" above the card "The limit is over.": the computer says it a little later.
+    func testTheLineKnowsThatTheLimitIsOver() {
+        let until = now.addingTimeInterval(3600)
+        var head = ProjectHead(id: "p", name: "P", hold: .quota, line: "The lead is at its usage limit until 3pm · a message of yours was not sent",
+                               lineKind: .held, holdUntil: until)
+        XCTAssertEqual(head.lineParts(at: now).strong, "The lead is at its usage limit until 3pm")
+        XCTAssertEqual(head.lineParts(at: until).strong, "The limit is over")
+        XCTAssertEqual(head.listLine(isNew: false, now: until, calendar: utc), "The limit is over · a message of yours was not sent")
+        head.line = "The lead needs you"
+        head.lineKind = .needsYou
+        XCTAssertEqual(head.lineParts(at: until).strong, "The lead needs you")
     }
 
     func testTheOtherNotices() {

@@ -457,6 +457,9 @@ func (s *Sender) deliver(n Notification, devs []Device) {
 			at := s.cfg.Now().UnixMilli() // before the count: a later one is never older
 			waiting := s.host.NeedsYou(ctx)
 			n.waiting, n.at = &waiting, at
+			if n.Kind == KindDone && n.PaneID != "" && len(n.AlsoPanes) == 0 && s.host.StillRuns != nil {
+				n.Text = strings.TrimSpace(n.Text + " " + s.host.StillRuns(n.PaneID))
+			}
 		}
 		if s.cfg.Mode == ModeRelay {
 			s.sendRelay(ctx, n, devs)

@@ -88,6 +88,10 @@ struct AgentWindowInputs: Equatable {
     var picks: [AgentCommand] = []
     /// "Send when done" beside Send, while the agent works.
     var holdOffered = false
+    /// ⋯ ▸ Background work, and its part of the bar over the chat.
+    var runningOffered = false
+    /// "Usage" on the card of a limit.
+    var usageOffered = false
     /// "Talk to it" in the empty field; nil for none.
     var call: VoiceCallOffer?
     /// The agent's own computer, by its name.

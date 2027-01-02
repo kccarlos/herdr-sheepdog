@@ -211,6 +211,15 @@ for all its computers. The text is the orchestrator's line when it wrote one, he
 "<agent> finished."; no model is asked for it. `internal/supervisor/finishes.go` holds it back:
 
 - It waits 10 seconds, and is dropped when the agent works again, asks something or is gone.
+- While something the agent started still runs, it waits for that
+  ([What still runs](ws-contract.md#what-still-runs)), and then the 10 seconds: Claude Code starts a turn
+  when it hears of the end, and that turn's finish is the one that is sent. It waits 15 minutes at
+  most, counted from the end of the turn that the user or the agent's own work began, not from such a
+  turn. Once a finish was told while something ran, the turns that only tell how it ended send
+  nothing, unless one asked the user something. One that waited is not sent when the user saw the answer or put the agent away meanwhile.
+  It waits in memory: a daemon that restarts, for an update too, forgets it, and the list still shows
+  the agent.
+- An alert about a finish ends with what runs as it goes out: "auth finished. 1 command still runs."
 - Finishes that follow within 10 seconds of each other become one, "3 agents finished.", after
   at most 30 seconds. Its `pane_id` is the last agent's, which a tap opens.
 - None for an agent that lived under 20 seconds, and no second one of an agent within a minute,
@@ -226,10 +235,12 @@ memory; the other phones, the page, the voice and `push.notice` are not touched.
 - **Here** is: this computer's screen is unlocked and was used in the last 3 minutes
   (`internal/presence`). Away, unknown, an error, no screen and an answer that takes over 2 seconds
   are all the same: the alert goes at once.
-- A question, a failure and a plan wait 2 minutes at most, a finish 15. Everything goes as soon as
+- A question, a failure and a plan wait 2 minutes at most, a finish 15, from the end of its turn:
+  the wait for what still runs counts too. Everything goes as soon as
   the user locks the screen or leaves; that is looked at every 5 seconds.
 - Before it goes a question must still be open (only an answer drops it, not Later or a mute), and a
-  finish must not have been seen, nor its agent work again. When the agent's question changed
+  finish must not have been seen, nor its agent work again, other than in the turn that only tells how
+  something it left running ended. When the agent's question changed
   meanwhile, the alert is about the new one.
 - `device_paired` and `assistant_connected` never wait.
 - The start of the [banner](#starting-the-banner) waits in the same way; a banner that is up goes on.
@@ -296,6 +307,8 @@ an event already notified is not sent again.
   `com.apple.developer.usernotifications.time-sensitive` entitlement;
   without it iOS delivers them as `active`.
 - `sheepdog.plan_id` is present only for `kind: plan` (its `event_id` is `plan:` and the same id).
+- `sheepdog.project` is present only for `kind: project`: a tap opens that project. `pane_id` is its
+  lead's, which an app that does not know projects opens (`internal/projects/testdata/push.json`).
 - `sheepdog.pending_id` is present for worker approvals and factory asks
   (`fask-<ask_id>`); `sheepdog.options` is present only for worker approvals
   (omitted on factory asks per O32 / AQ2); `sheepdog.event_id` when the

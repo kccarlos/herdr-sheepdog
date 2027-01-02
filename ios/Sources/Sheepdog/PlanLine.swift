@@ -18,16 +18,22 @@ struct AgentPlanSource {
 }
 
 /// The line over the conversation, and the steps over its text, so that the place the reader was at
-/// does not move. Without a plan the conversation stands alone.
+/// does not move. What the agent still has running shares the line, and has a list of its own
+/// (`BackgroundWorkList`). Without either the conversation stands alone.
 struct PlanLine: ViewModifier {
     let source: AgentPlanSource?
+    var work: BackgroundWorkSource?
 
     @State private var full: AgentPlanFull?
     @State private var open = false
     @State private var height: CGFloat = 0
+    @State private var barHeight: CGFloat = 0
+    private enum Part { case plan, work }
+    @AccessibilityFocusState private var focus: Part?
     @State private var stepsHeight: CGFloat = 0
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
 
     /// Every change of it is a reason to read the steps again.
     private struct Moment: Equatable {
@@ -51,13 +57,19 @@ struct PlanLine: ViewModifier {
 
     func body(content: Content) -> some View {
         VStack(spacing: 0) {
-            if let shown { line(shown) }
+            bar
+                .fixedSize(horizontal: false, vertical: true)
+                .opacity(barScrolls ? 0 : 1)
+                .accessibilityHidden(barScrolls)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barHeight = $0 }
             ZStack(alignment: .top) {
-                content.accessibilityHidden(showsSteps)
-                if showsSteps, let full { steps(full) }
+                content.accessibilityHidden(showsSteps || showsWork)
+                if !barScrolls { lists }
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         }
+        .overlay(alignment: .top) { if barScrolls { lists } }
+        .animation(Theme.ease(reduceMotion: reduceMotion), value: work?.part != nil)
         .onChange(of: source?.paneID) {
             full = nil
             open = false
@@ -79,25 +91,130 @@ struct PlanLine: ViewModifier {
             guard !Task.isCancelled else { return }
             full = got
         }
+        .task(id: work?.moment(isActive: scenePhase == .active)) {
+            guard let work, work.moment(isActive: scenePhase == .active).isRead else { return }
+            await work.work.follow { await work.read(nil) }
+        }
+        // It can also be opened from the ⋯ menu.
+        .onChange(of: showsWork) { if showsWork { open = false } }
+        .onChange(of: work?.paneID) { work?.work.close() }
+        .onChange(of: work?.firstSeen) { work?.work.close() }
+        .onDisappear { work?.work.close() }
+        .sheet(item: Binding(get: { work?.work.entry }, set: { work?.work.entry = $0 })) { entry in
+            if let work { BackgroundEntryPage(id: entry.id, source: work).presentationSizing(.form) }
+        }
     }
 
-    private func line(_ shown: AgentPlanLine) -> some View {
+    // MARK: - The bar
+
+    private var showsWork: Bool { work?.work.isOpen == true }
+
+    /// Its words alone take half of the screen at the largest text: over an open list they scroll away with it.
+    private var barScrolls: Bool { textSize.isAccessibilitySize && (showsSteps || showsWork) }
+
+    @ViewBuilder private var lists: some View {
+        if showsSteps, let full { steps(full) }
+        if showsWork, let work {
+            BackgroundWorkList(source: work, limit: listLimit, close: { showWork(false) }) { if barScrolls { bar } }
+        }
+    }
+
+    /// With the bar in it a list has all the room but a little of the chat, where a tap closes it.
+    private var listLimit: CGFloat { max(120, barScrolls ? barHeight + height - 44 : height * 0.6) }
+
+    /// One line, as high as the plan alone. Where the words of both do not fit they stand below each other.
+    @ViewBuilder private var bar: some View {
+        let part = work?.part
+        if let shown, let part {
+            if textSize.isAccessibilitySize {
+                both(shown, part)
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 0) {
+                        line(shown)
+                        workButton(part, isShort: true).transition(.opacity)
+                    }
+                    both(shown, part)
+                }
+            }
+        } else if let shown {
+            line(shown)
+        } else if let part {
+            workButton(part, isShort: false)
+                .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+        }
+    }
+
+    private func both(_ shown: AgentPlanLine, _ part: BackgroundWorkSource.Part) -> some View {
+        VStack(spacing: 0) {
+            line(shown, lines: 3)
+            workButton(part, isShort: false)
+        }
+    }
+
+    /// `isShort`: beside the plan, after a thin line.
+    private func workButton(_ part: BackgroundWorkSource.Part, isShort: Bool) -> some View {
+        let lines = textSize.isAccessibilitySize ? nil : 3
+        return Button { showWork(!showsWork) } label: {
+            HStack(spacing: isShort ? 6 : 10) {
+                if !isShort { ProjectSignView(sign: part.sign) }
+                Text(isShort ? part.short : part.words)
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.ink)
+                    .lineLimit(isShort ? 1 : lines)
+                    .multilineTextAlignment(.leading)
+                    .contentTransition(.opacity)
+                if !isShort { Spacer(minLength: 8) }
+                chevron(showsWork)
+            }
+            .padding(.leading, isShort ? 13 : 16)
+            .padding(.trailing, 16)
+            .padding(.vertical, 4)
+            .frame(maxWidth: isShort ? nil : .infinity, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(UndimmedButtonStyle())
+        .overlay(alignment: .leading) { if isShort { Rectangle().fill(Theme.line).frame(width: 1, height: 20) } }
+        .overlay(alignment: .bottom) { Rectangle().fill(Theme.line).frame(height: 1) }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(part.spoken)
+        .accessibilityValue(showsWork ? "Open" : "Closed")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { showWork(!showsWork); keepFocus(.work) }
+        .accessibilityFocused($focus, equals: .work)
+        .accessibilityIdentifier("backgroundWork.line")
+    }
+
+    /// The bar over an open list is another one (`barScrolls`).
+    private func keepFocus(_ part: Part) {
+        guard textSize.isAccessibilitySize else { return }
+        Task {
+            try? await Task.sleep(for: .milliseconds(300))
+            focus = part
+        }
+    }
+
+    private func chevron(_ isOpen: Bool) -> some View {
+        Image(systemName: "chevron.down")
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(Theme.muted)
+            .rotationEffect(.degrees(isOpen ? 180 : 0))
+    }
+
+    private func line(_ shown: AgentPlanLine, lines: Int = 1) -> some View {
         Button { show(!open) } label: {
             HStack(spacing: 10) {
                 ProjectSignView(sign: shown.isStopped ? .stopped : .working(0))
                 Text(shown.words)
                     .font(.subheadline)
                     .foregroundStyle(shown.isStopped ? Theme.muted : Theme.ink)
-                    .lineLimit(textSize.isAccessibilitySize ? 4 : 1)
+                    .lineLimit(textSize.isAccessibilitySize ? nil : lines)
                     .multilineTextAlignment(.leading)
                 Spacer(minLength: 8)
-                Image(systemName: "chevron.down")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Theme.muted)
-                    .rotationEffect(.degrees(open ? 180 : 0))
+                chevron(open)
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 4)
+            .padding(.vertical, lines > 1 ? 7 : 4)
             .frame(maxWidth: .infinity, minHeight: 44)
             .contentShape(Rectangle())
         }
@@ -107,12 +224,32 @@ struct PlanLine: ViewModifier {
         .accessibilityLabel(shown.spoken)
         .accessibilityValue(open ? "Open" : "Closed")
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction { show(!open) }
+        .accessibilityAction { show(!open); keepFocus(.plan) }
+        .accessibilityFocused($focus, equals: .plan)
         .accessibilityIdentifier("agentPlan.line")
     }
 
     private func show(_ next: Bool) {
-        withAnimation(reduceMotion ? nil : Theme.ease) { open = next }
+        // One after the other, not both lists at once.
+        guard next, let work = work?.work, work.isOpen else {
+            withAnimation(reduceMotion ? nil : Theme.ease) { open = next }
+            return
+        }
+        withAnimation(Theme.ease(reduceMotion: reduceMotion)) { work.close() } completion: {
+            withAnimation(reduceMotion ? nil : Theme.ease) { open = true }
+        }
+    }
+
+    private func showWork(_ next: Bool) {
+        guard let work = work?.work else { return }
+        let ease = Theme.ease(reduceMotion: reduceMotion)
+        guard next, showsSteps else {
+            withAnimation(ease) { if next { work.open() } else { work.close() } }
+            return
+        }
+        withAnimation(ease) { open = false } completion: {
+            withAnimation(ease) { work.open() }
+        }
     }
 
     private func steps(_ full: AgentPlanFull) -> some View {
@@ -123,22 +260,26 @@ struct PlanLine: ViewModifier {
                 .accessibilityHidden(true)
             ScrollViewReader { proxy in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(Array(full.steps.enumerated()), id: \.offset) { index, step in
-                            row(step).id(index)
+                    VStack(spacing: 0) {
+                        if barScrolls { bar }
+                        VStack(alignment: .leading, spacing: 0) {
+                            ForEach(Array(full.steps.enumerated()), id: \.offset) { index, step in
+                                row(step).id(index)
+                            }
                         }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 4)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 4)
-                    .frame(maxWidth: .infinity, alignment: .leading)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded(.up) } action: { stepsHeight = $0 }
                 }
                 .scrollBounceBehavior(.basedOnSize)
-                .frame(height: min(max(stepsHeight, 44), max(120, height * 0.6)))
+                .frame(height: min(max(stepsHeight, 44), listLimit))
                 .background(Theme.surface.shadow(.drop(color: .black.opacity(0.14), radius: 12, y: 6)))
+                .overlay(alignment: .bottom) { Rectangle().fill(Theme.line).frame(height: 1) }
                 // Once the steps have their height: before, there is nothing to scroll.
                 .onChange(of: stepsHeight, initial: true) {
-                    if stepsHeight > height * 0.6, let present = full.present { proxy.scrollTo(present, anchor: .center) }
+                    if !barScrolls, stepsHeight > listLimit, let present = full.present { proxy.scrollTo(present, anchor: .center) }
                 }
             }
             .accessibilityElement(children: .contain)
@@ -167,15 +308,17 @@ struct PlanLine: ViewModifier {
     }
 }
 
-/// The third line of a working agent's card. Said by the card's VoiceOver label.
+/// The third line of a card: the step a working agent is at, what runs beside its work, or what failed after
+/// it. Said by the card's VoiceOver label.
 struct PlanCardLine: View {
-    let plan: AgentPlan
+    let words: String
+    var color = Theme.muted
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        Text(plan.line)
+        Text(words)
             .font(.footnote)
-            .foregroundStyle(Theme.muted)
+            .foregroundStyle(color)
             .lineLimit(textSize.isAccessibilitySize ? 3 : 1)
             .multilineTextAlignment(.leading)
             .padding(.leading, 15)

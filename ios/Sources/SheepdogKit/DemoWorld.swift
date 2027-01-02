@@ -74,6 +74,8 @@ public struct DemoWorld: Sendable {
     public static let paymentsPane = "demo-codex-payments"
     public static let migrationPane = "demo-claude-migration"
     public static let docsPane = "demo-codex-docs"
+    /// Only on the board `running`.
+    static let searchPane = "demo-claude-search"
 
     /// What a working agent is doing, as the status answer says it (short,
     /// to be read aloud) and as a question about that agent answers it.
@@ -123,6 +125,34 @@ public struct DemoWorld: Sendable {
             agent.state = .done
             agent.stateSince = at
         }
+    }
+
+    /// The board `running`: claude-auth works beside two sub-agents, claude-migration is done while a command
+    /// runs on, codex-docs is at its usage limit, the limit of codex-payments is over after a minute, and a command
+    /// that claude-search left running has failed.
+    mutating func seedRunning() {
+        steps = []
+        update(Self.authPane) { agent, _ in agent.running = DemoRunning.counts(agent.paneID) }
+        let atRest: [(String, UsageLimit?)] = [
+            (Self.migrationPane, nil),
+            (Self.docsPane, UsageLimit(which: .session, resetsAt: start.addingTimeInterval(110 * 60))),
+            (Self.paymentsPane, UsageLimit(which: .week, resetsAt: start.addingTimeInterval(60))),
+        ]
+        for (pane, limit) in atRest {
+            update(pane) { agent, at in
+                agent.kind = "claude"
+                agent.state = .done
+                agent.stateSince = at
+                agent.lastTask = agent.currentTask
+                agent.currentTask = nil
+                agent.running = DemoRunning.counts(pane)
+                agent.usageLimit = limit
+            }
+            marks[pane] = Marks(turn: 1, seen: pane == Self.migrationPane ? 0 : 1)
+        }
+        agents.append(Agent(paneID: Self.searchPane, alias: "claude-search", kind: "claude", workspaceLabel: "shop", state: .done, stateSince: now,
+                            lastTask: "Rebuild the search index", cwd: "~/code/shop", firstSeen: start, failed: RunningCounts(commands: 1)))
+        marks[Self.searchPane] = Marks(turn: 1, seen: 0)
     }
 
     /// A fixed list for the unread, pin and mute tests and screenshots

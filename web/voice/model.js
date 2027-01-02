@@ -13,6 +13,10 @@ export const nameOf = (a) => trimmed(a.spoken) || trimmed(a.alias) || 'An agent'
 /** Where the user moved the agent's row: 'later', 'put_away' or ''. */
 export const movedTo = (a) => (a?.attention?.later ? 'later' : a?.attention?.put_away ? 'put_away' : '');
 
+/** Its turn is over, but something it started still runs: it is listed under Working. At a usage
+ * limit it is not: that says more. Only a daemon with agent-running sends these. */
+export const stillRuns = (a) => Boolean(a?.attention?.still_running && a.running && !a.usage_limit && !a.view_only);
+
 /** "now", "6 min", "10:02" or "21 Sep": when something happened, in little room. */
 export function ago(ts, now = Date.now()) {
   const t = Date.parse(ts);
@@ -48,12 +52,12 @@ export function nowGroups(app, questions = []) {
   const groups = { needs_you: [], working: [], running: [], done: [], not_running: [], later: [], put_away: [] };
   for (const a of app.agents || []) {
     if (movedTo(a)) { groups[movedTo(a)].push(a); continue; }
-    const group = groups[a.attention?.group] ? a.attention.group : 'done';
+    const group = stillRuns(a) ? 'working' : groups[a.attention?.group] ? a.attention.group : 'done';
     if (asked.has(a.pane_id)) continue;
     if (group !== 'needs_you' && (a.sessions || a.project || projects.has(a.labels?.['sheepdog.project']))) continue;
     groups[group].push(a);
   }
-  const key = (a) => [a.attention?.pinned ? 0 : 1, a.attention?.group === 'done' && a.attention.unread ? 0 : 1, nameOf(a).toLowerCase()];
+  const key = (a) => [a.attention?.pinned ? 0 : 1, a.attention?.group === 'done' && a.attention.unread && !stillRuns(a) ? 0 : 1, nameOf(a).toLowerCase()];
   for (const list of Object.values(groups)) {
     list.sort((a, b) => { const [x, y] = [key(a), key(b)]; return x[0] - y[0] || x[1] - y[1] || (x[2] < y[2] ? -1 : x[2] > y[2] ? 1 : 0); });
   }

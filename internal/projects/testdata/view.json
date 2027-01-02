@@ -343,7 +343,8 @@
       "at": "2027-01-02T10:07:00Z",
       "kind": "decision",
       "run": "",
-      "say": "Keep the blog?"
+      "say": "Keep the blog?",
+      "decision": 1
     },
     {
       "n": 8,

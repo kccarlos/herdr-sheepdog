@@ -396,16 +396,25 @@ func (e *Engine) Act(ctx context.Context, dev, id string, a Act) (View, error) {
 			p.Notes = slices.DeleteFunc(p.Notes, func(n Note) bool { return n.N == a.N })
 			return nil
 		})
+	case ActOpened:
+		err = e.change(id, must, func(_ *entry, p *Project) error {
+			// What began or ended since was not on the screen.
+			if p.ReadyAt == nil || !p.ReadyAt.Equal(a.At) || p.Opened != nil && p.Opened.Equal(a.At) {
+				return errSame
+			}
+			p.Opened = p.ReadyAt
+			return nil
+		})
 	case ActThreadStop, ActThreadClose:
 		r := p.run(a.Target)
 		if r == nil || r.Role != RoleThread || r.Phase == PhaseClosed {
 			return View{}, refuse(CodeUnknownThread, "That thread is not here any more.", "")
 		}
 		if a.Verb == ActThreadStop {
-			if p.takesPlace(r) && !e.stopThread(ctx, id, r.ID) {
+			if p.takesPlace(r) && !e.stopThread(ctx, id, r.ID, ByOwner) {
 				err = refuse(CodeStillWorking, r.Title+" is still working.", "Look at its terminal.")
 			}
-		} else if err = e.closeThread(ctx, id, r.ID); isCode(err, CodeStillWorking) {
+		} else if err = e.closeThread(ctx, id, r.ID, ByOwner); isCode(err, CodeStillWorking) {
 			err = refuse(CodeStillWorking, r.Title+" is still working.", "Stop it first.")
 		}
 	default:
@@ -487,6 +496,7 @@ func (e *Engine) decide(ctx context.Context, dev, id string, a Act) error {
 		e.mu.Unlock()
 	}()
 
+	device := flow.CapRunes(flow.CleanText(e.device(dev)), MaxName)
 	answer, say := flow.CleanText(a.Text), "You answered: "
 	switch {
 	case a.Option != nil:
@@ -505,13 +515,13 @@ func (e *Engine) decide(ctx context.Context, dev, id string, a Act) error {
 					p.Decisions[i].Closed = true
 				}
 			}
-			p.event(EventDecided, "", "You dismissed the question: "+d.Text, e.now())
+			p.decided(a.N, "You dismissed the question: "+d.Text, device, e.now())
 			return nil
 		})
 	default:
 		return errInput("An answer needs words.", "Choose an option, or write something.")
 	}
-	_, err := e.say(ctx, dev, id, HeldWords{Text: `About "` + d.Text + `": ` + answer, Decision: a.N, Answer: answer, Say: ended(say + answer)})
+	_, err := e.say(ctx, dev, id, HeldWords{Text: `About "` + d.Text + `": ` + answer, Decision: a.N, Answer: answer, Say: ended(say + answer), Device: device})
 	return err
 }
 
@@ -587,7 +597,7 @@ func (e *Engine) stopAll(ctx context.Context, id string) error {
 			case r.Role == RoleLead && r.Ended == nil:
 				runs = append(runs, r.ID)
 			case r.Role == RoleThread && r.Phase == PhaseStarting:
-				p.stopped(r, now) // its agent gets no task
+				p.stopped(r, ByOwner, now) // its agent gets no task
 				p.Stop.Stopped = append(p.Stop.Stopped, r.ID)
 			case r.Role == RoleThread && isOpen(r.Phase):
 				runs = append(runs, r.ID)
@@ -610,7 +620,7 @@ func (e *Engine) stopAll(ctx context.Context, id string) error {
 	var wg sync.WaitGroup
 	for i, run := range runs {
 		wg.Go(func() {
-			ok[i] = e.stopThread(ctx, id, run)
+			ok[i] = e.stopThread(ctx, id, run, ByOwner)
 			_ = e.change(id, 0, func(_ *entry, p *Project) error {
 				if p.Stop == nil || p.Stop.Done >= p.Stop.Of {
 					return errSame
@@ -673,8 +683,8 @@ func (s *StopResult) roles(p *Project) {
 
 // stopThread ends the turn of a run, and says whether it was seen to end. A
 // thread is stopped only then. The gate is held throughout, so that a text on
-// its way arrives before the interrupt and none after it.
-func (e *Engine) stopThread(ctx context.Context, id, run string) bool {
+// its way arrives before the interrupt and none after it. by is Event.By.
+func (e *Engine) stopThread(ctx context.Context, id, run, by string) bool {
 	wait, cancel := context.WithTimeout(ctx, gateWait)
 	release, err := e.take(wait, id, run, false)
 	cancel()
@@ -689,9 +699,18 @@ func (e *Engine) stopThread(ctx context.Context, id, run string) bool {
 	if r == nil || r.Ended != nil {
 		return true
 	}
+	e.mu.Lock()
+	l := e.liveLocked(id, run)
+	l.stopBy, l.stopAt = by, e.now()
+	e.mu.Unlock()
 	// Also for an agent at rest: a held message must not start it again.
 	if s := e.agent(r); s.ok {
 		if stopped, err := e.host.Interrupt(ctx, *r); err != nil && !errors.Is(err, ErrGone) || err == nil && !stopped {
+			if err != nil {
+				e.mu.Lock()
+				e.liveLocked(id, run).stopBy = "" // no key was pressed
+				e.mu.Unlock()
+			}
 			return false
 		}
 	}
@@ -701,7 +720,7 @@ func (e *Engine) stopThread(ctx context.Context, id, run string) bool {
 			return errSame
 		}
 		if isOpen(r.Phase) {
-			p.stopped(r, e.now())
+			p.stopped(r, by, e.now())
 		}
 		if p.Hold != HoldStopped { // what waits behind Stop all goes after Continue
 			p.drop(run, ItemTell)
@@ -722,8 +741,8 @@ func (e *Engine) atRest(id string, r *Run) bool {
 	return !s.ok || s.rests() && !fresh
 }
 
-// closeThread ends the agent of a thread that does not work.
-func (e *Engine) closeThread(ctx context.Context, id, run string) error {
+// closeThread ends the agent of a thread that does not work. by is Event.By.
+func (e *Engine) closeThread(ctx context.Context, id, run, by string) error {
 	wait, cancel := context.WithTimeout(ctx, gateWait)
 	defer cancel()
 	release, err := e.take(wait, id, run, false)
@@ -750,7 +769,7 @@ func (e *Engine) closeThread(ctx context.Context, id, run string) error {
 	}
 	err = e.change(id, 0, func(_ *entry, p *Project) error {
 		if r := p.run(run); r != nil && r.Phase != PhaseClosed {
-			p.closed(r, e.now())
+			p.closed(r, by, e.now())
 			return nil
 		}
 		return errSame

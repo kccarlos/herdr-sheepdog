@@ -1,26 +1,34 @@
 import SheepdogKit
 import SwiftUI
 
-/// The iPhone window's title: the name, the state chip and, under them, where
+/// The iPhone window's title: the state's dot, the name and, under them, where
 /// the code stands and, with several computers, the computer line. From values only, so it stays still
 /// while the session or the terminal changes anything else.
 struct AgentWindowHeader: View, Equatable {
     let name: String
+    /// `Agent.dotState`.
     let state: Agent.State
+    /// What stands in the place of the state.
+    var standing = AgentStanding.plain
     /// What it does now is not known.
     var isOffline = false
     let line: String?
     let pullRequest: Agent.PullRequest?
 
+    private var limit: UsageLimit? { if case let .limit(limit) = standing { limit } else { nil } }
+
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
-                if isOffline { HollowDot() } else if state == .exited { HollowDot().accessibilityHidden(false).accessibilityLabel(StillRow.closed) }
-                Text(name)
-                    .font(.headline)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                if !isOffline, state != .exited { StateChip(state: state) }
+                if isOffline { HollowDot() } else { StandingDot(standing: standing, state: state, isClosed: state == .exited).accessibilityHidden(true) }
+                // The dot says the state, and what the bar or the card below it says in words.
+                LimitClock(limit: limit) { clock in
+                    Text(name)
+                        .font(.headline)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .accessibilityLabel(isOffline ? name : "\(name), \(state == .exited ? StillRow.closed : standing.spoken(clock) ?? Theme.word(for: state))")
+                }
             }
             AgentCodeLine(line: line, pullRequest: pullRequest)
         }
@@ -58,24 +66,6 @@ struct AgentCodeLine: View {
         }
         .font(.caption)
         .lineLimit(1)
-    }
-}
-
-/// The state dot and word.
-private struct StateChip: View {
-    let state: Agent.State
-
-    var body: some View {
-        HStack(spacing: 4) {
-            Circle().fill(Theme.color(for: state)).frame(width: 7, height: 7)
-            Text(Theme.word(for: state))
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(Theme.textColor(for: state))
-        }
-        .padding(.horizontal, 7)
-        .padding(.vertical, 3)
-        .background(Theme.color(for: state).opacity(0.14), in: Capsule())
-        .accessibilityIdentifier("agentScreen.state")
     }
 }
 

@@ -387,7 +387,7 @@ func TestQuotaHold(t *testing.T) {
 	r.rest(id)
 	r.set(r.pane(id), func(a *AgentNow) { a.Stop = &workerlog.TurnError{Kind: workerlog.StopQuota, ResetsAt: "14:10"} })
 	r.tick(time.Hour)
-	if v := r.view(); v.Hold != HoldQuota || v.Line != "Links is out of quota until 14:10" || v.HoldUntil == nil || v.HoldUntil.Format("15:04") != "14:10" || v.Runs[0].Status != PhaseFailed || len(r.sent("l1")) != 0 {
+	if v := r.view(); v.Hold != HoldQuota || v.Line != "Links is at its usage limit until 14:10" || v.HoldUntil == nil || v.HoldUntil.Format("15:04") != "14:10" || v.Runs[0].Status != PhaseFailed || len(r.sent("l1")) != 0 {
 		t.Fatalf("hold %q, line %q, %s", v.Hold, v.Line, v.Runs[0].Status)
 	}
 	if len(r.notices) != 1 || !r.notices[0].NeedsYou {
@@ -410,7 +410,7 @@ func TestQuotaHold(t *testing.T) {
 	r.rest("l1")
 	r.set(r.pane("l1"), func(a *AgentNow) { a.Stop = &workerlog.TurnError{Kind: workerlog.StopQuota} })
 	r.tick(0)
-	if v := r.view(); v.Line != "The lead is out of quota" || len(r.notices) != 2 {
+	if v := r.view(); v.Line != "The lead is at its usage limit" || len(r.notices) != 2 {
 		t.Fatalf("line %q, notices %+v", v.Line, r.notices)
 	}
 	r.rest("l1")

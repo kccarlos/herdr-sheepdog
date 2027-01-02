@@ -147,6 +147,7 @@ func (a *accumulator) file(path string) {
 type claudeLine struct {
 	Type              string          `json:"type"`
 	Subtype           string          `json:"subtype"`
+	Timestamp         string          `json:"timestamp"`
 	IsSidechain       bool            `json:"isSidechain"`
 	IsMeta            bool            `json:"isMeta"`
 	IsAPIErrorMessage bool            `json:"isApiErrorMessage"`
@@ -188,7 +189,7 @@ func (a *accumulator) claude(b []byte) {
 	}
 	if l.Type == "system" && l.Subtype == "api_error" {
 		if te := parseClaudeErrorField(l.APIErrorStatus, l.Error, ""); te != nil {
-			a.stopErr = te
+			a.stopErr = te.at(l.Timestamp)
 		}
 		return
 	}
@@ -209,7 +210,7 @@ func (a *accumulator) claude(b []byte) {
 	case "assistant":
 		if l.IsAPIErrorMessage {
 			errText, _, _ := claudeContentText(l.Message.Content)
-			a.stopErr = parseClaudeErrorField(l.APIErrorStatus, l.Error, errText)
+			a.stopErr = parseClaudeErrorField(l.APIErrorStatus, l.Error, errText).at(l.Timestamp)
 			return
 		}
 		var s string
@@ -336,8 +337,9 @@ func parseClaudeErrorField(status int, raw json.RawMessage, contentText string) 
 
 // codexLine is the part of a Codex rollout line read here.
 type codexLine struct {
-	Type    string `json:"type"`
-	Payload struct {
+	Type      string `json:"type"`
+	Timestamp string `json:"timestamp"`
+	Payload   struct {
 		Type             string          `json:"type"`
 		Message          string          `json:"message"`
 		Reason           string          `json:"reason"`
@@ -385,14 +387,14 @@ func (a *accumulator) codex(b []byte) {
 		a.streamErr = false
 		a.assistant(p.Message, false)
 	case "error":
-		a.stopErr = codexTurnError(p.Message, p.Error, p.CodexErrorInfo)
+		a.stopErr = codexTurnError(p.Message, p.Error, p.CodexErrorInfo).at(l.Timestamp)
 		a.streamErr = false
 	case "stream_error":
-		a.stopErr = codexTurnError(p.Message, p.Error, p.CodexErrorInfo)
+		a.stopErr = codexTurnError(p.Message, p.Error, p.CodexErrorInfo).at(l.Timestamp)
 		a.streamErr = true
 	case "turn_aborted":
 		if hasJSONValue(p.Error) || hasJSONValue(p.CodexErrorInfo) {
-			a.stopErr = codexTurnError(p.Message, p.Error, p.CodexErrorInfo)
+			a.stopErr = codexTurnError(p.Message, p.Error, p.CodexErrorInfo).at(l.Timestamp)
 			a.streamErr = false
 		} else if a.stopErr == nil || a.streamErr {
 			msg := strings.TrimSpace(p.Message)
@@ -404,7 +406,7 @@ func (a *accumulator) codex(b []byte) {
 		}
 	case "task_complete":
 		if hasJSONValue(p.Error) || hasJSONValue(p.CodexErrorInfo) {
-			a.stopErr = codexTurnError(p.Message, p.Error, p.CodexErrorInfo)
+			a.stopErr = codexTurnError(p.Message, p.Error, p.CodexErrorInfo).at(l.Timestamp)
 			a.streamErr = false
 			return
 		}

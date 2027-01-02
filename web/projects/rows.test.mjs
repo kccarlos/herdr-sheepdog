@@ -32,6 +32,8 @@ test('a question of a thread and the lead’s answer are one row; an answer with
   assert.match(got[0], /asked, the lead answered[^]*<p>May I\?<\/p>/);
   assert.match(got[1], /The lead wrote to/);
   assert.doesNotMatch(html([asked])[0], /the lead answered/);
+  // Its question is no longer kept: the words of the answer stay.
+  assert.match(html([ev(9, 'told', 't5', 'The lead answered.', { text: 'Yes, <b>try</b> it.', answers: 4 })])[0], /The lead answered[^]*<p>Yes, &lt;b&gt;try&lt;\/b&gt; it\.<\/p>/);
 });
 
 test('a thread that returned twice has one card, and the lead’s check changes it in place', () => {
@@ -59,3 +61,14 @@ test('your goal is the first bubble only where the conversation begins', () => {
   assert.ok(keys(false).includes('igoal'));
   assert.ok(!keys(true).includes('igoal'));
 });
+
+// Catches a fact the daemon knows and the page leaves out, and one it makes up for an older daemon.
+for (const c of sample('events')) {
+  test('the row says what the daemon knows, in the words of the app: ' + c.name, () => {
+    const last = story({ ...view, events: c.events }, [], false).at(-1).html;
+    const text = (h) => h.replace(/<svg[^]*?<\/svg>/g, '').replace(/<[^>]+>/g, '').replaceAll('&quot;', '"').trim();
+    const [, under = ''] = /<(?:small|span class="two")>([^]*?)<\//.exec(last) || [];
+    const line = (/<summary[^]*?<\/summary>/.exec(last)?.[0] || last).replace(/<small>[^]*?<\/small>|<span class="two">[^]*?<\/span>/, '');
+    assert.deepEqual([text(line), text(under)], [c.words, c.under || '']);
+  });
+}

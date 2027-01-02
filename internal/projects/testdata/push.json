@@ -1,0 +1,20 @@
+{
+  "aps": {
+    "alert": {
+      "title": "Garden site",
+      "body": "Garden site asks: Keep the blog?"
+    },
+    "sound": "default",
+    "category": "AGENT",
+    "thread-id": "w3:p6",
+    "interruption-level": "time-sensitive"
+  },
+  "sheepdog": {
+    "kind": "project",
+    "pane_id": "w3:p6",
+    "agent": "Garden site",
+    "event_id": "project:p3k9:7",
+    "project": "p3k9",
+    "computer": "home"
+  }
+}

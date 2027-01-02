@@ -1,6 +1,6 @@
 # Transcripts for the tests
 
-All but `claudeplan` and `claude/waiting-edits.jsonl` are written by hand, small, in the shape each program writes; none is a real session.
+All but `claudeplan`, `clauderunning` and `claude/waiting-edits.jsonl` are written by hand, small, in the shape each program writes; none is a real session.
 
 | folder | shape taken from |
 |---|---|
@@ -10,3 +10,4 @@ All but `claudeplan` and `claude/waiting-edits.jsonl` are written by hand, small
 | `grok` | the source of Grok Build, [xai-org/grok-build](https://github.com/xai-org/grok-build): `xai-grok-active-sessions` and `xai-grok-sampling-types/src/conversation.rs`. Compared with sessions of Grok 1.0.4 |
 | `grokstore` | Grok Build 2, made by `grokstore.py`: the tables, keys and message parts of a Grok 2.0.25 session of our own (2026-12-26), and the root blob as [xurl](https://docs.rs/xurl-core/0.0.27/src/xurl_core/provider/cursor.rs.html) reads it in the same store of Cursor's command line. The order of the messages is not yet compared with a session of our own |
 | `claudeplan` | recorded: the lines that Claude Code 2.1.358 wrote on 2027-01-01 for made-up steps, in its own record (`main.jsonl`) and in a sub-agent's (`subagent.jsonl`). Ids and times are replaced, fields that nothing reads are left out. This version has `TaskCreate`, `TaskUpdate`, `TaskList` and `TaskGet`; it has no `TodoWrite`, so that is not read. Codex's `update_plan` is not recorded yet |
+| `clauderunning` | recorded on 2027-01-01 from Claude Code 2.1.358 on Linux, in a made-up garden: `2.1.358-main.jsonl` has commands in the background that outlive the turn, one that ends well, one that fails, one stopped by the agent, one sent to the background and stopped by the user, sub-agents at once, `/compact`, an exit while both kinds ran, and the resumed session. `2.1.358-cleared.jsonl` goes on after `/clear`: an end in the middle of a turn, a `Monitor`, a sub-agent that is sent another message, and a `kill -9` that wrote nothing. `2.1.358-compacted.jsonl` (2027-01-02) has `/compact` after one sub-agent ended and while another worked. `2.1.358-session.json` is Claude Code's own file about its process. Its `status` was `shell` while a command ran, `busy` while a sub-agent did and `idle` with neither. Ids of calls and sessions and folders are replaced, fields and lines that nothing reads are left out |

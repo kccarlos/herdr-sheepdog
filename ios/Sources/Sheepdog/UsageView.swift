@@ -226,13 +226,15 @@ private struct UsageLimitRow: View {
     }
 }
 
-/// The list's ⋯ ▸ Usage.
+/// The list's ⋯ ▸ Usage, and the card of an agent that stopped at a limit.
 struct UsageSheet: View {
+    /// Nil: the computer the voice is on.
+    var computerID: String?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
-            UsageView(done: { dismiss() })
+            UsageView(computerID: computerID, done: { dismiss() })
         }
     }
 }

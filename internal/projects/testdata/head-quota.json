@@ -11,7 +11,7 @@
     "number": 2
   },
   "hold": "quota",
-  "line": "The lead is out of quota until 3pm",
+  "line": "The lead is at its usage limit until 3pm",
   "line_kind": "held",
   "needs_you": 0,
   "question_ids": [],

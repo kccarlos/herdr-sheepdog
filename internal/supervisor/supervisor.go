@@ -343,7 +343,8 @@ type Supervisor struct {
 	// without repeating the RPC.
 	noProcessInfo atomic.Bool
 
-	finishes finishNews // finishes.go
+	finishes finishNews  // finishes.go
+	running  runningSeen // running.go
 
 	projects projectSide // projects.go
 	call     callSide    // call.go
@@ -628,6 +629,8 @@ func (s *Supervisor) Run(ctx context.Context) {
 		s.syncFactoryAsks()
 	}
 	s.reconcileReprompts(ctx)
+	s.replies.Add(1)
+	go func() { defer s.replies.Done(); s.warm() }()
 	for {
 		select {
 		case <-ctx.Done():
@@ -644,6 +647,7 @@ func (s *Supervisor) Run(ctx context.Context) {
 			s.remindBuriedPrompt()
 			s.sendDueHeld()
 			s.rowsTick(ctx)
+			s.runningTick()
 			s.sendDueFinishes()
 		case <-reconcile.C:
 			s.reconcileReprompts(ctx)

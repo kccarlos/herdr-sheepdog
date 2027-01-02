@@ -186,6 +186,13 @@ works on.
   agent takes the list up again. There is no line when the agent keeps no list, for other kinds of
   agent, and for a long session that was already running when Sheepdog started, until the agent
   looks at its whole list again. The steps of its sub-agents do not count.
+- **Something it started still runs:** a Claude Code agent can be done while a command or a
+  sub-agent it started goes on. It then stays under **Working** with an empty blue ring and says
+  "Done, 1 still runs". When one failed after the agent was done, the card says "1 command failed"
+  until the agent works again. While it works without a list of steps, its card says "2 sub-agents run".
+  [Background work](#background-work) on its page shows what it is.
+- **At a usage limit** the card says "Limit until 16:10", and "Limit is over" after that time.
+  [More on this](#at-a-usage-limit).
 - **Its pull request on GitHub** is named beside that: "PR #12: checks running", "2 checks
   failed", "checks passed", "draft" or "merged". In the agent's window, tap it to open it in
   the browser. Sheepdog asks through GitHub's own program `gh`, so install it and sign in with
@@ -233,7 +240,8 @@ works on.
 Swipe a card to the left to move it out of the way. Nothing is answered, and no
 agent is stopped or closed.
 
-- **Put away** is for a card under **Done**. The agent is marked as seen. It comes
+- **Put away** is for a card under **Done**, and for one that says "Done, 1 still runs": what
+  runs goes on. The agent is marked as seen. It comes
   back by itself when it works again, needs you or finishes another turn, and with
   **Mark as unread**. A long swipe puts it away at once.
 - **Later** is for an agent that waits with a question. Pick **In 1 hour**, **This
@@ -514,6 +522,31 @@ waits any more. **Delete** drops them. **Send now** sends them at once.
 - A photo or file you attached goes along, since the message has its path.
 - You need an up-to-date Sheepdog on the computer. The app's demo and a factory coordinator do not have it.
 
+### Background work
+
+What a Claude Code agent started in the background, commands and sub-agents, stands under the
+title of its chat: "1 command still runs". When the agent also has a list of steps, both share
+the line. Tap it for the list: what runs first, then what ended, with the time. ⋯ ▸ **Background
+work** opens it too, also when nothing runs.
+
+- **Tap a command** for the last lines of its output, and a sub-agent for its answer. What runs
+  and is on the screen is read again every 5 seconds, and no row changes its place. Nothing is read
+  while the list is closed.
+- **State not known** means that nobody wrote how it ended, for example because Claude Code was
+  closed meanwhile, or that it began 12 hours ago.
+- You can only look: to stop something, tell the agent.
+- At the largest text sizes the open list has the whole page, and the lines under the title scroll
+  away with it.
+- It needs an up-to-date Sheepdog on the computer. Other kinds of agent show nothing of it.
+
+### At a usage limit
+
+When the usage limit of your plan stops an agent, a card above the field says so: "Usage limit
+until 16:10", and which limit it is when the program said it. The agent does not go on by itself,
+also not after that time: write to it. The field stays on, so you can also write earlier, for example
+after you changed your plan. Without a time Sheepdog does not know when the limit ends, and **Out of
+credit** has none. **Usage** opens [what is left](#usage) on that computer.
+
 ### Without a connection
 
 When your computer cannot be reached, you can still read and write.
@@ -666,54 +699,8 @@ opens only in your project folders or an agent's own folder.
 
 ## Projects
 
-Give a goal to one agent, the **lead**. It splits the work, starts up to three
-other agents at once, called **threads**, and brings the results back into one
-conversation with you. The lead and the threads run on your computer with your
-own Claude Code or Codex subscription. Projects show when that computer's
-Sheepdog is up to date. They are not [factory projects](#factory-projects),
-which take tasks from a plan to merged pull requests.
-
-**Start one:** **New project** in **Agents**. Say what should be done, choose a
-folder and tap **Start**. **Change** has the agent, the project's name, the model
-and the effort. Two projects cannot work in one folder: the sheet says so, offers
-the project that has it, and keeps your words. You can leave at once; the work
-goes on without the app.
-
-**In Agents** the projects stand over your agents. One that needs you is under
-**Needs you**, with the question and its answers on the card. The lead and the
-threads are not listed again as agents.
-
-**A project's page** is the conversation with the lead. What a thread brought back
-is a card between the messages: tap it for the whole result, its files, what it
-did not do, and whether the lead checked it.
-
-- **The line under the title** says how the project stands. Tap it for the
-  threads. A thread's page has what it was asked, its steps, its **Chat** and
-  **Terminal**, and **Stop**.
-- **What needs you** stands over the message field, one question at a time; tap
-  "1 of 2" for the next. The lead's own question has its answers as buttons, and
-  **Say something else** and **Dismiss**. A permission is the same
-  [approval](#approvals) as everywhere. A card that has just come takes no touch
-  for half a second.
-- **Write to the lead** whenever you want. If the lead is busy, your words wait
-  on the computer, and until they go you can **Change** or **Take back** them. Words
-  that did not reach the computer stay on the page with **Try again**. If it is not
-  sure that the lead has them, the page says so and has a button to its terminal, where you can look.
-- **Results and notes** has every result and the notes that all threads get. Add a
-  note for a fact that every thread must know.
-- **⋯** has **Stop all**, the lead's terminal, **Start a fresh lead** (a new one
-  reads the goal, the results and the notes, and goes on), **Project settings**
-  (the name, and how many threads work at once) and **Archive**. An archived
-  project keeps everything and runs nothing; **Undo** stands for five seconds, and
-  **Archived** under the projects has it later.
-- **When it does not go on** a card says why, such as a stop, a restart of the
-  computer or a used-up subscription, and has the button that continues it.
-
-The voice button on the page opens the voice as anywhere else. It is not tied to
-the project you are looking at.
-
-On iPad the projects are in the sidebar. In a wide window the threads, results and
-notes stand beside the conversation; the button at the top right hides them.
+Give a goal to one agent, the lead, which splits the work among up to three others:
+[Projects](projects.md) has the sheet, a project's page and its cards.
 
 ## Factory projects
 
@@ -1034,7 +1021,9 @@ phone and all its computers:
   computer knows it, when the limit resets. An agent that you stopped or closed sends nothing.
 - **Also when an agent finishes:** a finish comes once the agent was quiet for 10 seconds.
   Several close together come as one, such as "3 agents finished." An agent that ran for only
-  a few seconds sends none.
+  a few seconds sends none. When a Claude Code agent is done but a command or a sub-agent it
+  started still runs, the notification waits for that. It waits 15 minutes at most, for a server
+  never ends, and then says what still runs.
 
 With both, you hear when the work you asked for yourself is done: what you told Sheepdog to
 pass on, what you typed to an agent in the app, and what you said to tell you about. The choice
@@ -1057,7 +1046,7 @@ needs a newer Sheepdog. It notifies you at once, as before.
 together. What you put off does not count. With the app closed the number changes with the next
 notification, and it is right when you open the app. A computer that said nothing for a day does not count.
 
-A [project](#projects) notifies you when it needs an answer, cannot go on or is ready.
+A [project](projects.md) notifies you when it needs an answer, cannot go on or is ready.
 Tap the notification to open the project.
 
 A factory question has no Approve or Decline on the
@@ -1111,10 +1100,11 @@ Everything else here is for a wider window.
 ### Sidebar and detail
 
 - **Sidebar:** Conversation, All agents (with how many are waiting), your
-  [projects](#projects), active factory projects, then your agents under their spaces. On the computer the
+  [projects](projects.md), active factory projects, then your agents under their spaces. On the computer the
   voice is on, tap a space's name to open its page in Spaces. A waiting agent
   shows a hand and "waiting"; the others show how long they have been in their
-  state, and "3 of 7" before it when they work on a list of steps. Tapping a factory project opens it directly, even on another computer,
+  state, and "3 of 7" before it when they work on a list of steps. In place of the time stands
+  "Done, 1 still runs" or "Limit until 16:10" where that is so. Tapping a factory project opens it directly, even on another computer,
   without moving the voice. Its rows, and the cards of All agents, stand still under your finger
   as on the iPhone; a new question is counted beside All agents.
 - **Detail:** what you picked in the sidebar.

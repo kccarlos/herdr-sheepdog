@@ -147,6 +147,7 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
           <button data-act="rename">Rename</button>
           <div id="act-picks" class="picks"></div>
           <button id="act-unread" data-act="unread">Mark as unread</button>
+          <button id="act-running" data-act="running" hidden><span>Background work<small id="act-running-n"></small></span></button>
           <button id="act-interrupt" data-act="interrupt">Stop this turn</button>
           <button id="act-terminal" hidden>Open the terminal it runs in</button>
           <button id="act-space" hidden>Open its space</button>
@@ -166,10 +167,14 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
       <p id="find-said" class="sr" role="status"></p>
     </div>
     <div id="agent-offline" class="off-line" role="status" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l16 16M2.500 9.500a14 14 0 014.300-2.700M10.500 5.600a14 14 0 0111 3.900M6 13a9 9 0 013.200-2M14.600 11.200A9 9 0 0118 13M9.500 16.500a3.500 3.500 0 015 0M12 20h.01"/></svg><span id="agent-offline-text" class="grow"></span><button id="agent-try">Try now</button></div>
-    <div id="agent-plan" hidden><button id="plan-line" aria-controls="plan-steps"><span id="plan-sign"></span><span id="plan-words" class="cut grow"></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><ol id="plan-steps" tabindex="0" aria-label="The agent's plan" hidden></ol></div>
+    <div id="agent-plan" hidden><div id="bar-parts"><button id="plan-line" aria-controls="plan-steps"><span id="plan-sign"></span><span id="plan-words" class="cut grow"></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><button id="run-line" aria-controls="run-list" hidden><span id="run-sign"></span><span id="run-words" class="cut grow"></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></div><ol id="plan-steps" tabindex="0" aria-label="The agent's plan" hidden></ol><div id="run-list" role="group" aria-label="Background work" hidden></div></div>
     <div id="agent-unread" class="unread" hidden></div>
     <div id="agent-latest" class="scroll"></div>
     <div id="agent-chat" hidden><p id="agent-chat-context" class="mu sm" hidden></p><div id="agent-chat-rows" class="scroll" role="log" aria-live="off" aria-label="Conversation with the agent" tabindex="0"></div><button id="agent-chat-end" class="pill2 quiet" data-chat="end" aria-label="Latest messages" hidden>Latest</button></div>
+    <section id="run-one" aria-labelledby="run-title" hidden>
+      <button id="run-back" data-run=""><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Background work</button>
+      <div><h2 id="run-title" tabindex="-1"></h2><p id="run-state"></p><pre id="run-command" role="region" tabindex="0" aria-label="Command" hidden></pre><h3 id="run-out-title"></h3><pre id="run-out" role="region" tabindex="0" aria-labelledby="run-out-title" hidden></pre><div id="run-answer" class="card-body words" hidden></div><p id="run-note" hidden></p></div>
+    </section>
     <div id="agent-files" class="scroll" hidden><input id="files-search" type="search" aria-label="Search file names" placeholder="Search file names" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search"><div id="files-body"></div><button id="comments-open" class="pill2" hidden></button></div>
     <p id="agent-trouble" class="bad sm" role="status" hidden></p>
     <button id="agent-take" class="pill2" data-take="1" hidden>Use it here</button>
@@ -232,6 +237,11 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
     </div>
     <p id="send-off" class="sm mu" hidden></p>
     <p id="look-note" class="look sm mu">You can only look at this session here. Write to it where you started it.</p>
+    <section id="limit" aria-labelledby="limit-title" hidden>
+      <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.800 18a8.500 8.500 0 1112.400 0M12 13.500l3.500-4"/></svg>
+      <b id="limit-title"></b><p id="limit-text"></p>
+      <button id="limit-usage" data-go="usage" hidden>Usage</button>
+    </section>
     <section id="held" aria-label="Held message" hidden>
       <p id="held-text"></p>
       <p id="held-line" class="sm mu" role="status"></p>

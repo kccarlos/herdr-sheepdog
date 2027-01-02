@@ -334,7 +334,7 @@ func (a *App) wire() error {
 		deps.Calls = a.calls
 	}
 	if a.backend != nil {
-		a.awake = awake.New(sup.KeepAwake, func(ctx context.Context) bool { return worksHere(ctx, a.backend) }, a.log)
+		a.awake = awake.New(sup.KeepAwake, func(ctx context.Context) bool { return worksHere(ctx, a.backend) || sup.AnythingRuns(ctx) }, a.log)
 		deps.Awake = a.awake.Status
 	}
 	deps.Term, deps.HerdrBackend = a.term, a.herdrBackend
@@ -386,7 +386,7 @@ func (a *App) wire() error {
 	a.web = srv
 	there := presence.New()
 	a.push.SetHost(push.Host{
-		NeedsYou: srv.NeedsYou, Asks: sup.PushAsks, Question: sup.PushQuestion, FinishStands: sup.PushFinishStands,
+		NeedsYou: srv.NeedsYou, Asks: sup.PushAsks, Question: sup.PushQuestion, FinishStands: sup.PushFinishStands, StillRuns: sup.PushStillRuns,
 		Here: there.Now, CanTell: there.CanTell,
 	})
 	if a.assistants != nil {
@@ -409,6 +409,7 @@ func (a *App) wireProjects() {
 	engine, err := projects.New(projects.Options{
 		Dir: filepath.Join(a.cfg.DataDir, "projects"), Bin: bin, Host: a.sup.ProjectHost(),
 		Blocked: a.factory.PlanBlocked, Log: a.log, Now: projectsClock,
+		Device: func(id string) string { return a.web.DeviceName(id) }, // an act comes through the web server, which is made later
 	})
 	if err != nil {
 		a.log.Log("daemon", "daemon.projects_error", "", map[string]any{"error": err.Error()})

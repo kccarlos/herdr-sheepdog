@@ -234,6 +234,20 @@ final class StillListTests: XCTestCase {
 
     // MARK: - On the screen
 
+    /// A session with nothing in it, and what removes it.
+    @MainActor
+    private func session() -> (SessionViewModel, () -> Void) {
+        let suite = "StillListTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
+        let model = SessionViewModel(settings: SettingsStore(defaults: defaults, computers: ComputerStore(defaults: defaults, secrets: InMemorySecretStore())),
+                                     cache: ConversationCache(directory: folder))
+        return (model, {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: folder)
+        })
+    }
+
     /// Cards in a list that is held, as `FlockScrollContent` draws them.
     fileprivate struct Cards: View {
         @Observable final class Now {
@@ -263,19 +277,57 @@ final class StillListTests: XCTestCase {
         }
     }
 
+    /// The list of the Agents page.
+    fileprivate struct Page: View {
+        @Observable final class Now { var agents: [Agent] = [] }
+
+        let now: Now
+        let model: SessionViewModel
+
+        var body: some View {
+            FlockView(flock: Flock(now.agents), model: model, question: { _ in nil }, answer: { _, _ in }, expanded: .constant([]), focusedAgent: .constant(nil))
+                .environmentObject(model)
+        }
+    }
+
+    /// Catches a row that goes from Working to Done and says "Working" there for good: it must look as it does
+    /// in a list that is drawn for the first time.
+    @MainActor
+    func testARowThatChangesItsSectionHasItsNewWords() async throws {
+        let (model, clean) = session()
+        defer { clean() }
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let since = Date(timeIntervalSinceNow: -330)
+        func page(_ state: Agent.State) -> (Page.Now, UIWindow) {
+            let now = Page.Now()
+            now.agents = agents(state)
+            let window = UIWindow(windowScene: scene) // without one a picture of it is empty
+            window.frame = CGRect(x: 0, y: 0, width: 400, height: 700)
+            window.rootViewController = UIHostingController(rootView: Page(now: now, model: model))
+            window.isHidden = false
+            return (now, window)
+        }
+        func agents(_ state: Agent.State) -> [Agent] {
+            [("a", .working), ("migrate", state), ("z", .done)].map { Agent(paneID: $0.0, alias: $0.0, state: $0.1, stateSince: since, currentTask: "Fix it", firstSeen: since) }
+        }
+        func picture(_ window: UIWindow) -> Data {
+            UIGraphicsImageRenderer(bounds: window.bounds).pngData { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
+        }
+        let (_, working) = page(.working), (_, done) = page(.done), (now, window) = page(.working)
+        defer { [working, done, window].forEach { $0.isHidden = true } }
+        await pump("the two lists, which are not the same") { picture(window) == picture(working) && picture(working) != picture(done) }
+        now.agents = agents(.done)
+        await pump("the row as it is under Done") { picture(window) == picture(done) }
+        now.agents = agents(.working)
+        await pump("the row as it is under Working") { picture(window) == picture(working) }
+    }
+
     /// 5.2 (M7). Catches any row that changes its place or its height while the list is held: a third line
     /// that comes or goes, an agent that closes, a new one, a question, one that is done.
     @MainActor
     func testEveryRowKeepsItsPlaceAndItsHeight() async throws {
-        let suite = "StillListTests.\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: suite)!
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
-        defer {
-            defaults.removePersistentDomain(forName: suite)
-            try? FileManager.default.removeItem(at: folder)
-        }
-        let model = SessionViewModel(settings: SettingsStore(defaults: defaults, computers: ComputerStore(defaults: defaults, secrets: InMemorySecretStore())),
-                                     cache: ConversationCache(directory: folder))
+        let (model, clean) = session()
+        defer { clean() }
         let now = Cards.Now(), hold = ListHold()
         now.agents = [agent("a"), agent("b", code: "all on main"), agent("c"), agent("d"), agent("e"), agent("f")]
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 400, height: 1200))

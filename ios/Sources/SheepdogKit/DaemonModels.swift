@@ -229,6 +229,12 @@ public struct Agent: Codable, Equatable, Identifiable, Sendable {
     public var call: VoiceCallOffer?
     /// The step it is at, while it works on its own list (feature `agent-plan`).
     public var plan: AgentPlan?
+    /// What it started that still runs (feature `agent-running`). Nil when nothing does.
+    public var running: RunningCounts?
+    /// What of it failed after the agent's last turn had ended. Nil for none.
+    public var failed: RunningCounts?
+    /// Its last turn stopped at this limit of its plan (feature `usage-limit`).
+    public var usageLimit: UsageLimit?
 
     public struct PullRequest: Codable, Equatable, Sendable {
         /// Its state in the daemon's words ("PR #12: checks running").
@@ -262,7 +268,8 @@ public struct Agent: Codable, Equatable, Identifiable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case alias, kind, name, state, journal, synthetic, spoken, cwd, title, attention, labels, terminal, sessions, project, call, plan
+        case alias, kind, name, state, journal, synthetic, spoken, cwd, title, attention, labels, terminal, sessions, project, call, plan, running, failed
+        case usageLimit = "usage_limit"
         case viewOnly = "view_only"
         case codeState = "code_state"
         case pullRequest = "pull_request"
@@ -305,7 +312,10 @@ public struct Agent: Codable, Equatable, Identifiable, Sendable {
         heldMessage: HeldMessage? = nil,
         project: ProjectTag? = nil,
         call: VoiceCallOffer? = nil,
-        plan: AgentPlan? = nil
+        plan: AgentPlan? = nil,
+        running: RunningCounts? = nil,
+        failed: RunningCounts? = nil,
+        usageLimit: UsageLimit? = nil
     ) {
         self.paneID = paneID
         self.alias = alias
@@ -335,6 +345,9 @@ public struct Agent: Codable, Equatable, Identifiable, Sendable {
         self.project = project
         self.call = call
         self.plan = plan
+        self.running = running
+        self.failed = failed
+        self.usageLimit = usageLimit
     }
 
     /// The one-line subtitle on a chip: the pending question wins, then an

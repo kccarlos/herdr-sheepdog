@@ -110,6 +110,8 @@ binary version.
   | `pending-edit` | the change a question is about: `edit` on a question, `GET /api/pending/{id}/edit`, `edit_hash` and `edit_seen` on an answer (*The edit*) | with `screen` |
   | `agent-later` | `POST /api/agents/{pane_id}/put-away` and `/later`; `put_away`, `later` and `back_from_later` in an `attention` (*Later and Put away*) | with `attention` |
   | `agent-plan` | `plan` on an agent of `/api/state`, `GET /api/agents/{pane_id}/plan` (*An agent's plan*) | with `screen` |
+  | `agent-running` | `running` on an agent of `/api/state`, `still_running` in an `attention` and in `attention_counts`, `GET /api/agents/{pane_id}/running`, the `agent.running` event (*What still runs*) | with `screen` |
+  | `usage-limit` | `usage_limit` on an agent of `/api/state` (*Stopped at a usage limit*) | with `screen` |
 
   A new optional part of the contract is a new feature, not a new
   protocol: a client uses it only when `bot-ready` lists it, and a
@@ -2242,6 +2244,102 @@ Nothing polls. The record is read when a client reads `/api/state` or the plan, 
 it, with the journal's own cursor: what is read for the plan is not read again for the journal
 (`Reader.Plan`). No event says that a step changed; clients see it with their next look at the state.
 
+### What still runs
+
+Feature `agent-running`. What an agent started and left running: a command in the
+background, or a sub-agent. Its turn can be over, and its `state` `done`, while a build or a
+test run goes on. An agent of `/api/state` has `running` only while something does:
+
+```text
+{"state": "done", "running": {"commands": 1, "agents": 2},
+ "attention": {"group": "done", "still_running": true, "unread": true, "...": "..."}}
+"attention_counts": {"needs_you": 0, "working": 2, "done_unread": 1, "still_running": 1}
+```
+
+- `state`, `attention.group` and the counts of before do not change, so an old client shows
+  what it always did. **`still_running` is for a client that knows the feature: list this agent
+  under Working**, and say what runs. It is there only when `group` is `done`, the agent is
+  not put away and it has no `usage_limit`. `unread` and Put away work as for any `done` agent.
+  `attention_counts.still_running` counts these agents; `working` leaves them out,
+  and `done_unread` still has the unread ones.
+- `running` is there in every state, also while the agent works or asks.
+- `failed`, `{"commands": 1, "agents": 0}` beside `running`, counts what failed after the agent's
+  last turn had ended; absent for none. A new turn sets it to none: the agent has seen it then.
+
+`GET /api/agents/{pane_id}/running` → `{"items": […]}`, device access, `403` for a phone shell
+that is switched off, `Cache-Control: no-store`. `items` is `[]` for an agent of which nothing
+is known.
+
+```text
+{"id": "b1qfxv8dm", "kind": "command", "title": "Water the beds", "state": "running",
+ "began": "2027-01-01T23:49:13Z", "output": "watering bed 1\nwatering bed 2"}
+{"id": "af5484a9374c25016", "kind": "agent", "title": "Count the seeds", "state": "done",
+ "began": "2027-01-01T23:48:07Z", "ended": "2027-01-01T23:48:15Z", "answer": "12 seeds"}
+```
+
+- `kind` is `command` or `agent`. `title` is one line of at most 120 letters, redacted: the
+  agent's own description, else the first line of the command. It can be empty.
+- `state` is `running`, `done`, `failed`, `stopped` (by the agent or the user) or `unknown`:
+  it does not run any more as far as anyone can say, and nobody wrote how it ended. `ended` is
+  absent for `running` and `unknown`; both times are absent when only a later line names the thing.
+- What runs comes first, the longest first, then what ended, the last first, then `unknown`. Of
+  what no longer runs there are the last 20.
+- `output` is there for a `command` that runs, failed or is `unknown`, for the first five of these in the list:
+  the last lines of its output file, redacted, at most 4 KB. `output_cut` says that there
+  was more before. It is absent when the file is gone or empty.
+- `answer` is a sub-agent's, once it ended: redacted, the first 4 KB, with `answer_cut` when there is more.
+- `?id=` gives one thing alone, a command then with its output whatever its state and with `command`, its
+  own words (redacted, at most 500 letters); `items` is `[]` when
+  it is not there any more.
+
+Only Claude Code is read, in the shapes recorded in `internal/workerlog/testdata/clauderunning`
+(2.1.358): `Bash` in the background, also when the user sent it there, `Monitor` (a `command`), and
+`Agent`. A sub-agent that is sent another message runs again, under the same `id`. What a sub-agent
+itself started is not listed. After `/clear` the record is a new one, so what was started before
+is not in the list, though Claude Code may still run it. Codex and the others have no list.
+
+**When something becomes `unknown`.** Claude Code writes an end for what ends by itself or is stopped, but not
+always: its own words are that some ends "leave no transcript marker". Silence is no proof of an end: a
+build can say nothing for an hour. So something is `running` until its end is written, unless
+
+- no Claude Code process that was there when it began has this session open any more. After `kill -9` no
+  end is written, and a command may even live on, where nobody hears of it. A session that is
+  resumed says itself that it does not know;
+- or it began 12 hours ago.
+
+The list is worked out from the record, Claude Code's own file about its process and the clock alone, so a restart of the
+daemon gives the same one. Of a record that the daemon did not follow from its beginning it reads
+the last 64 MB for this; after `/compact` Claude Code names again what runs, also what began before.
+
+**What counts as working.** What an agent left running holds "Keep the computer awake while agents
+work" and its plain finish ([push.md](push.md#plain-finishes)), both until it ends and for 15 minutes after the end of the
+turn at most: a server never ends. An agent that waits for an answer or was put away does not keep the
+computer awake. The row does not change at that moment. A question, an error, a stop and the finish of the user's own
+instruction are told at once. An agent that was put away stays away when something ends, unless it works
+again (Claude Code starts a turn when it hears of the end) or needs the user.
+
+`agent.running` (`commands`, `agents`, and `failed`, how many of both) on `/events` says that the numbers changed: with a change of
+the agent's state, when a client reads `/api/state`, and within about 5 s when something ends. What a
+working agent starts has no event of its own. Titles and output are never logged, and no model or voice gets them.
+
+### Stopped at a usage limit
+
+Feature `usage-limit`. An agent of `/api/state` whose last turn stopped at its plan's usage limit, or for want of credit, has
+
+```text
+"usage_limit": {"which": "session", "resets": "Jan 2, 3pm", "resets_at": "2027-01-02T23:00:00Z"}
+```
+
+- `which` is `session` (the 5 hours), `week`, `month` or `credit` (none is left), absent when the program did not say.
+- `resets` is the time in the program's own words. `resets_at` is an instant, there only when the
+  program gave a number, or a time with its zone: "3pm" alone is never guessed to be one. It is the first such moment after the
+  program wrote it; for `session` within 6 hours, else it is absent. Without it a client says "Usage limit" alone.
+- It goes when the agent works again, also when it did so while the daemon was down, not when the time has come: **nothing goes on by itself
+  after the reset**, and a client compares `resets_at` with its clock. The sentence of before (`last_result.stop_reason`, the journal's `error`) is unchanged.
+
+Samples of both, for the clients' tests: `internal/web/testdata/agentrunning`, which the
+daemon's own tests keep equal to what it sends.
+
 ## Attachments
 
 **`POST /api/agents/{pane_id}/attachments`** — a photo or file the user
@@ -2969,6 +3067,7 @@ device: this computer itself gets `403 proof_required`.
 | `POST /{id}/lead` | `{"how":"reopen"\|"fresh"}` | View |
 | `POST /{id}/settings` | `{"name"?,"at_once"?}` | View |
 | `POST /{id}/archive` | `{"on":true}` | View |
+| `POST /{id}/opened` | `{"ready_at"}`, as the Head had it | View with `opened`. For another `ready_at` nothing changes. An older daemon has no such route: `404` |
 | `POST /{id}/decisions/{n}` | `{"option":0}`, `{"text"}` or `{"dismiss":true}` | View; options count from 0 |
 | `POST /{id}/notes` | `{"text","pinned"?}` | View |
 | `POST /{id}/notes/{n}` | `{"pinned":true}` | View |
@@ -2984,7 +3083,7 @@ device: this computer itself gets `403 proof_required`.
   lead while `lead.state` is `gone`. `"unreadable":true`, else left out: the record could not be read, and
   the View is `500 record`. Each of these is left out when there is nothing to say: `open_decision`, the oldest open
   decision, which a list may answer in place; `say`, one sentence of the lead on where the project stands; `ready_at`,
-  when everything was done (absent while anything is open, waits or is on hold); `hold_until`, with `hold` `quota`, when
+  when everything was done (absent while anything is open, waits or is on hold); `opened`, true once the person opened it since `ready_at` on any of their devices (`head-opened.json`); `hold_until`, with `hold` `quota`, when
   the quota starts again if the program said so. `head-ready.json` and `head-quota.json` have the last two.
   `question_ids` and `results`, the number of threads with a result, are always there. Left out when empty: `asks`, who
   asks the oldest thing that needs the person (`title` is `""` for the `role` `lead`; without
@@ -2999,6 +3098,11 @@ device: this computer itself gets `403 proof_required`.
   message is taken back. `waiting.why` `message`: an unsent message of the person goes first. `stop` has the `roles`
   of the runs it names, run to `lead` or `thread`; while `done` is below `of`, Stop all still runs and its lists are not
   full. An event `included` has the number of reports in `count`.
+- **What an event knows**, each absent when it is not known and in every event of an older daemon: `text`, what the lead
+  wrote, and `answers`, the `n` of the `asked` it answers (`told`); `decision`, the `n` of the decision (`decision`,
+  `decided`); `by`, `owner`, the lead's run or the thread's own when its agent ended (`stopped`, `closed`); `device`, the
+  name of the device the person answered on (`decided`). Show them, and never take one for an approval. `events.json` has
+  the words of each row.
 - **The chat** goes over all leads, and over what a lead wrote before `/clear`. `line` is the number of the record times
   2^40 plus the line in it, and `id`, `ref` and `rev` begin with `<number>~`. A client needs to know neither. `more` is
   also true while an earlier record exists.
@@ -3010,7 +3114,8 @@ device: this computer itself gets `403 proof_required`.
   `{"id","role":"lead"|"thread","thread"?}`.
 - **`project.changed {project}`** in the event log: read the View again, at most once a second. It has no words,
   nor have `project.command` and `project.delivery`.
-- **A push** of the kind `project` has the project's id in `sheepdog.project` and the lead's pane in `pane_id`.
+- **A push** of the kind `project` has the project's id in `sheepdog.project` and the lead's pane in `pane_id`:
+  open the project; an app that does not know projects opens the lead. `push.json` is one.
 
 ## Voice calls
 

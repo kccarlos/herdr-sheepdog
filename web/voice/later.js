@@ -4,6 +4,8 @@
 
 import { esc } from '../static/markdown.js';
 import { openQuestions } from './approvals.js';
+import { runShort } from './background.js';
+import { limitLook } from './limit.js';
 import { clock, movedTo, nameOf, stateFor } from './model.js';
 import { avatar, icon, put } from './screens.js';
 
@@ -77,6 +79,9 @@ const PAGES = {
 export function movedPage(app, what, on = '', now = Date.now()) {
   const { title, none, foot } = PAGES[what];
   const since = (a) => {
+    const limit = limitLook(a, now);
+    if (limit) return limit.short;
+    if (runShort(a.running, true)) return 'Done, ' + runShort(a.running, true);
     const word = a.state === 'done' ? 'Done' : 'Idle', when = stateFor(a.state_since, now);
     return !when ? word : when === 'now' ? word + ' just now' : / min$/.test(when) ? `${word} ${when} ago` : `${word} since ${when}`;
   };

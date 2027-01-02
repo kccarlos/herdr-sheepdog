@@ -1,0 +1,14 @@
+{
+  "items": [
+    {
+      "id": "b1qfxv8dm",
+      "kind": "command",
+      "title": "Water the beds",
+      "state": "running",
+      "began": "2027-01-01T23:49:13Z",
+      "command": "./slow.sh 6",
+      "output": "watering bed 1\nwatering bed 2",
+      "output_cut": true
+    }
+  ]
+}
