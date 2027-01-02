@@ -349,7 +349,7 @@ extension DaemonClient {
         return try await folderReply(NewFolder.self, try request(encodedPath: "/api/folders", method: "POST", body: body))
     }
 
-    private func folderReply<T: Decodable>(_ type: T.Type, _ request: URLRequest) async throws -> T {
+    func folderReply<T: Decodable>(_ type: T.Type, _ request: URLRequest) async throws -> T {
         let (data, response) = try await perform(request)
         guard let http = response as? HTTPURLResponse else { throw DaemonError.malformed("no HTTP response") }
         if http.statusCode == 401 { throw DaemonError.unauthorized(endpoint: endpoint.display) }

@@ -7,12 +7,15 @@ public struct ProjectRefusal: LocalizedError, Equatable, Sendable {
     public var code: String
     public var message: String
     public var fix: String?
+    /// A new folder was asked for, and this one is there all the same.
+    public var folder: String?
 
-    public init(status: Int, code: String, message: String, fix: String? = nil) {
+    public init(status: Int, code: String, message: String, fix: String? = nil, folder: String? = nil) {
         self.status = status
         self.code = code
         self.message = message
         self.fix = fix
+        self.folder = folder
     }
 
     /// What happened, then what to do.
@@ -26,12 +29,12 @@ public struct ProjectRefusal: LocalizedError, Equatable, Sendable {
     public var isGone: Bool { ["unknown_project", "unknown_thread", "unknown_item"].contains(code) }
 
     /// Another folder is the way out: it stands at the folder.
-    public var isAboutFolder: Bool { ["folder", "folder_taken", "factory_running"].contains(code) }
+    public var isAboutFolder: Bool { ["folder", "folder_taken", "folder_exists", "factory_running"].contains(code) }
 
     init?(data: Data, status: Int) {
-        struct Body: Decodable { let code: String?, error: String?, fix: String? }
+        struct Body: Decodable { let code: String?, error: String?, fix: String?, folder: String? }
         guard let body = try? JSONDecoder().decode(Body.self, from: data), let code = body.code, !code.isEmpty else { return nil }
-        self.init(status: status, code: code, message: body.error ?? "", fix: body.fix)
+        self.init(status: status, code: code, message: body.error ?? "", fix: body.fix, folder: body.folder)
     }
 
     /// A failed act in words for where it was tapped. The daemon's refusals are sentences already, but
@@ -85,17 +88,22 @@ public struct ProjectStart: Equatable, Sendable {
     public var model: String
     public var effort: String
 
-    public init(folder: String, goal: String, name: String = "", kind: String = "", model: String = "", effort: String = "") {
+    /// `.new`: the computer makes the folder first.
+    public var use: ProjectFolders.Use
+
+    public init(folder: String, goal: String, name: String = "", kind: String = "", model: String = "", effort: String = "", use: ProjectFolders.Use = .free) {
         self.folder = folder
         self.goal = goal
         self.name = name
         self.kind = kind
         self.model = model
         self.effort = effort
+        self.use = use
     }
 
     var body: [String: Any] {
-        var body = ["folder": folder]
+        var body: [String: Any] = ["folder": folder]
+        if case let .new(parent, name) = use { body = ["new_folder": ["parent": parent, "name": name]] }
         for (key, value) in [("goal", goal), ("name", name), ("kind", kind), ("model", model), ("effort", effort)] where !value.trimmed.isEmpty {
             body[key] = value.trimmed
         }

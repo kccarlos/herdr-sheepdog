@@ -10,6 +10,8 @@ public enum Projects {
     public static let feature = "projects"
     /// A project can be made without a goal: its first message is the goal, and starts the lead.
     public static let optionalGoalFeature = "project-goal-optional"
+    /// A project can be made in a new folder (`ProjectNewFolder`).
+    public static let newFolderFeature = "project-new-folder"
     /// The most characters of a note, a goal and a name (`MaxNoteText`, `MaxWordsText`, `MaxName`).
     public static let noteLimit = 300, goalLimit = 4000, nameLimit = 40
     /// A list card shows the answers themselves up to this many.
