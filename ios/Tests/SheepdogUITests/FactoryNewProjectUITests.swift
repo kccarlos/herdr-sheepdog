@@ -65,11 +65,12 @@ final class FactoryNewProjectUITests: UITestCase {
         expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: newAgent)
         waitForExpectations(timeout: 5)
         XCTAssertEqual(newFactory.label, "New factory project")
+        XCTAssertFalse(app.buttons["new.project"].firstMatch.isEnabled, "this computer's Sheepdog is from before projects")
         let sheet = app.descendants(matching: .any)["factoryNewProject.sheet"].firstMatch
         tapMenuItem(app, menu: "toolbar.new", item: "new.factoryProject", until: sheet)
 
         // 2. An existing project cannot be picked, a folder without git is refused, and Start stays off.
-        let photosRow = app.buttons["photos, already a project: open it to give it a new goal"].firstMatch
+        let photosRow = app.buttons["photos, Already a factory project. Open it to give it a new goal."].firstMatch
         XCTAssertTrue(photosRow.waitForExistence(timeout: 10))
         XCTAssertFalse(photosRow.isEnabled, "existing project folder cannot be picked")
 
@@ -78,12 +79,12 @@ final class FactoryNewProjectUITests: UITestCase {
         XCTAssertFalse(startBtn.isEnabled, "Start disabled before folder and goal")
         XCTAssertTrue(app.staticTexts["Start turns on when a folder is picked."].exists)
 
-        tapWhenTappable(scrollToVisible(app, app.buttons["drafts, not a git repository"].firstMatch), "non-git folder")
+        tapWhenTappable(scrollToVisible(app, app.buttons["drafts, Not a git repository"].firstMatch), "non-git folder")
         XCTAssertTrue(app.staticTexts["This folder is not a git repository. Pick another folder, or make it one."].waitForExistence(timeout: 5))
         XCTAssertFalse(startBtn.isEnabled)
 
         tapWhenTappable(scrollToVisible(app, app.buttons["notes"].firstMatch), "notes git folder")
-        XCTAssertTrue(app.staticTexts["Start turns on when you say what you want."].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Start turns on when you say what you want to work on."].waitForExistence(timeout: 5))
         XCTAssertEqual(stub.checkBodies().count, 0, "nothing to check before there is something to start")
 
         // 3. A sentence is there: the checks run once by themselves, and only the failures show.
