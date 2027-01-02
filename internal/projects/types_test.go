@@ -51,17 +51,6 @@ type sentenceCase struct {
 	Sentence     string        `json:"sentence"`
 }
 
-func sample(t *testing.T, name string, to any) {
-	t.Helper()
-	b, err := os.ReadFile(filepath.Join("testdata", name))
-	if err == nil {
-		err = json.Unmarshal(b, to)
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-}
-
 // Guards against a field that is renamed, added or left out in the types or in
 // the samples alone: the Swift and JavaScript clients are tested with these
 // samples only, so they would go on reading what the daemon no longer sends.
