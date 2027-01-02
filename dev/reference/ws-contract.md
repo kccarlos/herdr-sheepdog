@@ -2708,7 +2708,7 @@ send it back:
 
 - `parents`, only without `parent` in the query, are the places to offer, the best first: where most folders of projects
   (archived ones too) and spaces are, then the project roots; never outside the roots, in a git repository, or where the
-  daemon may not write. `[]`: do not offer a new folder. Any other folder that `GET /api/folders` lists may be the `parent` too.
+  daemon may not write. `[]`: do not offer a new folder. Any other folder that `GET /api/folders` lists may be the `parent` too, but for one in a git repository (`409 in_repository`).
 - `name` of the answer is the project's name made fit: `/`, `\` and `:` become `-`, and `.`, `-`, `~` and spaces go from its
   start, `.`, `-` and spaces from its end. A name that is taken gets a number ("garden 2"); an empty folder without an open project is not taken.
   Without `name` in the query, `name`, `path` and `display` are left out. Nothing left of the name is `400 bad_name`.

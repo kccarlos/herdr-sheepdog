@@ -34,6 +34,7 @@ const (
 
 var (
 	errNoName = &folderError{http.StatusBadRequest, "bad_name", "a folder cannot be called that: the name needs a letter or a digit"}
+	errInRepo = &folderError{http.StatusConflict, "in_repository", "that place is inside a git repository"}
 )
 
 // cleanFolderName makes a project's name one that a folder can have, in any
@@ -180,6 +181,10 @@ func (s *Server) handleFolderNew(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = of.f.Close()
+	if inRepository(of.real) {
+		s.refuseFolder(w, errInRepo)
+		return
+	}
 	answer["parent"], answer["parent_display"] = of.real, displayPath(of.real)
 	if name := flow.CapRunes(flow.CleanText(q.Get("name")), projects.MaxName); name != "" {
 		if name = cleanFolderName(name); name == "" {
@@ -248,7 +253,7 @@ func (s *Server) makeProjectFolder(in newFolder) (projectFolder, error) {
 	}
 	s.projectFolders.mu.Lock()
 	defer s.projectFolders.mu.Unlock()
-	of, err := s.makeFolder(in.Parent, in.Name)
+	of, err := s.makeFolder(in.Parent, in.Name, true)
 	if of == nil {
 		return projectFolder{}, folderRefusal(err, "")
 	}

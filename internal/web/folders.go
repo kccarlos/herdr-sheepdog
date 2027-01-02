@@ -344,7 +344,7 @@ func (s *Server) handleFolderCreate(w http.ResponseWriter, r *http.Request) {
 		s.refuseFolder(w, errBadBody)
 		return
 	}
-	of, err := s.makeFolder(req.Parent, req.Name)
+	of, err := s.makeFolder(req.Parent, req.Name, false)
 	if err != nil {
 		s.refuseFolder(w, err)
 		return
@@ -354,8 +354,9 @@ func (s *Server) handleFolderCreate(w http.ResponseWriter, r *http.Request) {
 }
 
 // makeFolder makes the folder name in parent, which it returns (closed) once it
-// passed the rail, also with the error of the making.
-func (s *Server) makeFolder(parent, name string) (*openedFolder, error) {
+// passed the rail, also with the error of the making. noRepo refuses a parent in a
+// git repository.
+func (s *Server) makeFolder(parent, name string, noRepo bool) (*openedFolder, error) {
 	if !validFolderName(name) {
 		return nil, errBadName
 	}
@@ -368,6 +369,9 @@ func (s *Server) makeFolder(parent, name string) (*openedFolder, error) {
 		return nil, err
 	}
 	_ = of.f.Close()
+	if noRepo && inRepository(of.real) {
+		return nil, errInRepo
+	}
 	rel, err := filepath.Rel(of.root, filepath.Join(of.real, name))
 	if err != nil {
 		return nil, errOutside

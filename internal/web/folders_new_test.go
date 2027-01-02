@@ -403,3 +403,20 @@ func TestNewFolderOfTwoRequests(t *testing.T) {
 		})
 	}
 }
+
+// Guards against a folder in a repository when a client names the place itself:
+// only the proposals kept to it.
+func TestNewFolderNotInARepository(t *testing.T) {
+	f, _, root := newFolderFixture(t)
+	mkdirs(t, root, "mono/.git", "mono/apps", "tree/sub")
+	writeT(t, filepath.Join(root, "tree", ".git"), "gitdir: elsewhere")
+	for _, in := range []string{"mono", "mono/apps", "mono/.git", "tree/sub"} {
+		parent := filepath.Join(root, in)
+		if code, a := f.newFolder("name", "x", "parent", parent); code != http.StatusConflict || a.Reason != "in_repository" {
+			t.Errorf("asked for %s = %d %+v", in, code, a)
+		}
+		if code, body := f.makeIn(parent, "x", ""); code != http.StatusConflict || body["code"] != projects.CodeFolder || exists(filepath.Join(parent, "x")) {
+			t.Errorf("made in %s = %d %v", in, code, body)
+		}
+	}
+}
