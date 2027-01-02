@@ -247,6 +247,7 @@ func TestStopDuringAStartThatTheDaemonDidNotFinish(t *testing.T) {
 func TestFirstMessageAgainWhenTheLeadIsGone(t *testing.T) {
 	r := newRig(t)
 	r.unstarted()
+	r.tick(time.Second)
 	if _, err := r.say(firstWords); err != nil {
 		t.Fatal(err)
 	}
