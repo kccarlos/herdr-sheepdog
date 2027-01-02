@@ -279,7 +279,7 @@ func TestProjectWithoutAGoalStartsWithItsFirstMessage(t *testing.T) {
 		Features []string `json:"features"`
 	}
 	w.must(http.StatusOK, http.MethodGet, "/api/hello", nil, &hello)
-	if !slices.Contains(hello.Features, "project-goal-optional") || !slices.Contains(hello.Features, "project-suggest") {
+	if !slices.Contains(hello.Features, "project-goal-optional") || !slices.Contains(hello.Features, "project-suggest") || !slices.Contains(hello.Features, "project-thread-say") {
 		t.Errorf("hello lists %q", hello.Features)
 	}
 	var head projects.Head

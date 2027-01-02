@@ -750,6 +750,7 @@ func (s *Server) routeTable() ([]route, error) {
 		route{"POST /api/projects/{id}/notes/{n}", accessDevice, s.handleProjectAct(projects.ActNotePin)},
 		route{"DELETE /api/projects/{id}/notes/{n}", accessDevice, s.handleProjectAct(projects.ActNoteDelete)},
 		route{"POST /api/projects/{id}/threads/{t}/stop", accessDevice, s.handleProjectAct(projects.ActThreadStop)},
+		route{"POST /api/projects/{id}/threads/{t}/say", accessDevice, s.handleProjectAct(projects.ActThreadSay)},
 		route{"POST /api/projects/{id}/threads/{t}/close", accessDevice, s.handleProjectAct(projects.ActThreadClose)},
 		route{"GET /api/assistants", accessDevice, s.handleAssistants("read")},
 		route{"POST /api/assistants/open", accessDevice, s.handleAssistants("open")},

@@ -99,7 +99,7 @@ func (s *Server) features() []string {
 		f = append(f, wsproto.FeaturePlans)
 	}
 	if s.deps.Projects != nil {
-		f = append(f, wsproto.FeatureProjects, wsproto.FeatureProjectGoalOptional, wsproto.FeatureProjectSuggest)
+		f = append(f, wsproto.FeatureProjects, wsproto.FeatureProjectGoalOptional, wsproto.FeatureProjectSuggest, wsproto.FeatureProjectThreadSay)
 	}
 	if s.deps.Calls != nil {
 		f = append(f, wsproto.FeatureVoiceCall)

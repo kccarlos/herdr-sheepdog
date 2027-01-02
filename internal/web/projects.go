@@ -186,6 +186,7 @@ func projectAct(verb string, r *http.Request) (projects.Act, error) {
 		On      *bool  `json:"on"`
 		Option  *int   `json:"option"`
 		Text    string `json:"text"`
+		ID      string `json:"id"`
 		Dismiss bool   `json:"dismiss"`
 		Pinned  *bool  `json:"pinned"`
 
@@ -228,6 +229,10 @@ func projectAct(verb string, r *http.Request) (projects.Act, error) {
 		want = `{"items": ["s4"]}`
 		bad = bad || len(in.Items) == 0
 		act.Items = in.Items
+	case projects.ActThreadSay:
+		want = `{"id": "…", "text": "…"}`
+		bad = bad || in.ID == ""
+		act.ID, act.Text = in.ID, in.Text
 	case projects.ActNote:
 		want = `{"text": "…"}`
 		act.Text, act.On = in.Text, in.Pinned != nil && *in.Pinned

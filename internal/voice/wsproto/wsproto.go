@@ -148,6 +148,10 @@ const (
 	// ("suggestions" of a project and its route), and where a project stands in
 	// a list ("group"). Always with FeatureProjects.
 	FeatureProjectSuggest = "project-suggest"
+	// FeatureProjectThreadSay: the owner writes to a thread that ended, and it
+	// works again ("say", "said" and "earlier" of a thread and its route).
+	// Always with FeatureProjects.
+	FeatureProjectThreadSay = "project-thread-say"
 	// FeatureVoiceCall: a call put through to an agent's own voice: the call
 	// message, "call" on an agent of /api/state, POST
 	// /api/agents/{pane_id}/call, POST /api/call/end and voice_calls in

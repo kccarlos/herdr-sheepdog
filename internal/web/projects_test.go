@@ -158,8 +158,8 @@ func TestProjectOwnerRoutesNeedADevice(t *testing.T) {
 			refused("device "+`"`+dev+`"`, w)
 		}
 	}
-	if walked < 14 {
-		t.Errorf("walked only %d owner routes, the contract has 14", walked)
+	if walked < 16 {
+		t.Errorf("walked only %d owner routes, the contract has 16", walked)
 	}
 	if f.api.got != nil {
 		t.Errorf("the engine was asked: %v", f.api.got)
@@ -195,6 +195,7 @@ func TestProjectActs(t *testing.T) {
 		{"POST /p3k9/threads/t2/stop", `{}`, act(projects.Act{Verb: "thread_stop", Target: "t2"})},
 		{"POST /p3k9/threads/t2/close", `{}`, act(projects.Act{Verb: "thread_close", Target: "t2"})},
 		{"POST /p3k9/suggestions/2/start", `{"items":["s4","s5"]}`, act(projects.Act{Verb: "suggest_start", N: 2, Items: []string{"s4", "s5"}})},
+		{"POST /p3k9/threads/t2/say", `{"id":"m-1","text":"Go on","device":"x","told":true}`, act(projects.Act{Verb: "thread_say", Target: "t2", ID: "m-1", Text: "Go on"})},
 		// An act that is not said clearly is none: {} would end the archive, or unpin.
 		{"POST /p3k9/archive", `{}`, nil},
 		{"POST /p3k9/notes/2", `{}`, nil},
@@ -204,6 +205,8 @@ func TestProjectActs(t *testing.T) {
 		{"POST /p3k9/decisions/3", `{"option":0,"text":"Both"}`, nil},
 		{"POST /p3k9/suggestions/2/start", `{}`, nil},
 		{"POST /p3k9/suggestions/2/start", `{"items":"s4"}`, nil},
+		{"POST /p3k9/threads/t2/say", `{"text":"Go on"}`, nil}, // a repeat could not be told from a second message
+		{"POST /p3k9/threads/t2/say", `{"id":1,"text":"Go on"}`, nil},
 		{"POST /p3k9/say", `Go on`, nil},
 		{"POST ", `[]`, nil},
 	} {
@@ -228,7 +231,7 @@ func TestProjectActs(t *testing.T) {
 				head[k] = m[k]
 			}
 			answer = head
-		case strings.HasSuffix(path, "/say"):
+		case path == "/p3k9/say":
 			answer = map[string]any{"kind": "sent", "included": 2.0}
 		}
 		if code != want || !reflect.DeepEqual(body, answer) {
@@ -262,9 +265,9 @@ func TestProjectRefusals(t *testing.T) {
 	for i, c := range sample.Owner {
 		f.api.err = &factory.Refusal{Code: c.Body.Code, Why: c.Body.Error, Fix: c.Body.Fix}
 		want := raw[i].(map[string]any)["body"]
-		for _, route := range []string{"GET /p3k9", "GET /p3k9/chat", "GET /p3k9/chat/image?ref=x", "POST /p3k9/stop", "POST /p3k9/say"} {
+		for _, route := range []string{"GET /p3k9", "GET /p3k9/chat", "GET /p3k9/chat/image?ref=x", "POST /p3k9/stop", "POST /p3k9/say", "POST /p3k9/threads/t2/say"} {
 			method, path, _ := strings.Cut(route, " ")
-			if code, body := f.call(method, "/api/projects"+path, `{"text":"x"}`); code != c.Status || !reflect.DeepEqual(body, want) {
+			if code, body := f.call(method, "/api/projects"+path, `{"id":"m-1","text":"x"}`); code != c.Status || !reflect.DeepEqual(body, want) {
 				t.Errorf("%s with %s = %d %v, want %d %v", route, c.Body.Code, code, body, c.Status, want)
 			}
 		}
@@ -350,7 +353,7 @@ func TestProjectsInState(t *testing.T) {
 			t.Errorf("agent %s has the tag %+v", a.PaneID, a.Project)
 		}
 	}
-	if has := f.srv.features(); !slices.Contains(has, wsproto.FeatureProjects) || !slices.Contains(has, wsproto.FeatureProjectGoalOptional) || !slices.Contains(has, wsproto.FeatureProjectSuggest) {
+	if has := f.srv.features(); !slices.Contains(has, wsproto.FeatureProjects) || !slices.Contains(has, wsproto.FeatureProjectGoalOptional) || !slices.Contains(has, wsproto.FeatureProjectSuggest) || !slices.Contains(has, wsproto.FeatureProjectThreadSay) {
 		t.Error("a feature is not listed")
 	}
 	if resp := f.getJSON("/api/events?kinds=project", nil); resp != http.StatusOK {
