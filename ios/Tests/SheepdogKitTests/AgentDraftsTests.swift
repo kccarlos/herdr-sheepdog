@@ -18,6 +18,39 @@ final class AgentDraftsTests: XCTestCase {
         XCTAssertEqual(drafts.draft(computer: "work", agent: try agent("w1:p1", state: "working")).text, "Run the tests")
     }
 
+    /// Catches a first prompt that names a file which only another computer has.
+    func testAFileStaysWithItsComputer() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let drafts = AgentDrafts(file: file)
+        let mine = drafts.newAgent(computer: "work")
+        mine.text = "Look at"
+        mine.attach("/w/attachments/new/a.png", on: "work")
+        XCTAssertEqual(mine.text, "Look at /w/attachments/new/a.png ")
+
+        let same = drafts.newAgent(mine, for: "home")
+        XCTAssertTrue(same === mine, "the words go along")
+        XCTAssertEqual(same.text, "Look at ")
+        same.attach("/w/attachments/new/late.png", on: "work")
+        XCTAssertEqual(same.text, "Look at ", "an upload of the computer before came late")
+        same.attach("/h/attachments/new/b.png", on: "home")
+        XCTAssertEqual(same.text, "Look at /h/attachments/new/b.png ")
+        drafts.flush()
+        XCTAssertEqual(AgentDrafts(file: file).newAgent(computer: "work").text, "Look at ", "what is kept for work")
+        XCTAssertEqual(drafts.newAgent(computer: "work").text, "Look at ", "the sheet opens on work again")
+    }
+
+    /// Catches another computer's unsent words that never show, or that replace what was typed.
+    func testOnlyAnEmptyFieldShowsTheOtherComputersWords() {
+        let drafts = AgentDrafts()
+        drafts.newAgent(computer: "home").text = "Left at home"
+        let mine = drafts.newAgent(computer: "work")
+        XCTAssertEqual(drafts.newAgent(mine, for: "home").text, "Left at home")
+        mine.text = "Typed"
+        XCTAssertEqual(drafts.newAgent(mine, for: "home").text, "Typed")
+        XCTAssertEqual(drafts.newAgent(computer: "home").text, "Left at home")
+    }
+
     /// Catches a key without the pane or without the computer: pane ids repeat across computers.
     func testAgentsDoNotShareADraft() throws {
         let drafts = AgentDrafts()

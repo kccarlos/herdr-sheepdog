@@ -18,8 +18,12 @@ after it starts and then every 24 h (`update.Run`). `update.Pick` keeps plain `v
 release is found even when an app release is the newest overall. The answer goes to
 `<data_dir>/update-check.json`; a cache younger than a day is used as it is, so a daemon that
 restarts often asks GitHub at most once a day. A failed check keeps the last answer.
-`update.Compute` compares with the running version: a development build (`dev`) or a pseudo
-version never reports an update.
+`update.Compute` compares with the running version. A test build (`v0.2.31-12-g91fb033bb`, from
+`git describe`) counts as the release it is based on: 0.2.40 is offered to it, 0.2.31 is not. Go's own
+version of a build counts to the next patch (`v0.2.42-0.<time>-<commit>` comes after 0.2.41), so
+`update.Base` takes one off: 0.2.42 is offered to it. A build
+without a release version (`dev`, a commit, `v0.0.0-…`) never reports an update. This only offers:
+nothing is installed before `sheepdog update` or the Update button.
 
 `/api/state` has the result as `update` ([ws-contract.md](ws-contract.md)); `sheepdog status` reads
 it from there (from the cache when the daemon is down). Commands that end with a notice (`setup`,
@@ -42,7 +46,8 @@ nothing:
 - **homebrew**: `brew update`, then `brew upgrade kccarlos/tap/sheepdog`.
 - **herdr plugin**: `herdr plugin update --yes kccarlos.sheepdog` (without `--yes` herdr refuses a
   non-interactive stdin).
-- **source** and a development build: the steps are printed; nothing is installed.
+- **source**: the steps are printed; nothing is installed. The same for a build without a version
+  (`dev`), which cannot be compared. Another test build is replaced by a newer release.
 
 On macOS, Sheepdog.app is upgraded (`brew upgrade --cask kccarlos/tap/sheepdog-app`) only when
 `brew list --cask kccarlos/tap/sheepdog-app` succeeds; otherwise brew is not run for it. A failed

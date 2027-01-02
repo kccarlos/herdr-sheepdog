@@ -191,16 +191,18 @@ func TestInstallNowInstallsThenRestarts(t *testing.T) {
 		t.Errorf("failure: %+v", st)
 	}
 
-	// A source checkout gets the steps, not an install.
+	// A source checkout gets the steps, not an install, also for its test build.
 	root := t.TempDir()
 	for _, f := range []string{"go.mod", "herdr-plugin.toml"} {
 		_ = os.WriteFile(filepath.Join(root, f), nil, 0o644)
 	}
-	osExecutable = func() (string, error) { return filepath.Join(root, "bin", "sheepdog"), nil }
-	tr = update.NewTracker(t.TempDir(), "v0.1.0", "git pull", false)
-	tr.SetCache(update.Cache{Tag: "v0.2.0"})
-	if err := installNow(context.Background(), tr, trigger, note, io.Discard)(); err == nil || !strings.Contains(err.Error(), "git pull") {
-		t.Errorf("source checkout: %v", err)
+	for _, exe := range []string{filepath.Join(root, "bin", "sheepdog"), filepath.Join(root, "sheepdog")} { // make build, go build
+		osExecutable = func() (string, error) { return exe, nil }
+		tr = update.NewTracker(t.TempDir(), "v0.1.0-12-g91fb033bb", installHow(), false)
+		tr.SetCache(update.Cache{Tag: "v0.2.0"})
+		if err := installNow(context.Background(), tr, trigger, note, io.Discard)(); err == nil || !strings.Contains(err.Error(), "git -C "+root+" pull") || tr.Status().CanInstall {
+			t.Errorf("source checkout, %s: %v", exe, err)
+		}
 	}
 }
 

@@ -215,8 +215,19 @@ struct ShellWindowMenu: View, Equatable {
 indirect enum MenuEntry<Item: Equatable>: Equatable {
     case button(Item, title: String, image: String?, id: String? = nil, enabled: Bool = true, destructive: Bool = false, subtitle: String? = nil,
                 spoken: String? = nil)
+    /// One of several, with a tick at the chosen one.
+    case choice(Item, title: String, subtitle: String? = nil, chosen: Bool, enabled: Bool = true, id: String? = nil)
     case divider
     case submenu(title: String, image: String, [MenuEntry])
+}
+
+private final class MenuButton: UIButton {
+    var opensAtEnd = false
+
+    override func menuAttachmentPoint(for configuration: UIContextMenuConfiguration) -> CGPoint {
+        guard opensAtEnd else { return super.menuAttachmentPoint(for: configuration) }
+        return CGPoint(x: effectiveUserInterfaceLayoutDirection == .rightToLeft ? bounds.minX : bounds.maxX, y: bounds.maxY)
+    }
 }
 
 /// A bar button with a menu: the main screen's + and ⋯, the voice capsule, the ⋯ of a window
@@ -243,6 +254,8 @@ struct BarMenuButton<Item: Equatable>: UIViewRepresentable {
     var pointSize: CGFloat?
     var weight: UIImage.SymbolWeight = .regular
     var order: UIContextMenuConfiguration.ElementOrder = .automatic
+    /// The menu opens at the end of a wide row, by the value that it changes.
+    var opensAtEnd = false
     let perform: (Item) -> Void
 
     final class Coordinator {
@@ -264,7 +277,8 @@ struct BarMenuButton<Item: Equatable>: UIViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> UIButton {
-        let button = UIButton(type: .system)
+        let button = MenuButton(type: .system)
+        button.opensAtEnd = opensAtEnd
         button.setImage(image.flatMap { UIImage(systemName: $0) }, for: .normal)
         let symbol = pointSize.map { UIImage.SymbolConfiguration(pointSize: $0, weight: weight) } ?? UIImage.SymbolConfiguration(textStyle: .body)
         button.setPreferredSymbolConfiguration(symbol, forImageIn: .normal)
@@ -288,6 +302,8 @@ struct BarMenuButton<Item: Equatable>: UIViewRepresentable {
 
     func updateUIView(_ button: UIButton, context: Context) {
         if button.accessibilityLabel != label { button.accessibilityLabel = label } // the voice's name can change
+        if button.accessibilityHint != hint { button.accessibilityHint = hint }
+        if button.isEnabled != context.environment.isEnabled { button.isEnabled = context.environment.isEnabled }
         context.coordinator.update(button, entries: entries, title: title, perform: perform)
     }
 
@@ -304,6 +320,10 @@ struct BarMenuButton<Item: Equatable>: UIViewRepresentable {
                 action.accessibilityIdentifier = id
                 action.subtitle = subtitle
                 action.accessibilityLabel = spoken
+                sections[sections.count - 1].append(action)
+            case let .choice(item, title, subtitle, chosen, enabled, id):
+                let action = UIAction(title: title, subtitle: subtitle, attributes: enabled ? [] : .disabled, state: chosen ? .on : .off) { _ in perform(item) }
+                action.accessibilityIdentifier = id
                 sections[sections.count - 1].append(action)
             case .divider:
                 sections.append([])

@@ -39,6 +39,7 @@ type entry struct {
 	// late are notices found while the records were read; the first look sends them.
 	late      []Notice
 	fresh     bool // a fresh lead is being started
+	begins    bool // the first message is starting the lead
 	answering map[int64]bool
 	doing     map[string]chan struct{} // commands that run now
 	working   bool
@@ -246,6 +247,9 @@ func (e *Engine) recover(en *entry, p *Project) error {
 			}
 		}
 	}
+	if p.notStarted() && p.Hold != "" { // the owner stopped a start that the end of the daemon undid
+		p.Hold, p.HoldSince, p.Stop, changed = "", nil, nil, true
+	}
 	work := len(p.Queue) > 0
 	for i := range p.Runs {
 		r := &p.Runs[i]
@@ -253,14 +257,14 @@ func (e *Engine) recover(en *entry, p *Project) error {
 			p.fail(r, "Sheepdog stopped while it was starting.", e.now())
 			changed, work = true, true
 		}
-		if isOpen(r.Phase) {
+		if isOpen(r.Phase) && !p.notStarted() {
 			work = true
 		}
 	}
 	// The lead's last turn may have been that of a wake whose end nobody was told of.
 	for _, d := range p.Deliveries {
 		if r := p.run(d.To); r != nil && r.Role == RoleLead {
-			en.wake = d.Wake && d.State == DeliverySent && !p.Words[len(p.Words)-1].At.After(d.At)
+			en.wake = d.Wake && d.State == DeliverySent && !p.wrote().After(d.At)
 		}
 	}
 	if p.Stop != nil && p.Stop.Done < p.Stop.Of { // nobody goes on with it
@@ -360,6 +364,10 @@ func (p *Project) lead() *Run {
 	}
 	return out
 }
+
+// notStarted: the owner has said nothing yet. The lead is in the record, without
+// a terminal.
+func (p *Project) notStarted() bool { return len(p.Words) == 0 && p.Goal == "" }
 
 func leadNumber(run string) int {
 	n, _ := strconv.Atoi(strings.TrimPrefix(run, "l"))

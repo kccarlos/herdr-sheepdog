@@ -13,6 +13,9 @@ import (
 // a ref say which record they are of: its number counts from 1, the oldest first.
 const lineBits = 40
 
+// revNone is the rev of a chat without any record: the next one begins anew.
+const revNone = "0~"
+
 var (
 	reReports = regexp.MustCompile(`^(\d+) reports?\. `)
 	reUnsure  = regexp.MustCompile(`^(?:Message #\d+ may not have reached you\. )+Run status\. ?`)
@@ -53,6 +56,9 @@ func (e *Engine) Chat(ctx context.Context, id string, q workerlog.ChatQuery) (wo
 	p, err := e.get(id)
 	if err != nil {
 		return workerlog.ChatPage{}, err
+	}
+	if p.notStarted() {
+		return workerlog.ChatPage{Rev: revNone, Items: []workerlog.ChatItem{}, Reset: q.Rev != "" && q.Rev != revNone}, nil
 	}
 	records := p.chatRecords()
 	no := len(records)

@@ -67,7 +67,7 @@ type sentenceCase struct {
 func TestSamplesAreTheTypes(t *testing.T) {
 	var codes refusals
 	samples := map[string]any{
-		"head.json": &Head{}, "head-quota.json": &Head{}, "head-ready.json": &Head{}, "head-opened.json": &Head{}, "view.json": &View{}, "view-stopped.json": &View{},
+		"head.json": &Head{}, "head-quota.json": &Head{}, "head-ready.json": &Head{}, "head-opened.json": &Head{}, "view.json": &View{}, "view-stopped.json": &View{}, "view-not-started.json": &View{},
 		"refusals.json": &codes, "chat.json": &[]chatCase{}, "rows.json": &[]rowsCase{}, "sentences.json": &[]sentenceCase{},
 		"events.json": &[]eventCase{}, "push.json": &map[string]any{}, // internal/push has its test
 	}

@@ -37,6 +37,8 @@ final class StubDaemon {
     /// Holds the answers to requests whose path ends so, until `releaseHeld()`. Set it before the app asks.
     var holdSuffix: String?
     private var held: [() -> Void] = []
+    /// Requests whose path ends so are done, but their answer is lost on the way.
+    var lostSuffix: String?
     func releaseHeld() {
         queue.async { [self] in
             holdSuffix = nil
@@ -310,6 +312,7 @@ final class StubDaemon {
             method == "POST" ? postDelay : 0
         }
         let send = { connection.send(content: reply, completion: .contentProcessed { _ in connection.cancel() }) }
+        if let lostSuffix, path.hasSuffix(lostSuffix) { return connection.cancel() }
         if let holdSuffix, path.hasSuffix(holdSuffix) { return held.append(send) }
         queue.asyncAfter(deadline: .now() + delay, execute: send)
     }

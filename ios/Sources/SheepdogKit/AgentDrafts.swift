@@ -16,12 +16,32 @@ public final class PromptDraft {
 
     public init() {}
 
+    /// New agent's words: the computer that keeps them, and the one they are written for now.
+    @ObservationIgnored fileprivate var home: String?
+    @ObservationIgnored public fileprivate(set) var target: String?
+
+    /// A file that was uploaded to `computer`. It may come when the words are for another one, which does
+    /// not have it.
+    public func attach(_ path: String, on computer: String) {
+        if computer == target { text = Attachments.inserting(path, into: text) }
+    }
+
+    /// The words are for `computer` from now on. The files of the one before are not there.
+    fileprivate func write(for computer: String?) {
+        guard computer != target else { return }
+        target = computer
+        text = Attachments.withoutNewUploads(text)
+    }
+
     /// What was in the field before a waiting message came into it to be changed.
     @ObservationIgnored private var aside: String?
     public var isEditing: Bool { aside != nil }
 
     /// What the file may keep: never words that are on their way, nor a message `AgentOutboxes` has.
-    var kept: String { aside ?? (onTheWay.contains(text.trimmed) ? "" : text) }
+    var kept: String {
+        let words = aside ?? (onTheWay.contains(text.trimmed) ? "" : text)
+        return target == home ? words : Attachments.withoutNewUploads(words)
+    }
 
     /// A waiting message's words come into the field. What was there is put aside.
     public func beginEdit(_ words: String) {
@@ -148,8 +168,20 @@ public final class AgentDrafts {
     }
 
     /// New agent's first prompt for this computer.
+    /// If it was last written for another one, the files that only that one has go.
     public func newAgent(computer: String) -> PromptDraft {
-        draft(at: Place(computer: computer, paneID: ""), firstSeen: nil)
+        let draft = self.draft(at: Place(computer: computer, paneID: ""), firstSeen: nil)
+        if draft.home == nil { (draft.home, draft.target) = (computer, computer) }
+        draft.write(for: computer)
+        return draft
+    }
+
+    /// New agent goes on for another computer. The words stay; only an empty field shows what was left
+    /// unsent for that one.
+    public func newAgent(_ draft: PromptDraft, for computer: String?) -> PromptDraft {
+        draft.write(for: computer)
+        if let computer, draft.text.trimmed.isEmpty { return newAgent(computer: computer) }
+        return draft
     }
 
     /// The unsent words to a project's lead. They are the project's: a fresh lead keeps them.

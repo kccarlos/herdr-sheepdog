@@ -114,6 +114,7 @@ extension SessionViewModel {
             PushCoordinator.shared.computerCameOnline(id: pairedID, endpoint: self.endpoints[id])
         }
         offline.watch(model)
+        model.onFacts = { [weak self] in if self?.demo == nil { self?.starts.said($0, by: id) } }
         model.onQuestionsChanged = { [weak self] closed in if self?.demo == nil { self?.onQuestionsChanged?(id, closed) } }
         return model
     }

@@ -322,7 +322,7 @@ final class RedesignShotsUITests: UITestCase {
         let goalField = scrollToVisible(app, app.descendants(matching: .any)["factoryNewProject.goal"].firstMatch)
         typeWhenFocused(goalField, "Tag and search saved links")
         // Dismiss the software keyboard so the failed check is visible.
-        app.navigationBars["New project"].firstMatch.tap()
+        app.navigationBars["New factory project"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Check again"].waitForExistence(timeout: 10))
         _ = scrollToVisible(app, app.buttons["factoryNewProject.start"].firstMatch)
         sleep(1)

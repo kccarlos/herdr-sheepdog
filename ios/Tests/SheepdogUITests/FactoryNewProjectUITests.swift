@@ -64,12 +64,13 @@ final class FactoryNewProjectUITests: UITestCase {
         // No voice session has started: the daemon's features come from /api/hello.
         expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: newAgent)
         waitForExpectations(timeout: 5)
-        XCTAssertEqual(newFactory.label, "New factory project")
+        XCTAssertEqual(newFactory.label, "New factory project, Agree on a plan, then agents build it.")
+        XCTAssertFalse(app.buttons["new.project"].firstMatch.isEnabled, "this computer's Sheepdog is from before projects")
         let sheet = app.descendants(matching: .any)["factoryNewProject.sheet"].firstMatch
         tapMenuItem(app, menu: "toolbar.new", item: "new.factoryProject", until: sheet)
 
         // 2. An existing project cannot be picked, a folder without git is refused, and Start stays off.
-        let photosRow = app.buttons["photos, already a project: open it to give it a new goal"].firstMatch
+        let photosRow = app.buttons["photos, Already a factory project. Open it to give it a new goal."].firstMatch
         XCTAssertTrue(photosRow.waitForExistence(timeout: 10))
         XCTAssertFalse(photosRow.isEnabled, "existing project folder cannot be picked")
 
@@ -78,12 +79,12 @@ final class FactoryNewProjectUITests: UITestCase {
         XCTAssertFalse(startBtn.isEnabled, "Start disabled before folder and goal")
         XCTAssertTrue(app.staticTexts["Start turns on when a folder is picked."].exists)
 
-        tapWhenTappable(scrollToVisible(app, app.buttons["drafts, not a git repository"].firstMatch), "non-git folder")
+        tapWhenTappable(scrollToVisible(app, app.buttons["drafts, Not a git repository"].firstMatch), "non-git folder")
         XCTAssertTrue(app.staticTexts["This folder is not a git repository. Pick another folder, or make it one."].waitForExistence(timeout: 5))
         XCTAssertFalse(startBtn.isEnabled)
 
         tapWhenTappable(scrollToVisible(app, app.buttons["notes"].firstMatch), "notes git folder")
-        XCTAssertTrue(app.staticTexts["Start turns on when you say what you want."].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Start turns on when you say what you want to work on."].waitForExistence(timeout: 5))
         XCTAssertEqual(stub.checkBodies().count, 0, "nothing to check before there is something to start")
 
         // 3. A sentence is there: the checks run once by themselves, and only the failures show.
@@ -180,7 +181,7 @@ final class FactoryNewProjectUITests: UITestCase {
     func testFailedChecksAndStartShowAboveTheKeyboard() throws {
         let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: "[]"))
         stub.helloFeatures = ["agent-actions"]
-        stub.spacesError = (401, #"{"error":"unauthorized"}"#)
+        stub.spacesError = (502, #"{"error":"herdr does not answer"}"#)
         stub.spacesJSON = Self.spacesWithMixedFolders
         stub.checkHandler = { _ in (200, Self.failingChecks) }
         let host = try stub.start(); defer { stub.stop() }
@@ -201,7 +202,7 @@ final class FactoryNewProjectUITests: UITestCase {
         let sheet = app.descendants(matching: .any)["factoryNewProject.sheet"].firstMatch
         tapMenuItem(app, menu: "toolbar.new", item: "new.factoryProject", until: sheet)
         XCTAssertTrue(app.staticTexts["An agent, the coordinator, talks it over with you. Then it plans the tasks, and other agents build and review them."].exists)
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'turned this phone down'")).firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'herdr cannot be reached on Work Mac'")).firstMatch.waitForExistence(timeout: 10))
         stub.spacesError = nil
         tapWhenTappable(app.buttons["Try again"].firstMatch, "Try again (folders)")
         tapWhenTappable(scrollToVisible(app, app.buttons["notes"].firstMatch), "notes git folder")

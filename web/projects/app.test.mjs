@@ -244,6 +244,77 @@ test('a question about a change names it, and shows all of it', async (t) => {
   assert.equal(to, '/voice#agent/lead-pa/term');
 });
 
+const empty = (more) => ({ ...JSON.parse(readFileSync(new URL('../../internal/projects/testdata/view-not-started.json', import.meta.url), 'utf8')), id: 'pa', draft: undefined, ...more });
+
+// Catches: a form that still wants a goal, or sends an empty one, which an older daemon would refuse in other words.
+test('a folder is enough to create a project, and a goal goes along when there is one', async (t) => {
+  const net = { views: [project('pb')], answer: () => [201, empty()] };
+  const page = await boot(t, net, '#new');
+  location.replace = () => {};
+  page.els.folder.value = '/g';
+  const create = async () => { page.els.new.on.submit({ preventDefault() {} }); await page.settle(); };
+  await create();
+  assert.equal(page.els.start.textContent, 'Create');
+  page.els.goal.value = 'Move it';
+  page.els.goal.on.input({});
+  assert.equal(page.els.start.textContent, 'Start');
+  page.els.kind.value = 'claude';
+  await create();
+  assert.deepEqual(net.posts.map(([path, { folder, goal }]) => [path, folder, goal]), [['/api/projects', '/g', undefined], ['/api/projects', '/g', 'Move it']]);
+});
+
+// Catches: a starter that sends other words than the app, or twice.
+test('a starter goes once, as an ordinary first message', async (t) => {
+  let done;
+  const net = { views: [empty()], answer: () => new Promise((r) => { done = r; }) };
+  const page = await boot(t, net, '#pa');
+  await page.tick();
+  const ns = [...page.chat().matchAll(/data-act="starter" data-n="(\d)"/g)].map((m) => m[1]);
+  assert.match(page.chat(), /Pick up recent work[^]*Make a plan/);
+  page.press({ act: 'starter', n: ns[1] });
+  page.press({ act: 'starter', n: ns[0] });
+  await page.settle();
+  assert.deepEqual(net.posts, [['/api/projects/pa/say', { text: 'Help me plan this project. Look at the folder and change nothing, then ask me what you need to know, one question at a time.' }]]);
+  assert.doesNotMatch(page.chat(), /data-act="starter"/);
+  done([200, { kind: 'held', included: 0, started: true }]);
+});
+
+// Catches: a first message that is gone after its lead did not start, here or on a page that is opened later.
+test('a first message whose lead did not start can be sent again, also from a page that did not write it', async (t) => {
+  const net = { views: [empty()], answer: () => { net.views = [empty({ draft: 'Move it' })]; return [502, { code: 'start_failed', error: 'The terminal did not open.' }]; } };
+  const page = await boot(t, net, '#pa');
+  await page.tick();
+  assert.match(page.chat(), /Your first message starts an agent in garden on Mac\./);
+  page.type('Move it');
+  page.send();
+  await page.settle();
+  await page.news();
+  await page.tick();
+  assert.equal(page.chat().match(/Move it/g).length, 1);
+  assert.match(page.chat(), /Not sent\. The terminal did not open\.[^]*Try again/);
+
+  const began = empty({ not_started: undefined, goal: 'Move it', line: 'The lead is starting', line_kind: 'working', lead: { ...sample.lead, state: 'starting' } });
+  const waits = net.views;
+  net.views = [began]; // sent again from the phone
+  await page.news();
+  await page.tick();
+  assert.equal(page.chat().match(/Move it/g).length, 1);
+  assert.doesNotMatch(page.chat(), /Not sent/);
+  net.views = waits;
+
+  const later = await boot(t, net, '#pa');
+  await later.tick();
+  assert.equal(later.chat().match(/Move it/g).length, 1);
+  net.answer = () => { net.views = [began]; return [200, { kind: 'held', included: 0, started: true }]; };
+  const n = /data-act="again" data-n="(\d+)"/.exec(later.chat())[1];
+  later.press({ act: 'again', n });
+  await later.settle();
+  await later.tick();
+  assert.deepEqual(net.posts, [['/api/projects/pa/say', { text: 'Move it' }]]);
+  assert.equal(later.chat().match(/Move it/g).length, 1);
+  assert.doesNotMatch(later.chat(), /Not sent/);
+});
+
 // Catches a result that looks read on every device because a tab stood open, and one that stays new after you read it.
 test('a result counts as opened once somebody is there, and only the one that was on the screen', async (t) => {
   const ready = (at, more) => project('pa', { line: 'Ready · 1 result', line_kind: 'ready', ready_at: at, ...more });
