@@ -38,3 +38,8 @@ test('with large text in a narrow window names take the whole line, and the focu
   assert.match(css, /^\.s-starting \.track \{ stroke: var\(--muted\)/m);
   assert.match(css, /^\.begin h2 \{ color: var\(--fg\)/m);
 });
+
+// Catches: the path of a new folder that runs out of a narrow window or of large text, so that nobody sees its end.
+test('the line with the path of a new folder breaks anywhere', () => {
+  assert.match(read('./style.css'), /^\.small-note \{[^}]*overflow-wrap: anywhere/m);
+});

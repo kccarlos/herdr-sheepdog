@@ -275,10 +275,10 @@ export function menuHTML(view) {
     + `<div>${view.not_started ? '' : item('fresh', 'restart', 'Start a fresh lead')}<a href="${projectHref(view.id)}/settings">${glyph('sliders')}<span class="grow">Project settings</span></a>${item('archive', 'box', 'Archive')}</div>`;
 }
 
-/** The folders a project can start in, as options: what is open in herdr first. fresh: a new one can be made. */
+/** The folders a project can start in, as options: what is open in herdr first. fresh: a new one can be made; words say why not. */
 export function folderOptions(places, fresh = false) {
   const option = ({ path, why }) => `<option value="${esc(path)}"${why ? ' disabled' : ''}>${esc(short(path) + (why ? ` (${why})` : ''))}</option>`;
-  return '<option value="">Choose a folder</option>' + (fresh ? '<option value="+">New folder</option>' : '') + places.filter((p) => !p.why).map(option).join('') + '<option value="/">Another folder…</option>' + places.filter((p) => p.why).map(option).join('');
+  return '<option value="">Choose a folder</option>' + (fresh ? `<option value="+"${fresh === true ? '' : ' disabled'}>New folder${fresh === true ? '' : ` (${esc(fresh)})`}</option>` : '') + places.filter((p) => !p.why).map(option).join('') + '<option value="/">Another folder…</option>' + places.filter((p) => p.why).map(option).join('');
 }
 /** The folders of /api/spaces, each with why no project can start there. */
 export function foldersOf(got, heads = [], factory = []) {
@@ -292,7 +292,7 @@ export function guessFolder(places, name, used) {
 }
 
 /** The words below a new folder. spot: what the computer said it would be, for this name. */
-export const newFolderWords = (name, spot) => (!name ? 'Give the project a name. The folder gets the same.' : spot?.path ? `Sheepdog makes the folder ${spot.display}.` : spot?.error ? sentence(spot.error) : 'Looking for a place…');
+export const newFolderWords = (name, spot) => (!name ? 'Give the project a name. The folder gets the same.' : spot?.path ? (spot.exists ? `Sheepdog uses the folder ${spot.display}, which is empty.` : `Sheepdog makes the folder ${spot.display}.`) : spot?.error ? sentence(spot.error) : 'Looking for a place…');
 
 /** At which field of the form a refusal stands. */
 export const fieldOfRefusal = (code) => ({ folder: 'folder', folder_taken: 'folder', folder_exists: 'folder', factory_running: 'folder', not_kind: 'more' }[code] || 'goal');

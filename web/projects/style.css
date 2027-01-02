@@ -335,7 +335,7 @@ details.quiet { display: block; }
 .refused { display: flex; gap: 10px; padding: 0 4px; font-size: .9375rem; line-height: 1.25rem; }
 .refused:empty { display: none; }
 .refused .t { font-weight: 600; }
-.small-note { padding: 0 4px; font-size: .8125rem; line-height: 1.125rem; }
+.small-note { padding: 0 4px; font-size: .8125rem; line-height: 1.125rem; overflow-wrap: anywhere; }
 #more { padding: 0 4px; }
 #more > summary { margin-block: -8px; gap: 0; white-space: pre-wrap; }
 .set-to { color: var(--fg); font-weight: 400; }

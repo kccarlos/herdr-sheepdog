@@ -290,6 +290,19 @@ test('the folder used last is the guess only while there is no name, or nowhere 
   }
 });
 
+// Catches: New folder that is gone without a word, or a name that asks for one where none can be made; "makes" for a folder that is there.
+test('without a place New folder says why, and an empty folder is used', async (t) => {
+  const net = { views: [project('pb')], folders: [], spot: () => [200, { parents: [], why: 'No project folder is set' }] };
+  let page = await boot(t, net, '#new');
+  await form(page).name('Garden');
+  assert.match(page.els.folder.innerHTML, /value="\+" disabled>New folder \(No project folder is set\)</);
+  assert.equal(page.els.folder.value, '');
+  net.spot = (q) => [200, q.get('name') ? { parent: '/g', name: 'Garden', path: '/g/Garden', display: '~/g/Garden', exists: true } : { parents: [{ path: '/g', display: '~/g' }], parent: '/g' }];
+  page = await boot(t, net, '#new');
+  await form(page).name('Garden');
+  assert.equal(page.els['folder-made'].textContent, 'Sheepdog uses the folder ~/g/Garden, which is empty.');
+});
+
 // Catches: a name alone that is not enough; a folder that is made without having been shown; a free folder that is passed over.
 test('a name is enough: the page shows the new folder and asks for exactly that', async (t) => {
   const net = { views: [project('pb')], folders: ['/g/docs-site'], spot: spotOf(['Garden']), answer: () => [201, empty()] };
@@ -331,14 +344,58 @@ test('pressed again it is the same folder, also after a failed start', async (t)
   taken.push('Garden'); // it was made all the same
   net.answer = () => [502, { code: 'start_failed', error: 'claude did not start.', folder: '/g/Garden' }];
   await f.create();
-  net.answer = () => [409, { code: 'folder_exists', error: 'There is already something at ~/g/Garden.' }];
+  net.answer = () => [409, { code: 'folder_exists', error: 'The name Garden is taken now in ~/g.', fix: 'Sheepdog proposes Garden 2 instead.' }];
   await f.create();
   assert.deepEqual(net.posts.map(([, b]) => b.new_folder?.name || b.folder), ['Garden', 'Garden', '/g/Garden']);
   page.els.folder.value = '+';
   page.els.folder.on.change({});
   await f.create();
-  assert.match(page.els['folder-error'].innerHTML, /already something at/);
+  assert.match(page.els['folder-error'].innerHTML, /Sheepdog proposes Garden 2 instead/);
   assert.equal(page.els['folder-made'].textContent, 'Sheepdog makes the folder ~/g/Garden 2.');
+});
+
+// Catches: a second project when the form was left, or the name typed anew, before the second press.
+test('a press without an answer is asked for again under the same folder, however the form came back', async (t) => {
+  for (const back of [async (page) => { await page.open(''); await page.open('new'); }, async (page, f) => { await f.name('Garde'); await f.name('Garden'); }]) {
+    const taken = [], keys = [], net = { views: [project('pb')], folders: [], spot: spotOf(taken), answer: () => Promise.reject(new Error('gone')) };
+    const page = await boot(t, net, '#new'), f = form(page), sends = globalThis.fetch;
+    location.replace = () => {};
+    globalThis.fetch = (url, init) => { if (url === '/api/projects' && init.method) keys.push(init.headers['Idempotency-Key']); return sends(url, init); };
+    await f.name('Garden');
+    await f.create();
+    taken.push('Garden'); // it was made all the same
+    await back(page, f);
+    assert.equal(page.els['folder-made'].textContent, 'Sheepdog makes the folder ~/g/Garden.');
+    net.answer = () => [201, empty()];
+    await f.create();
+    assert.deepEqual(net.posts.map(([, b]) => b.new_folder?.name), ['Garden', 'Garden']);
+    assert.equal(keys[0], keys[1]);
+  }
+});
+
+// Catches: the question of the typing that overtakes the one of the press, on a slow network.
+test('Create pressed before the typing paused asks once and goes on', async (t) => {
+  const net = { views: [project('pb')], folders: [], spot: spotOf([]), answer: () => [201, empty()] };
+  const page = await boot(t, net, '#new'), f = form(page), sends = globalThis.fetch;
+  location.replace = () => {};
+  globalThis.fetch = async (url, init) => { if (String(url).includes('name=')) await turns(5); return sends(url, init); };
+  page.els.name.value = 'Garden';
+  page.els.name.on.input({});
+  await f.create();
+  assert.deepEqual([net.spots, net.posts.map(([, b]) => b.new_folder?.name), page.els['folder-error'].innerHTML], [2, ['Garden'], '']); // one of them for the places
+});
+
+// Catches: a keyboard that stands nowhere after a refusal, so that Enter does nothing.
+test('a refused start gives the focus back', async (t) => {
+  const net = { views: [project('pb')], folders: [], spot: spotOf([]), answer: () => Promise.reject(new Error('gone')) };
+  const page = await boot(t, net, '#new'), f = form(page);
+  await f.name('Garden');
+  document.activeElement = page.els.start;
+  await f.create();
+  assert.equal(net.focused.at(-1)[0], 'start');
+  await f.name('..');
+  await f.create();
+  assert.equal(net.focused.at(-1)[0], 'name');
 });
 
 test('the form that is opened by its address has the focus in Name once it can be seen', async (t) => {

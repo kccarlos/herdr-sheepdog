@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/factory"
@@ -64,8 +65,9 @@ func newFolderFixture(t *testing.T) (*projectFixture, *makingProjects, string) {
 }
 
 type newFolderAnswer struct {
-	Parent, Name, Path, Display, Reason string
-	Parents                             []struct{ Path, Display string }
+	Parent, Name, Path, Display, Reason, Why string
+	Exists                                   bool
+	Parents                                  []struct{ Path, Display string }
 }
 
 func (f *projectFixture) newFolder(query ...string) (int, newFolderAnswer) {
@@ -97,7 +99,7 @@ func TestCleanFolderName(t *testing.T) {
 	for in, want := range map[string]string{
 		"Garden site": "Garden site", "花园网站": "花园网站", "  Shop \n 2 ": "Shop 2", "web/api": "web-api", `a\b:c`: "a-b-c",
 		"../../etc": "etc", ".env": "env", "-rf": "rf", "~": "", "..": "", "/": "", "  ": "", "?!": "", "v1.2.": "v1.2", "C++": "C++", "🚀": "🚀", "～": "～",
-		"a\u202eb": "a b", "Inc.": "Inc",
+		"a\u202eb": "a b", "می\u200cروم": "می\u200cروم", "👩\u200d💻": "👩\u200d💻", "❤\ufe0f\u200d🔥 x": "❤\ufe0f\u200d🔥 x", "gar\u200dden": "gar den", "👩\u200d": "👩", "Inc.": "Inc",
 	} {
 		got := cleanFolderName(in)
 		if got != want {
@@ -162,7 +164,7 @@ func TestNewFolderPlaces(t *testing.T) {
 	}
 
 	f.srv.deps.ProjectRoots = []string{filepath.Join(root, "gone")}
-	if code, a := f.newFolder("name", "Garden"); code != http.StatusOK || a.Parents == nil || len(a.Parents) != 0 || a.Path != "" {
+	if code, a := f.newFolder("name", "Garden"); code != http.StatusOK || a.Parents == nil || len(a.Parents) != 0 || a.Path != "" || a.Why != "No project folder is set" {
 		t.Errorf("without a project folder = %d %+v, want no place", code, a)
 	}
 }
@@ -331,5 +333,144 @@ func TestNewFolderRemovalStaysInRoot(t *testing.T) {
 	}
 	if code, body := f.makeIn(filepath.Join(root, "in"), "x", ""); code != http.StatusConflict || !exists(filepath.Join(outside, "x")) {
 		t.Errorf("= %d %v, and a folder outside was removed", code, body)
+	}
+}
+
+// Guards against removing a folder that only has the name of the one this
+// request made: the person's own, put there while the project was refused.
+func TestNewFolderRemovalOnlyOfItsOwn(t *testing.T) {
+	for name, swap := range map[string]func(t *testing.T, root, path string){
+		"the folder was replaced": func(t *testing.T, root, path string) {
+			if err := os.Remove(path); err != nil {
+				t.Error(err)
+			}
+			mkdirs(t, root, "in/x")
+		},
+		"the place leads to another one": func(t *testing.T, root, _ string) {
+			mkdirs(t, root, "theirs/x")
+			if err := os.Rename(filepath.Join(root, "in"), filepath.Join(root, "moved")); err != nil {
+				t.Error(err)
+			}
+			symlinkT(t, "theirs", filepath.Join(root, "in"))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, m, root := newFolderFixture(t)
+			mkdirs(t, root, "in")
+			path := filepath.Join(root, "in", "x")
+			m.create = func(projects.Create) (projects.Head, error) {
+				swap(t, root, path)
+				return projects.Head{}, &factory.Refusal{Code: projects.CodeTooManyProjects, Why: "No."}
+			}
+			if code, body := f.makeIn(filepath.Join(root, "in"), "x", ""); code != http.StatusConflict || !exists(path) {
+				t.Errorf("= %d %v, and a folder that this request did not make was removed", code, body)
+			}
+		})
+	}
+}
+
+// Guards against a refused request that takes the folder from under another one
+// that is making its project there at that moment.
+func TestNewFolderOfTwoRequests(t *testing.T) {
+	for name, second := range map[string]string{
+		"both ask for a new one": `{"new_folder":{"parent":"ROOT","name":"x"}}`,
+		"one names the folder":   `{"folder":"ROOT/x"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, m, root := newFolderFixture(t)
+			path := filepath.Join(root, "x")
+			inFirst, inSecond, firstDone := make(chan struct{}), make(chan struct{}), make(chan struct{})
+			var calls atomic.Int32
+			m.create = func(in projects.Create) (projects.Head, error) {
+				if calls.Add(1) == 1 {
+					close(inFirst)
+					<-inSecond
+					return projects.Head{}, &factory.Refusal{Code: projects.CodeNotKind, Why: "No."}
+				}
+				close(inSecond)
+				<-firstDone
+				return projects.Head{ID: "p2", Folder: in.Folder}, nil
+			}
+			go func() {
+				defer close(firstDone)
+				if code, body := f.makeIn(root, "x", ""); code != projects.Status[projects.CodeNotKind] {
+					t.Errorf("first = %d %v", code, body)
+				}
+			}()
+			<-inFirst
+			if code, body := f.call("POST", "/api/projects", strings.ReplaceAll(second, "ROOT", root)); code != http.StatusCreated || !exists(path) {
+				t.Errorf("second = %d %v, its folder is there: %v", code, body, exists(path))
+			}
+		})
+	}
+}
+
+// Guards against a folder in a repository when a client names the place itself:
+// only the proposals kept to it.
+func TestNewFolderNotInARepository(t *testing.T) {
+	f, _, root := newFolderFixture(t)
+	mkdirs(t, root, "mono/.git", "mono/apps", "tree/sub")
+	writeT(t, filepath.Join(root, "tree", ".git"), "gitdir: elsewhere")
+	for _, in := range []string{"mono", "mono/apps", "mono/.git", "tree/sub"} {
+		parent := filepath.Join(root, in)
+		if code, a := f.newFolder("name", "x", "parent", parent); code != http.StatusConflict || a.Reason != "in_repository" {
+			t.Errorf("asked for %s = %d %+v", in, code, a)
+		}
+		if code, body := f.makeIn(parent, "x", ""); code != http.StatusConflict || body["code"] != projects.CodeFolder || exists(filepath.Join(parent, "x")) {
+			t.Errorf("made in %s = %d %v", in, code, body)
+		}
+	}
+}
+
+// Guards against New folder that is missing without a word.
+func TestNewFolderSaysWhyThereIsNoPlace(t *testing.T) {
+	f, _, root := newFolderFixture(t)
+	for _, c := range []struct {
+		name  string
+		roots []string
+		why   string
+	}{
+		{"none is set", nil, "No project folder is set"},
+		{"it is gone", []string{filepath.Join(root, "gone")}, "No project folder is set"},
+		{"in a repository", []string{filepath.Join(root, "mono", "apps")}, "Your project folders are in a Git repository"},
+		{"closed", []string{filepath.Join(root, "closed")}, "Sheepdog cannot write in your project folders"},
+		{"one is free", []string{filepath.Join(root, "mono", "apps"), filepath.Join(root, "free")}, ""},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			mkdirs(t, root, "mono/.git", "mono/apps", "closed", "free")
+			closed := filepath.Join(root, "closed")
+			if err := os.Chmod(closed, 0o500); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(closed, 0o700) })
+			if c.name == "closed" && os.Getuid() == 0 {
+				t.Skip("root may write everywhere")
+			}
+			f.srv.deps.ProjectRoots = c.roots
+			if code, a := f.newFolder(); code != http.StatusOK || a.Why != c.why || (len(a.Parents) == 0) != (c.why != "") {
+				t.Errorf("= %d %+v, want %q", code, a, c.why)
+			}
+		})
+	}
+}
+
+// Guards against "makes" for a folder that is there, and against a refusal that
+// sends the person to a folder that is not theirs to use.
+func TestNewFolderThatIsThere(t *testing.T) {
+	f, _, root := newFolderFixture(t)
+	mkdirs(t, root, "left", "full/x")
+	for name, want := range map[string]bool{"left": true, "full": false, "new": false} {
+		if code, a := f.newFolder("name", name, "parent", root); code != http.StatusOK || a.Exists != want {
+			t.Errorf("%s = %d %+v, want exists %v", name, code, a, want)
+		}
+	}
+	for _, c := range []struct{ name, project, fix string }{
+		{"full", "", "Sheepdog proposes full 2 instead."},
+		{"full", "left", "Sheepdog proposes left instead."},
+	} {
+		code, body := f.makeIn(root, c.name, `,"name":"`+c.project+`"`)
+		if code != http.StatusConflict || body["code"] != projects.CodeFolderExists || body["fix"] != c.fix || !strings.HasPrefix(body["error"].(string), "The name full is taken now in ") {
+			t.Errorf("= %d %v, want %q", code, body, c.fix)
+		}
 	}
 }

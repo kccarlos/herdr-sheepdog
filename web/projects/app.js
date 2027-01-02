@@ -726,6 +726,7 @@ function paintSheet() {
 // ---------------------------------------------------------------- a new project
 
 let places = null, chosen = false, startKey = { sent: '', key: '' };
+let unsure = null; // the spot of a press that got no answer: its folder may be there, and is no second one's
 let spot = null, asked = 0, asksSoon = 0; // what the new folder would be, as the computer said it: { name, parent, folder, path, display } or { name, parent, error }
 async function openForm() {
   for (const at of ['goal', 'folder', 'more']) $(at + '-error').innerHTML = '';
@@ -735,9 +736,9 @@ async function openForm() {
   if (!state.listRead || !state.appState) await Promise.all([readState(), readList()]).catch(() => {}); // which folders are taken
   const was = $('folder').value, all = html.foldersOf(got, state.heads, state.appState?.factory);
   const parents = fresh?.parents || [], wasIn = $('folder-in').value;
-  places = (got || parents.length) ? { ...got, all, parents } : null;
+  places = (got || parents.length) ? { ...got, all, parents, fresh: parents.length > 0 || fresh?.why || false } : null;
   spot = null;
-  $('folder').innerHTML = html.folderOptions(all, parents.length > 0);
+  $('folder').innerHTML = html.folderOptions(all, places?.fresh);
   $('folder-in').innerHTML = parents.map((p) => `<option value="${esc(p.path)}">${esc(p.display)}</option>`).join('');
   $('folder-in').value = (parents.find((p) => p.path === wasIn) || parents[0])?.path || '';
   chosen = chosen && (was === '/' || was === '+' && parents.length > 0 || all.some((f) => f.path === was && !f.why));
@@ -771,10 +772,12 @@ const spotFits = () => spot && spot.name === $('name').value.trim() && spot.pare
 /** Asks the computer what the new folder would be. It alone knows which names are free. */
 async function findSpot() {
   const name = $('name').value.trim(), parent = $('folder-in').value, n = ++asked;
+  clearTimeout(asksSoon); // this is the question
   if (!isNew() || !name || spotFits() && !spot.error) return;
+  if (unsure?.name === name && unsure.parent === parent) { spot = unsure; return paint(); }
   const r = await read('/api/folders/new?' + new URLSearchParams({ parent, name })).catch(() => null), got = await r?.json().catch(() => null);
   if (n !== asked) return; // something newer was asked
-  spot = r?.ok && got?.path ? { name, parent, folder: got.name, path: got.path, display: got.display } : { name, parent, error: got?.error || `${host()} does not answer.` };
+  spot = r?.ok && got?.path ? { name, parent, folder: got.name, path: got.path, display: got.display, exists: got.exists } : { name, parent, error: got?.error || `${host()} does not answer.` };
   paint();
 }
 const folder = () => ($('folder').value === '/' ? $('folder-path').value.trim() : !isNew() ? $('folder').value : spotFits() ? spot.path || '' : '');
@@ -806,6 +809,7 @@ const refuse = (at, r) => {
 
 async function start() {
   if (busy) return;
+  const back = document.activeElement === $('start'); // which has no focus while it is off
   refuse('');
   const goal = $('goal').value.trim();
   if (isNew()) {
@@ -814,20 +818,21 @@ async function start() {
     paint();
     await findSpot();
     busy = '';
-    if (!folder()) { refuse('folder', { error: (spotFits() && spot.error) || 'The name was changed.', fix: 'Try again, or choose a folder.' }); return paint(); }
+    if (!folder()) { refuse('folder', { error: (spotFits() && spot.error) || 'The name was changed.', fix: 'Try again, or choose a folder.' }); paint(); return $('name').focus(); }
   }
   if (!folder()) { refuse('folder', { error: 'Choose a folder first.' }); return ($('folder').value === '/' ? $('folder-path') : $('folder')).focus(); }
   const body = { ...(isNew() ? { new_folder: { parent: spot.parent, name: spot.folder } } : { folder: folder() }), ...(goal && { goal }), kind: $('kind').value, ...($('name').value.trim() && { name: $('name').value.trim() }), ...($('model').value && { model: $('model').value }) };
-  const sent = JSON.stringify(body);
+  const sent = JSON.stringify(body), at = isNew() ? spot : null;
   if (startKey.sent !== sent) startKey = { sent, key: newIdempotencyKey() };
   busy = 'start';
   paint();
   const r = await act('/api/projects', body, { key: startKey.key, ms: START_MS });
   busy = '';
   if (!r.lost) startKey = { sent: '', key: '' };
+  unsure = r.lost ? at : null;
   if (r.needsPairing) { fromForm = true; paint(); return $('pair-code').focus(); }
   if (r.code === 'folder_taken') await readList().catch(() => {}); // it may be the project of the press before this one
-  if (r.error) { refuse(html.fieldOfRefusal(r.code), r.lost ? { lost: true, error: `${host()} did not answer.`, fix: `Press ${startWord()} again: it never makes the same project twice.` } : r); if (!r.lost && body.new_folder) afterNew(r); return paint(); }
+  if (r.error) { refuse(html.fieldOfRefusal(r.code), r.lost ? { lost: true, error: `${host()} did not answer.`, fix: `Press ${startWord()} again: it never makes the same project twice.` } : r); if (!r.lost && body.new_folder) afterNew(r); paint(); if (back) $('start').focus(); return; }
   fromForm = false;
   store('local', 'sheepdog.projects.folder', r.got.folder);
   store('session', 'projects.goal', '');
@@ -843,7 +848,7 @@ function afterNew(r) {
   spot = null;
   if (r.code !== 'start_failed' || !r.folder) return findSpot();
   places.all.push({ path: r.folder, why: '' });
-  $('folder').innerHTML = html.folderOptions(places.all, places.parents.length > 0);
+  $('folder').innerHTML = html.folderOptions(places.all, places.fresh);
   $('folder').value = r.folder;
   chosen = true;
 }
