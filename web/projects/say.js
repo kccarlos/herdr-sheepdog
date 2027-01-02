@@ -23,12 +23,12 @@ function endWords(run) {
  * here did not go; looking: nobody knows yet; slow: they take a while; writing:
  * words stand in the field, which stays under them also when the thread works. */
 export function footOf(run, { trouble = '', looking = false, slow = false, writing = false } = {}) {
-  const { say, said } = run, why = trouble || (say && said?.state === 'failed' ? said.why || 'It did not go.' : '');
+  const { say, said } = run, why = trouble || (say && said?.state === 'failed' ? sentence(said.why || 'It did not go') : ''); // trouble keeps the name of the computer as it is written
   if (say && !say.can) return { line: say.why || '', red: false, field: false, send: false };
   const field = say ? true : isOpen(run) && Boolean(writing || trouble || looking || slow);
   const now = looking ? 'No answer. Looking again…' : slow ? 'Sending…' : '';
   if (now || !field) return { line: now, red: false, field, send: false };
-  const red = why ? 'Not sent: ' + sentence(why) : '', shut = say ? say.blocked || '' : `${run.title} works already. Write to it in its chat.`;
+  const red = why ? 'Not sent: ' + why : '', shut = say ? say.blocked || '' : `${run.title} works already. Write to it in its chat.`;
   return { line: [red, red.includes(shut) ? '' : shut].filter(Boolean).join(' ') || endWords(run), red: Boolean(red), field, send: !shut };
 }
 

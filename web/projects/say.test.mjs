@@ -78,7 +78,7 @@ test('with the field the foot has no buttons, and "…" has those of an agent th
 function tab(net = {}, kept = {}) {
   let n = 0;
   net.posts = [];
-  return createSay({ send: async (key, body) => { net.posts.push([key, body]); return net.answer(); }, store: (k, v) => { if (v === undefined) return kept[k] ?? null; if (v) kept[k] = v; else delete kept[k]; return null; }, newId: () => 'id' + ++n + (net.tab || ''), host: () => 'Mac' });
+  return createSay({ send: async (key, body) => { net.posts.push([key, body]); return net.answer(); }, store: (k, v) => { if (v === undefined) return kept[k] ?? null; if (v) kept[k] = v; else delete kept[k]; return null; }, newId: () => 'id' + ++n + (net.tab || ''), host: () => 'vm' });
 }
 const ended = (said, more) => ({ id: 't', title: 'New header', status: 'closed', say: { can: true }, said, ...more });
 const at = (id, state, n = 1, more) => ({ id, n, text: 'Look again', state, ...more });
@@ -106,7 +106,7 @@ test('what the computer does not have can be sent again with its id, and changed
   say.type('p/t', 'Look again');
   await say.send('p/t', ended(), () => 4);
   say.seen('p/t', ended(), 5);
-  assert.deepEqual(footOf(ended(), say.how('p/t')), { line: 'Not sent: Mac did not answer.', red: true, field: true, send: true });
+  assert.deepEqual(footOf(ended(), say.how('p/t')), { line: 'Not sent: vm did not answer.', red: true, field: true, send: true });
   await say.send('p/t', ended(), () => 5);
   net.tab = 'b';
   const later = tab(net, kept);

@@ -43,9 +43,10 @@ a.quiet, a.lr, .lmore > summary { position: relative; isolation: isolate; }
 :is(a.quiet, a.lr, .lmore > summary)::before { content: ""; position: absolute; z-index: -1; inset: 0 -10px; border-radius: 12px; }
 :is(a.quiet, a.lr, .lmore > summary):focus-visible { outline: 0; box-shadow: none; }
 :is(a.quiet, a.lr, .lmore > summary):focus-visible::before { outline: 3px solid var(--focus); outline-offset: -3px; }
-:is(a.quiet, a.lr)[aria-current]::before, .result[aria-current] { background: var(--chosen); }
+a.lr[aria-current]::before, .result[aria-current] { background: var(--chosen); }
+a.quiet[aria-current] { color: var(--fg); } /* one thread can have many of these */
 .sgr:has(> [aria-current]) { background: var(--code); }
-:is(a.quiet, a.lr, .result)[aria-current] { --muted: var(--muted-deep); } /* grey words on a tinted ground */
+:is(a.lr, .result)[aria-current] { --muted: var(--muted-deep); } /* grey words on a tinted ground */
 /* A name in the lead's words. */
 .tl { border-radius: 4px; font-weight: 500; text-decoration: underline 1px var(--muted); text-underline-offset: 3px; }
 .tl-first { white-space: nowrap; }
@@ -111,7 +112,7 @@ a.quiet, a.lr, .lmore > summary { position: relative; isolation: isolate; }
 #line-open[aria-expanded=true] svg { transform: rotate(180deg); }
 #line-open:focus-visible { outline: 0; box-shadow: none; }
 .line:has(:focus-visible) { outline: 3px solid var(--focus); outline-offset: -3px; }
-.menu > div { width: 264px; min-width: 0; margin-top: 2px; padding: 0; border-radius: 18px; box-shadow: var(--lift); animation: come var(--move); }
+.menu > div { width: min(264px, 100cqw - 24px); min-width: 0; margin-top: 2px; padding: 0; border-radius: 18px; box-shadow: var(--lift); animation: come var(--move); }
 .menu > div > div { display: block; min-height: 0; padding: 4px 0; border-radius: 0; }
 .menu > div > div + div { border-top: 8px solid var(--code); }
 .menu > div > div > * { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 0 16px; font-size: 1.0625rem; font-weight: 400; }
@@ -368,16 +369,17 @@ details.quiet { display: block; }
 :is(#sheet-close, #detail-close) svg { width: 15px; height: 15px; stroke-width: 2.4; }
 :is(#sheet-scroll, #detail-scroll) { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 20px 24px; overflow-wrap: anywhere; font-size: .9375rem; line-height: 1.25rem; }
 /* Your words to a thread that ended, as the field of the conversation has them. */
-#detail-say:not([hidden]) { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px calc(18px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+#detail-say:not([hidden]) { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px calc(14px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
 #detail-line { padding: 0 8px; color: var(--muted-deep); font-size: .9375rem; line-height: 1.25rem; overflow-wrap: anywhere; }
 #detail-line.bad { color: var(--danger); }
+#thread-words { max-height: clamp(44px, 26cqh, 9.5rem); } /* in a low window Send stays in sight, and some of the thread */
 #thread-words:read-only { color: var(--muted-deep); }
 #detail-say:not([hidden]) + #detail-foot { border-top: 0; padding-top: 0; }
 #detail-say:not([hidden]):has(+ #detail-foot:not(:empty)) { padding-bottom: 10px; }
 #detail-menu { flex: none; }
 #detail-menu > div > div + div { border-top-width: 1px; }
 .yours { display: flex; flex-direction: column; }
-.yours > .it.user { margin-top: 16px; }
+.yours > .it.user { margin-top: 16px; font-size: 1.0625rem; line-height: 1.375rem; }
 .yours > .under { align-self: flex-end; margin-top: 6px; font-size: .8125rem; line-height: 1.125rem; text-align: right; }
 .yours > .under.bad { color: var(--danger); }
 .yours > .under a { text-decoration: underline; text-underline-offset: 2px; }
@@ -414,7 +416,8 @@ body:has(#call-else > #vc:not([hidden])) :is(#detail-foot, #detail-say:not([hidd
 @media (max-width: 859.98px) {
   .pj[data-detail] > :is(.middle, .list-col, #aside) { visibility: hidden; }
   #detail-close { display: none; }
-  #detail .shead { padding-right: 20px; }
+  #detail .shead { min-height: 50px; padding-right: 20px; } /* as high without "…" */
+  #detail-menu { margin-right: -12px; }
   #detail-title { padding-top: 6px; }
 }
 .part ul.dots { padding-left: 1.125rem; list-style: disc; }
@@ -509,6 +512,7 @@ body:has(#call-else > #vc:not([hidden])) :is(#detail-foot, #detail-say:not([hidd
   #agent-chat-rows { scrollbar-gutter: stable both-edges; }
   #asks { --in: 16px; --under: 10px; }
   .dockcol { padding-bottom: 22px; }
+  #detail-say:not([hidden]) { padding-bottom: 22px; } /* level with the field of the conversation */
   .composer { gap: 0; margin: 0 16px; padding: 0; border: 1px solid var(--line); border-radius: 23px; background: var(--card); transition: border-color var(--move); }
   .composer:focus-within { border-color: var(--fg); }
   .composer .field { border: 0; background: none; }
@@ -619,6 +623,7 @@ body:has(#call-else > #vc:not([hidden])) :is(#detail-foot, #detail-say:not([hidd
   #detail:has(#detail-pair .pair:not([hidden])) { overflow-y: auto; }
   #detail:has(#detail-pair .pair:not([hidden])) > #detail-scroll { flex: none; overflow: visible; }
 }
+@container (max-height: 26rem) { #detail-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } }
 /* Large text in a narrow window: a name takes the whole line, and what belongs to it the next. */
 @container (max-width: 15rem) {
   .lr { flex-wrap: wrap; gap: 0 10px; padding-block: 6px; }
