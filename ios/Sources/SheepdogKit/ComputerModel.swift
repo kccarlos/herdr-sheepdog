@@ -88,8 +88,11 @@ public final class ComputerModel {
     @ObservationIgnored public private(set) var lastState: DaemonState?
     /// What `/api/hello` said, and the features its last `bot-ready`
     /// listed (`term`, agent actions), learned per computer.
-    @ObservationIgnored public var hello: Hello?
-    @ObservationIgnored public var features: [String]?
+    @ObservationIgnored public var hello: Hello? { didSet { if let listed = hello?.features { learn(features: listed) } } }
+    @ObservationIgnored public var features: [String]? { didSet { if let features { learn(features: features) } } }
+    /// What it can do, for the sheets that start something on it.
+    public private(set) var facts = StartFacts()
+    @ObservationIgnored public var onFacts: ((StartFacts) -> Void)?
     /// What the page Usage read last.
     @ObservationIgnored public let usage = PlanUsageBoard()
     /// Every `/api/state` reply of the current epoch, after the model's own
@@ -412,6 +415,7 @@ public final class ComputerModel {
         lastState = nil
         hello = nil
         features = nil
+        set(\.facts, StartFacts())
         usage.forget()
         if addresses != link.addresses { runtime.send(.addressesChanged(addresses)) }
         runtime.send(.credentialsChanged(.newPairing(certExpires: certExpires)))
@@ -576,6 +580,7 @@ public final class ComputerModel {
         set(\.agents, state.agents)
         set(\.factoryHeads, state.factory ?? [])
         projects.apply(state.projects)
+        learn(StartFacts(hasAnswered: true, hasProjects: state.projects != nil, version: state.version, features: facts.features))
         set(\.endedAgents, state.endedAgents ?? [])
         set(\.questions, state.questions ?? state.pendingAction.map { [$0] } ?? [])
         set(\.pendingAction, state.pendingAction)
@@ -591,6 +596,18 @@ public final class ComputerModel {
         onState?(state)
         onAnswered?(state)
         if offersPlans { Task { await refreshPlans() } }
+    }
+
+    private func learn(features: [String]) {
+        var next = facts
+        next.features = features
+        learn(next)
+    }
+
+    private func learn(_ next: StartFacts) {
+        guard next != facts else { return }
+        facts = next
+        onFacts?(next)
     }
 
     private var offersPlans: Bool { hello?.features?.contains(AssistantPlan.feature) == true }

@@ -1,6 +1,6 @@
 import Foundation
 
-/// What the New project sheet shows: a folder, one sentence, and only what stops Start
+/// What the New factory project sheet shows: a folder, one sentence, and only what stops Start
 /// (`dev/design/0016-factory-ui.md` §4).
 public struct FactoryNewProjectForm: Equatable, Sendable {
     public struct FolderOption: Identifiable, Equatable, Sendable {
@@ -15,7 +15,7 @@ public struct FactoryNewProjectForm: Equatable, Sendable {
         public var accessibilityLabel: String { [name, shownPath, mark].compactMap { $0 }.joined(separator: ", ") }
         /// Why it can't be started; nil when it can.
         public var mark: String? {
-            isExistingProject ? "already a project: open it to give it a new goal" : git ? nil : "not a git repository"
+            isExistingProject ? "Already a factory project. Open it to give it a new goal." : git ? nil : "Not a git repository"
         }
     }
 
@@ -67,7 +67,7 @@ public struct FactoryNewProjectForm: Equatable, Sendable {
     public var canStart: Bool { folderToCheck != nil && problems.isEmpty }
     public var startHint: String {
         if !hasFolder { return selected?.isSelectable == true ? Self.notGitText : "Start turns on when a folder is picked." }
-        if !hasGoal { return "Start turns on when you say what you want." }
+        if !hasGoal { return "Start turns on when you say what you want to work on." }
         return problems.isEmpty ? "Starting runs agents on your model accounts. They use your quota."
             : "Start turns on when no check fails."
     }

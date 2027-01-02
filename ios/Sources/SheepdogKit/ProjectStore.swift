@@ -228,7 +228,9 @@ public final class ProjectStore {
     /// - Parameter key: one for each message, used again for its Try again: the lead does not get it twice.
     public func say(_ id: String, _ text: String, key: String) async throws -> ProjectSaid {
         guard let model else { throw ComputerModel.Stale() }
-        let said = try await model.actions.run("project:\(model.id):\(id):say:\(text)", .init(timeout: 30, keyed: true), as: ProjectRequests.self, idempotencyKey: key) {
+        // The first message starts the lead, and is answered when it runs.
+        let timeout: TimeInterval = head(id)?.notStarted == true ? 100 : 30
+        let said = try await model.actions.run("project:\(model.id):\(id):say:\(text)", .init(timeout: timeout, keyed: true), as: ProjectRequests.self, idempotencyKey: key) {
             try await $0.say(project: id, text: text)
         }
         changed(id)
@@ -239,7 +241,7 @@ public final class ProjectStore {
     /// - Parameter key: one for each sheet, used again for its Try again: no second lead is started.
     public func start(_ start: ProjectStart, key: String) async throws -> ProjectHead {
         guard let model else { throw ComputerModel.Stale() }
-        let head = try await model.actions.run("project:\(model.id):start", .newAgent, as: ProjectRequests.self, idempotencyKey: key) {
+        let head = try await model.actions.run("project:\(model.id):start:\(key)", .newAgent, as: ProjectRequests.self, idempotencyKey: key) {
             try await $0.startProject(start)
         }
         place(head)

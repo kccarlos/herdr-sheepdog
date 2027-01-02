@@ -358,7 +358,7 @@ private struct FlockScrollContent: View {
             let count = agents.count + heads.count + (group == .needsYou ? asks.count + needy.count : 0)
             if group == .done && list.hasStoppedSection {
                 AgentSectionHeader(group: .working, count: list.stoppedHeads.count, title: "Stopped")
-                ForEach(list.stoppedHeads, id: \.[in: "stopped"]) { head($0, computer: computer) }
+                ForEach(list.stoppedHeads, id: \.[in: Self.place("stopped", search, computer?.id)]) { head($0, computer: computer) }
             }
             if count > 0 {
                 let folded = group == .done && !heads.isEmpty
@@ -381,7 +381,7 @@ private struct FlockScrollContent: View {
                                 .keepsHeight("ask.\(ask.id)", grows: true)
                         }
                     }
-                    ForEach(heads, id: \.[in: group.rawValue]) { head($0, computer: computer) }
+                    ForEach(heads, id: \.[in: Self.place(group.rawValue, search, computer?.id)]) { head($0, computer: computer) }
                     cards(agents, in: group.rawValue, computer: computer)
                 }
             }
@@ -392,7 +392,7 @@ private struct FlockScrollContent: View {
         let dialog = item.coordinatorDialog.map {
             inputs.approvals?.model.factoryAskCard($0, computer: computer) ?? .init(pending: $0)
         }
-        return FactoryProjectCard(item: item, computer: computer, dialog: dialog, answer: answer).keepsHeight("head.\(item.id)", grows: true)
+        return FactoryProjectCard(item: item, computer: computer, dialog: dialog, answer: answer).keepsHeight("head.\(computer?.id ?? "").\(item.id)", grows: true)
     }
 
     private func cards(_ agents: [Agent], in section: String, primary: Bool? = nil, computer: ComputerSnapshot? = nil) -> some View {
@@ -523,7 +523,7 @@ private struct FlockScrollContent: View {
     }
 }
 
-private extension Identifiable where ID == String {
+extension Identifiable where ID == String {
     /// The id of a row, another one in each section: with the same id in two of them a `LazyVStack` takes the row
     /// along to its next section as it was, and never draws it again.
     subscript(in section: String) -> String { "\(section) \(id)" }
@@ -1403,7 +1403,15 @@ struct FactoryProjectCard: View {
     }
 
     private var name: some View { Text(item.head.name).font(.body.weight(.semibold)).foregroundStyle(Theme.ink) }
-    private var kind: some View { Text(item.kindWord).font(.caption).foregroundStyle(Theme.muted) }
+    private var kind: some View {
+        Text(FactoryAgentsList.Item.mark)
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(Theme.muted)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Theme.outline))
+            .fixedSize()
+    }
 
     private var state: some View {
         HStack(spacing: 8) {

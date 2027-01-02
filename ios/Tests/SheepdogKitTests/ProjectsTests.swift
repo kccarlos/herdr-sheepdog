@@ -146,6 +146,8 @@ final class ProjectsTests: XCTestCase {
         XCTAssertEqual(ProjectAct.stopThread("t/1").request.path, "threads/t%2F1/stop")
         XCTAssertEqual(ProjectAct.choose(1, option: 0).key, ProjectAct.dismiss(1).key, "one answer for each question")
         XCTAssertEqual(ProjectStart(folder: "/f", goal: " Do it. ", name: " ").body as NSDictionary, ["folder": "/f", "goal": "Do it."])
+        XCTAssertEqual(ProjectStart(folder: "/f", goal: " ", name: "Garden").body as NSDictionary, ["folder": "/f", "name": "Garden"],
+                       "without words there is no goal, not an empty one")
     }
 
     @MainActor

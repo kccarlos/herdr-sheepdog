@@ -567,28 +567,54 @@ struct SessionMenus {
         var shellShown: Bool
         /// The computer has the page Usage.
         var usageShown = false
+        /// The current computer, when several are paired: New shell opens there, and the sheets of the
+        /// others let the owner choose.
+        var computerName: String?
+        var project = Project.on
+
+        /// With one computer, why it has no projects. Hidden in the demo.
+        enum Project: Equatable { case on, off(String), hidden }
     }
 
     var barValue: BarValue {
         BarValue(
             actionsAvailable: model.agentActionsAvailable,
             shellShown: model.shellEntryShown,
-            usageShown: model.usagePageAvailable
+            usageShown: model.usagePageAvailable,
+            computerName: model.fleet.models.count > 1 ? model.currentComputerName : nil,
+            project: newProject
         )
     }
 
-    enum NewItem: Equatable { case agent, factoryProject, shell }
+    private var newProject: BarValue.Project {
+        if model.demo != nil { return model.projectsOffered ? .on : .hidden }
+        let computers = model.startComputers(.project).all
+        guard computers.count == 1, let reason = computers[0].reason else { return .on }
+        return .off(reason.words)
+    }
+
+    enum NewItem: Equatable { case agent, project, factoryProject, shell }
     enum MoreItem: Equatable { case spaces, usage, settings }
 
     /// `+`: make something on this computer.
     static func newEntries(_ value: BarValue) -> [MenuEntry<NewItem>] {
-        [
-            .button(.agent, title: "New agent", image: "plus.square", id: "new.agent", enabled: value.actionsAvailable),
-            .button(.factoryProject, title: "New factory project", image: "point.3.connected.trianglepath.dotted", id: "new.factoryProject",
-                    enabled: value.actionsAvailable),
-            .button(.shell, title: "New shell", image: "apple.terminal", id: "new.shell", enabled: value.shellShown,
-                    subtitle: value.shellShown ? nil : "The shell is off on this computer."),
+        // With several computers the sheet says what the chosen one can do.
+        let several = value.computerName != nil
+        var entries: [MenuEntry<NewItem>] = [
+            .button(.agent, title: "New agent", image: "plus.square", id: "new.agent", enabled: several || value.actionsAvailable),
         ]
+        switch value.project {
+        case .on: entries.append(.button(.project, title: "New project", image: "flag", id: "new.project", subtitle: "Talk to one lead agent as you go."))
+        case let .off(reason): entries.append(.button(.project, title: "New project", image: "flag", id: "new.project", enabled: false, subtitle: reason))
+        case .hidden: break
+        }
+        entries += [
+            .button(.factoryProject, title: "New factory project", image: "point.3.connected.trianglepath.dotted", id: "new.factoryProject",
+                    enabled: several || value.actionsAvailable, subtitle: "Agree on a plan, then agents build it."),
+            .button(.shell, title: "New shell", image: "apple.terminal", id: "new.shell", enabled: value.shellShown,
+                    subtitle: value.shellShown ? value.computerName.map { "On \($0)" } : "The shell is off on \(value.computerName ?? "this computer")."),
+        ]
+        return entries
     }
 
     /// `⋯`: places only, Spaces, Usage and Settings. The voice session's
@@ -607,6 +633,7 @@ struct SessionMenus {
     func perform(_ item: NewItem, openWindow: OpenWindowAction) {
         switch item {
         case .agent: here { model.presentation.present(.newAgent) }
+        case .project: here { model.presentation.present(.newProject) }
         case .factoryProject: here { model.presentation.present(.newFactoryProject) }
         case .shell:
             if model.agentActionsAvailable { here { model.presentation.present(.newShell) } } else { openWindow(.shell(cwd: nil)) }

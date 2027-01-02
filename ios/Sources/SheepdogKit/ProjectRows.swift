@@ -271,7 +271,9 @@ public struct ProjectStory: Equatable, Sendable {
         flush()
 
         let head = detail.head
-        page.rows += log.sent.map(AgentChatRow.sent)
+        // The first message is the goal at the top as soon as the lead starts, a little before the answer comes.
+        let goal = detail.goal.trimmed
+        page.rows += log.sent.filter { !isFirstMinute || goal.isEmpty || $0.text.trimmed != goal }.map(AgentChatRow.sent)
         // Unsure words that stand in the chat by now did arrive.
         page.rows += unsent.filter { !$0.isUnsure || !log.hasWords($0.text, after: $0.after) }.map { .project(.unsent($0)) }
         if let held { page.rows.append(.project(.held(held))) }

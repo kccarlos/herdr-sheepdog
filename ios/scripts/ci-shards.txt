@@ -42,6 +42,7 @@ shard-2  SheepdogUITests/RemoteCardActionsUITests
 shard-2  SheepdogUITests/RowSwipeUITests
 shard-2  SheepdogUITests/TerminalHistoryUITests
 shard-2  SheepdogUITests/HitTestUITests                # 1
+shard-2  SheepdogUITests/NewSheetsUITests              # new: about 90
 
 # about 501
 shard-3  SheepdogUITests/SpacesDemoUITests             # 213
