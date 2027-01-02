@@ -49,6 +49,7 @@ final class ProjectRowsTests: XCTestCase {
                 switch entry {
                 case let .item(item): "chat \(item.id)"
                 case let .event(event): "event \(event.n)"
+                case let .card(card): "card \(card.n)"
                 }
             }
             XCTAssertEqual(made, one.rows.map { $0.chat.map { "chat \($0)" } ?? "event \($0.event ?? 0)" }, one.name)
