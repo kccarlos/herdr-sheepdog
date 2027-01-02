@@ -82,7 +82,7 @@ final class B8PicsUITests: UITestCase {
     private func computer(_ stage: ProjectDaemon.Stage, _ name: String, failedStarts: Int = 0, goalIsOptional: Bool = true) throws -> ProjectDaemon {
         let daemon = try ProjectDaemon(stage, name: name, failedStarts: failedStarts, goalIsOptional: goalIsOptional)
         daemon.stub.spacesJSON = Self.spaces
-        daemon.stub.factoryState = Self.factory
+        daemon.stub.factoryState = Self.factory.replacingOccurrences(of: "f1", with: "f\(daemons.count + 1)")
         daemon.stub.enableEvents = true
         daemons.append(daemon)
         return daemon
@@ -146,6 +146,7 @@ final class B8PicsUITests: UITestCase {
         try several()
         open("new.project", "newProject.sheet")
         shot("project-open")
+        if large { app.swipeDown() }
         keyboardAway()
         shot("project-empty")
         tap(scrollToVisible(app, button("start.computer")), "computer row")
@@ -165,6 +166,7 @@ final class B8PicsUITests: UITestCase {
         app.swipeUp()
         shot("project-change")
         app.swipeDown()
+        if large { for _ in 0 ..< 6 { app.swipeDown() } }
         choose("Home Mac")
         shot("project-other")
         daemons[1].stub.cut = true
@@ -172,6 +174,40 @@ final class B8PicsUITests: UITestCase {
         shot("project-gone")
         tap(scrollToVisible(app, button("start.computer")), "computer row")
         shot("project-gone-computers")
+    }
+
+    // ui-only: pictures.
+    func testFMore() throws {
+        try several()
+        open("new.project", "newProject.sheet")
+        typeWhenFocused(any("newProject.goal"), "Move the garden site to the new theme and check every page.")
+        shot("project-keyboard")
+        keyboardAway()
+        tap(scrollToVisible(app, button("newProject.folder")), "folder")
+        tap(scrollToVisible(app, button("projectFolders.photos")), "photos")
+        for _ in 0 ..< 4 { app.swipeDown() }
+        tap(scrollToVisible(app, button("start.computer")), "computer row")
+        tap(button("start.computer.Home Mac"), "computer Home Mac")
+        shot("project-folder-was", wait: 2)
+        for daemon in daemons { daemon.stub.cut = true }
+        Thread.sleep(forTimeInterval: 45)
+        shot("project-none")
+    }
+
+    // ui-only: pictures.
+    func testGRefused() throws {
+        let daemon = try ProjectDaemon(.none, refusals: 1)
+        daemon.stub.spacesJSON = Self.spaces
+        daemons.append(daemon)
+        try launch()
+        open("new.project", "newProject.sheet")
+        typeWhenFocused(any("newProject.goal"), "Move the garden site to the new theme.")
+        keyboardAway()
+        tap(scrollToVisible(app, button("newProject.folder")), "folder")
+        tap(scrollToVisible(app, button("projectFolders.photos")), "photos")
+        tap(button("newProject.start"), "start")
+        _ = see(any("newProject.error"), "refused")
+        shot("project-refused")
     }
 
     // ui-only: pictures.
