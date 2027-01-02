@@ -44,6 +44,24 @@ final class AfterAnswerTests: XCTestCase {
         XCTAssertEqual(QuestionOrder.waiting(on: [computer("work", agents: [agent("pay"), off, thread, again], list)]).map(\.name), ["docs"])
     }
 
+    /// Regression: the card on an agent's page does not say that others wait, or its arrow leads to
+    /// itself, to one that was put off, or stops at the last.
+    func testTheCardSaysItsPlaceAndWhoIsNext() {
+        var off = agent("docs")
+        off.attention = AgentAttention(group: .needsYou, later: LaterMark(pendingID: "q-docs", until: .distantFuture))
+        let work = computer("work", agents: [agent("pay"), agent("shop"), off], [q("pay", minute: 1), q("shop", minute: 3), q("docs", minute: 0)])
+        let waiting = QuestionOrder.waiting(on: [work, computer("home", [q("blog", minute: 2)])])
+        func queue(_ name: String, _ computer: String) -> [String]? {
+            QuestionQueue(waiting, at: "p-" + name, on: computer).map { [$0.place, $0.next.name] }
+        }
+        XCTAssertEqual(queue("pay", "work"), ["1 of 3", "blog"])
+        XCTAssertEqual(queue("blog", "home"), ["2 of 3", "shop"])
+        XCTAssertEqual(queue("shop", "work"), ["3 of 3", "pay"], "after the last, the first")
+        XCTAssertNil(queue("docs", "work"), "put off")
+        XCTAssertNil(queue("pay", "home"), "the same pane on another computer")
+        XCTAssertNil(QuestionQueue(Array(waiting.prefix(1)), at: "p-pay", on: "work"), "the only one")
+    }
+
     func testTheLineNamesTheOldestAndHowManyWait() {
         var line = answered()
         XCTAssertTrue(line.follow([computer("work", [q("pay", minute: 0), q("shop", minute: 2)]), computer("home", [q("blog", minute: 1)])],

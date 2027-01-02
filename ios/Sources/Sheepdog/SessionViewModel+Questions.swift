@@ -64,6 +64,12 @@ extension SessionViewModel {
                           agents: agentsModel.agents, questions: agentsModel.questions)] + otherSnapshots
     }
 
+    /// Where an agent's question stands among all that wait, but those just answered on this phone.
+    func questionQueue(at paneID: String, on computerID: String) -> QuestionQueue? {
+        let waiting = QuestionOrder.waiting(on: computersAsking).filter { !afterAnswer.answered.contains($0.key) }
+        return QuestionQueue(waiting, at: paneID, on: computerID)
+    }
+
     /// The questions floating above the capsule on the Conversation: every
     /// open one over all computers, oldest first, each with its tap state, but
     /// not what was put off; the voice's own one through `approval`, kept in

@@ -101,6 +101,8 @@ final class BarMenuButtonTests: XCTestCase {
         let more = BarMenuButton<SessionMenus.MoreItem>.elements(SessionMenus.moreEntries(off)) { _ in }
         XCTAssertEqual(more.map(\.title), ["Spaces", "Settings"])
         XCTAssertEqual(more.compactMap { ($0 as? UIAction)?.accessibilityIdentifier }, ["toolbar.spaces", "toolbar.settings"])
+        let withUsage = SessionMenus.moreEntries(.init(actionsAvailable: true, shellShown: true, usageShown: true))
+        XCTAssertEqual(BarMenuButton<SessionMenus.MoreItem>.elements(withUsage) { _ in }.map(\.title), ["Spaces", "Usage", "Settings"])
         XCTAssertTrue(action(more, "Spaces")?.attributes.contains(.disabled) == true, "Spaces needs the agent actions")
         XCTAssertFalse(action(more, "Settings")?.attributes.contains(.disabled) == true, "Settings is always there")
     }

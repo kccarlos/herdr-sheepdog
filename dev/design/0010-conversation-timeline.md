@@ -803,14 +803,16 @@ The recommended option was filled with amber, so it looked already chosen.
   The question starts at its first word and shows at most three lines, then
   a fade and **More**.
 
-**The rule.** The floating questions are either inline (the cards
-themselves) or compact (one bar, "codex asked · Answer", which opens every
+**The rule.** The floating questions are inline (the cards themselves), pinned (an
+agent's page only: the question in few lines over its answers, and a row that
+opens the rest) or compact (one bar, "codex asked · Answer", which opens every
 card in full in a scrolling sheet). One pure function decides:
 `QuestionPresentation.decide` in SheepdogKit, unit-tested as a table.
 
-1. **Accessibility 3 and larger: compact.** Even a short card leaves little
-   of the conversation at those sizes, and the bar is the larger target.
-   This was PR #468's rule; it is now one case of this function.
+1. **Accessibility 3 and larger: compact in a conversation.** Even a short
+   card leaves little of the dialogue at those sizes, and the bar is the larger
+   target. This was PR #468's rule; it is now one case of this function. An
+   agent's page knows its room (see below), and its question is why one is there.
 2. **Held: no change.** Nothing changes while the sheet is open or an answer
    is in flight or has just landed, so nothing moves under the user's
    finger. The sheet is attached to the container, not to the bar, so a
@@ -823,6 +825,18 @@ card in full in a scrolling sheet). One pure function decides:
    - Coming back from compact, the cards must fit `returnShare` (0.85) of
      the budget. This hysteresis stops a size near the line, such as the
      keyboard or a rotation, from flipping the screen back and forth.
+
+   - A change an agent wants to make has 0.8 of the area on its page, in every
+     state: nobody can answer it from the bar. Its first lines are what gives:
+     the card fits when it does with the fewest lines, and shows as many more as
+     there is room for.
+5. **On an agent's page, pinned before compact.** The page says how much is left
+   between its bars, its composer and a strip of the chat, and the card may not
+   be higher than that at any text size. One that is stands pinned when its
+   question with its answers fits; only when that does not either is it the bar.
+
+Whenever this changes what stands where a finger is, the answers take no touch for
+half a second (`Settling`).
 
 **What is measured.** Nothing is counted in characters. Each card is laid
 out off screen, at the current width and text size and with its question

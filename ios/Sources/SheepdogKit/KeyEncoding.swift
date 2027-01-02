@@ -2,7 +2,7 @@ import Foundation
 
 // The bytes a terminal sends for each key (dev/reference/term-contract.md
 // "Binary frames": the daemon forwards them unchanged), the key bar's
-// one-shot Ctrl and Alt, and the snippets the more-keys sheet keeps.
+// Ctrl and Alt, and the snippets the more-keys sheet keeps.
 // `KeyEncodingTests` pins every sequence.
 
 /// A key the key bar or the more-keys sheet sends.
@@ -110,29 +110,48 @@ public enum TermKey: Hashable, Sendable, Identifiable {
     }
 }
 
-/// One-shot modifiers: the next key or typed character gets them, then
-/// they clear.
-public struct KeyModifiers: Equatable, Sendable {
-    public var ctrl = false
-    public var alt = false
+/// A modifier on the bar, as in screen sharing: a tap is for the next key, another lets it stay on,
+/// a third ends it.
+public enum KeyLatch: Equatable, Sendable {
+    case off, once, locked
 
-    public init(ctrl: Bool = false, alt: Bool = false) {
+    public mutating func tap() {
+        switch self {
+        case .off: self = .once
+        case .once: self = .locked
+        case .locked: self = .off
+        }
+    }
+
+    /// A key went out with it.
+    mutating func used() { if self == .once { self = .off } }
+}
+
+/// Ctrl and Alt for what is pressed or typed next.
+public struct KeyModifiers: Equatable, Sendable {
+    public var ctrl = KeyLatch.off
+    public var alt = KeyLatch.off
+
+    public init(ctrl: KeyLatch = .off, alt: KeyLatch = .off) {
         self.ctrl = ctrl
         self.alt = alt
     }
 
-    public var isEmpty: Bool { !ctrl && !alt }
+    public var isEmpty: Bool { ctrl == .off && alt == .off }
 
-    /// Applies the latched modifiers to `bytes` (a key or typed text) and
-    /// clears them. Ctrl turns a single character into its control code
+    /// Applies the latched modifiers to `bytes` (a key or typed text); those
+    /// for one key are off then. Ctrl turns a single character into its control code
     /// (⌃ + letter, `@ [ \ ] ^ _ ?` and space); Alt prefixes ESC.
     public mutating func apply(to bytes: [UInt8]) -> [UInt8] {
-        defer { self = KeyModifiers() }
+        defer {
+            ctrl.used()
+            alt.used()
+        }
         var out = bytes
-        if ctrl, out.count == 1, let code = KeyEncoding.control(Character(UnicodeScalar(out[0]))) {
+        if ctrl != .off, out.count == 1, let code = KeyEncoding.control(Character(UnicodeScalar(out[0]))) {
             out = [code]
         }
-        if alt, !out.isEmpty { out = [0x1b] + out }
+        if alt != .off, !out.isEmpty { out = [0x1b] + out }
         return out
     }
 }

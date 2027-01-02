@@ -8,6 +8,8 @@ enum SettingsPage: Hashable {
     case daemon, voice, models, languages, notifications, privacy, diagnostics, about
     /// One computer's page (several computers only).
     case computer(String)
+    /// What is left of the plans on one computer.
+    case usage(String)
     /// A computer's screen pages (ScreenEntryViews).
     case screen(String, ScreenEntryPage)
 }
@@ -87,6 +89,9 @@ struct SettingsView: View {
                             MenuRow(title: "Models", symbol: "cpu", value: model.modelsSummary)
                         }
                         .accessibilityIdentifier("settings.models")
+                        if model.usagePageAvailable {
+                            row("Usage", "gauge.with.needle", .usage(model.currentComputerID), id: "settings.usage")
+                        }
                         NavigationLink(value: SettingsPage.languages) {
                             MenuRow(title: "Languages", symbol: "globe", value: model.settingsModel.daemonSettings?.languagesSummary ?? "—")
                         }
@@ -151,6 +156,7 @@ struct SettingsView: View {
                 case .diagnostics: DiagnosticsView(meter: meter)
                 case .about: AboutView()
                 case let .computer(id): ComputerSettingsView(id: id, done: done, screenClosed: screenTick)
+                case let .usage(id): UsageView(computerID: id, done: done)
                 case let .screen(id, page): ScreenEntryDestination(id: id, page: page)
                 }
             }

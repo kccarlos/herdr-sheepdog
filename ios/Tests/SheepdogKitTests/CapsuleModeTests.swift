@@ -77,8 +77,9 @@ final class CapsuleModeTests: XCTestCase {
     func testStatusOverridesAndUseHere() {
         XCTAssertEqual(CapsuleMode.stopped.statusOverride, "Not talking · tap the orb")
         XCTAssertEqual(CapsuleMode.stoppedQuiet.statusOverride, "Not talking · tap the orb")
+        XCTAssertEqual(CapsuleMode.offline.statusOverride, "Offline", "never an invitation to talk")
         XCTAssertEqual(CapsuleMode.elsewhere.statusOverride, "In another window")
-        XCTAssertEqual(Set(CapsuleMode.allCases.filter { $0.statusOverride != nil }), [.stopped, .stoppedQuiet, .elsewhere])
+        XCTAssertEqual(Set(CapsuleMode.allCases.filter { $0.statusOverride != nil }), [.stopped, .stoppedQuiet, .offline, .elsewhere])
         XCTAssertEqual(CapsuleMode.allCases.filter(\.showsUseHere), [.elsewhere])
     }
 }

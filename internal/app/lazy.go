@@ -132,14 +132,25 @@ func (l *lazyQuerier) Investigate(ctx context.Context, q supervisor.Investigatio
 }
 
 // Usage is what is left of the user's subscription (web.Deps.PlanUsage).
-func (l *lazyQuerier) Usage(ctx context.Context, backend cli.Backend) []cli.UsageWindow {
+func (l *lazyQuerier) Usage(ctx context.Context, backend cli.Backend) ([]cli.UsageWindow, error) {
+	l.mu.Lock()
+	runner := l.runner
+	l.mu.Unlock()
+	if runner == nil {
+		return nil, nil
+	}
+	return runner.Usage(ctx, backend)
+}
+
+// UsageKinds are the programs it can be asked about (web.Deps.UsageKinds).
+func (l *lazyQuerier) UsageKinds() []cli.Backend {
 	l.mu.Lock()
 	runner := l.runner
 	l.mu.Unlock()
 	if runner == nil {
 		return nil
 	}
-	return runner.Usage(ctx, backend)
+	return runner.UsageKinds()
 }
 
 // HasBackend reports whether backend was detected, so asking a worker's

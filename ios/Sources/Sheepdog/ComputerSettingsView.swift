@@ -15,6 +15,8 @@ struct ComputerSettingsView: View {
     @State private var confirmRemove = false
     @State private var removing = false
     @State private var screenTick = 0
+    /// This computer has the page Usage.
+    @State private var hasUsage = false
     @Environment(\.dismiss) private var dismiss
 
     private var computer: PairedComputer? { model.settings.computers.computer(id) }
@@ -59,10 +61,12 @@ struct ComputerSettingsView: View {
                         NavigationLink(value: SettingsPage.models) {
                             LabeledContent { Text(model.modelsSummary) } label: { Label("Models", systemImage: "cpu") }
                         }
+                        usageRow
                         NavigationLink(value: SettingsPage.languages) {
                             LabeledContent { Text(model.settingsModel.daemonSettings?.languagesSummary ?? "—") } label: { Label("Languages", systemImage: "globe") }
                         }
                     } else {
+                        usageRow
                         Button {
                             model.talk(to: id)
                             done()
@@ -102,6 +106,7 @@ struct ComputerSettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { name = computer?.localName ?? "" }
         .task { if await ScreenEntryShared.probe(model, id: id) { screenTick += 1 } }
+        .task(id: snapshot?.reachability) { hasUsage = await model.usagePageAvailable(on: id) }
         .onDisappear(perform: saveName)
         .confirmationDialog("Remove \(computer?.displayName ?? "this computer")?", isPresented: $confirmRemove, titleVisibility: .visible) {
             Button("Remove", role: .destructive) {
@@ -116,6 +121,16 @@ struct ComputerSettingsView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("To connect again, scan a new code from that computer.")
+        }
+    }
+
+    @ViewBuilder
+    private var usageRow: some View {
+        if hasUsage {
+            NavigationLink(value: SettingsPage.usage(id)) {
+                Label("Usage", systemImage: "gauge.with.needle")
+            }
+            .accessibilityIdentifier("computer.usage")
         }
     }
 

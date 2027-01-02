@@ -54,6 +54,12 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         MainActor.assumeIsolated { PushCoordinator.shared.didFailToRegister(error) }
     }
 
+    /// A silent push (`SilentPush`): iOS woke the app, or it runs.
+    func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+                     fetchCompletionHandler completionHandler: @escaping (UIBackgroundFetchResult) -> Void) {
+        Task { @MainActor in completionHandler(await PushCoordinator.shared.settle(userInfo) ? .newData : .noData) }
+    }
+
     /// Swiped away from the app switcher: take the Live Activity and the
     /// Now Playing entry with it (the next launch ends any it missed).
     func applicationWillTerminate(_ application: UIApplication) {
@@ -78,8 +84,11 @@ final class PushCoordinator: NSObject, UNUserNotificationCenterDelegate {
     @ObservationIgnored weak var model: SessionViewModel? {
         didSet {
             applyPendingTap()
-            model?.onQuestionsChanged = { [weak self] id, closed in self?.reconcileQuestions(computerID: id, closedID: closed) }
-            if model !== oldValue { for c in model?.fleet.models ?? [] where c.lastState != nil { reconcileQuestions(computerID: c.id) } }
+            model?.onQuestionsChanged = { [weak self] id, closed in
+                self?.reconcileQuestions(computerID: id, closedID: closed)
+                self?.countNeedsYou(id)
+            }
+            if model !== oldValue { for c in model?.fleet.models ?? [] where c.lastState != nil { reconcileQuestions(computerID: c.id); countNeedsYou(c.id) } }
         }
     }
 
@@ -97,12 +106,15 @@ final class PushCoordinator: NSObject, UNUserNotificationCenterDelegate {
     /// `GET /api/push/status` of the current daemon.
     private(set) var daemonStatus: PushStatus?
     private(set) var daemonStatusError: String?
+    /// The same of every computer that answered, by its id ("" without one).
+    private var statuses: [String: PushStatus] = [:]
 
     private let defaults: UserDefaults
     private let store: ComputerStore
     private let makeSettings: () -> SettingsStore
     private let makeKeyStore: (String?) -> PushContentKeyStore
     private let namesSuite: String
+    private let numbers: NeedsYouStore
     private let makeClient: @Sendable (DaemonEndpoint) -> DaemonClient
     private let notifyOpenHandler: ((PushPayload, String) async -> Void)?
     private let removeDeliveredHandler: (([String]) -> Void)?
@@ -170,6 +182,7 @@ final class PushCoordinator: NSObject, UNUserNotificationCenterDelegate {
         makeSettings: @escaping () -> SettingsStore,
         makeKeyStore: @escaping (String?) -> PushContentKeyStore,
         namesSuite: String,
+        numbers: NeedsYouStore = NeedsYouStore(),
         makeClient: @escaping @Sendable (DaemonEndpoint) -> DaemonClient,
         notifyOpenHandler: ((PushPayload, String) async -> Void)? = nil,
         removeDeliveredHandler: (([String]) -> Void)? = nil,
@@ -180,6 +193,7 @@ final class PushCoordinator: NSObject, UNUserNotificationCenterDelegate {
         self.makeSettings = makeSettings
         self.makeKeyStore = makeKeyStore
         self.namesSuite = namesSuite
+        self.numbers = numbers
         self.makeClient = makeClient
         self.notifyOpenHandler = notifyOpenHandler
         self.removeDeliveredHandler = removeDeliveredHandler
@@ -252,6 +266,34 @@ final class PushCoordinator: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
+    /// Settings ▸ Notifications ▸ When I'm at the computer: alerts wait a
+    /// little. Told to every computer as `notifiesFinishes` is.
+    var waitsAtComputer: Bool {
+        get { makeSettings().waitsAtComputer }
+        set {
+            makeSettings().waitsAtComputer = newValue
+            registrationState.reset()
+            Task { await register() }
+        }
+    }
+
+    var offersAwayChoice: Bool { AwayChoice.isOffered(Array(statuses.values)) }
+
+    /// The computers on which waiting changes nothing, one line each.
+    var awayNotes: [String] {
+        AwayChoice.notes(store.computers.map { (name: $0.displayName, status: statuses[$0.daemonID]) })
+    }
+
+    /// Asks every computer, each on its own: one that is away holds up no other.
+    func loadStatuses() {
+        for target in targets() {
+            Task {
+                guard let status = try? await onComputer(target.id, endpoint: target.endpoint, { try await $0.pushStatus() }) else { return }
+                statuses[target.id ?? ""] = status
+            }
+        }
+    }
+
     var mayShowWaiting: Bool { showsWaitingBanner && makeSettings().endpoint != nil }
 
     private func tell(_ id: String, _ call: BannerCall) async throws {
@@ -319,6 +361,7 @@ final class PushCoordinator: NSObject, UNUserNotificationCenterDelegate {
     /// device off the daemon when notifications were turned off.
     func refreshAuthorization() async {
         banner.changed()
+        tidyNumber()
         let settings = await center.notificationSettings()
         authorization = settings.authorizationStatus
         switch settings.authorizationStatus {
@@ -353,7 +396,7 @@ final class PushCoordinator: NSObject, UNUserNotificationCenterDelegate {
     }
 
     func didFailToRegister(_ error: Error) {
-        apnsError = "APNs refused: \(error.localizedDescription)"
+        apnsError = "APNs refused: \(error.plainWords)"
     }
 
     /// The computers or the address changed: register again with every
@@ -413,7 +456,8 @@ final class PushCoordinator: NSObject, UNUserNotificationCenterDelegate {
         let key = epochKey(for: id)
         let epoch = targetEpochs[key, default: 0]
         do {
-            let registration = PushRegistration(token: token, environment: Self.environment, device: UIDevice.current.name, finishes: makeSettings().notifiesFinishes)
+            let registration = PushRegistration(token: token, environment: Self.environment, device: UIDevice.current.name, finishes: makeSettings().notifiesFinishes,
+                                                silent: SilentPush.isOn ? true : nil, when: makeSettings().waitsAtComputer ? .away : nil)
             let answer = try await onComputer(id, endpoint: endpoint) { try await $0.registerPushDevice(registration) }
             guard deviceToken == token,
                   targetEpochs[key, default: 0] == epoch,
@@ -441,7 +485,7 @@ final class PushCoordinator: NSObject, UNUserNotificationCenterDelegate {
                   targetEpochs[key, default: 0] == epoch,
                   isTargetStillValid(id: id, endpoint: endpoint)
             else { return }
-            registrationState.recordError(error.localizedDescription, computerID: id, endpointDisplay: endpoint.display)
+            registrationState.recordError(error.plainWords, computerID: id, endpointDisplay: endpoint.display)
         }
     }
 
@@ -477,6 +521,8 @@ final class PushCoordinator: NSObject, UNUserNotificationCenterDelegate {
             statusEpoch &+= 1
         }
         keys(for: id).remove()
+        statuses[id] = nil
+        tidyNumber(without: id)
         registrationState.unregister(computerID: id)
         persistRegistrationTargets()
         guard let token = deviceToken, let endpoint = store.endpoint(for: id) else { return }
@@ -546,7 +592,7 @@ final class PushCoordinator: NSObject, UNUserNotificationCenterDelegate {
                   store.currentID == targetID,
                   makeSettings().endpoint.map(ConversationCache.key(for:)) == targetKey
             else { return }
-            daemonStatusError = error.localizedDescription
+            daemonStatusError = error.plainWords
         }
     }
 
@@ -662,7 +708,7 @@ final class PushCoordinator: NSObject, UNUserNotificationCenterDelegate {
         } catch let error as DaemonError {
             await notifyOpenInstead(payload, reason: "Couldn't answer: \(error.message)")
         } catch {
-            await notifyOpenInstead(payload, reason: "Couldn't answer: \(error.localizedDescription)")
+            await notifyOpenInstead(payload, reason: "Couldn't answer: \(error.plainWords)")
         }
     }
 
@@ -700,15 +746,55 @@ final class PushCoordinator: NSObject, UNUserNotificationCenterDelegate {
         tap(model)
     }
 
+    // MARK: - The number on the icon
+
+    /// What this computer shows under Needs you now, as the app sees it.
+    private func countNeedsYou(_ id: String) {
+        guard let c = model?.fleet.models.first(where: { $0.id == id }), c.lastState != nil, store.computer(id) != nil else { return }
+        if numbers.see(c.needsYouCount, computer: id) { showNumber() }
+    }
+
+    /// Drops the computers that are not paired any more, and with `removed` one
+    /// that is about to go. While the phone is locked the pairings may not be
+    /// readable: no change then.
+    private func tidyNumber(without removed: String? = nil) {
+        if UIApplication.shared.isProtectedDataAvailable { numbers.keep(computers: Set(store.ids).subtracting([removed].compactMap { $0 })) }
+        showNumber()
+    }
+
+    private func showNumber() {
+        center.setBadgeCount(numbers.total(), withCompletionHandler: nil)
+    }
+
+    // MARK: - A question that was answered
+
+    /// Takes the alerts of settled questions off the phone. False when `userInfo`
+    /// is no such push.
+    func settle(_ userInfo: [AnyHashable: Any], isOn: Bool = SilentPush.isOn, questions: SettledQuestions = SettledQuestions()) async -> Bool {
+        guard isOn, let push = SettledPush(userInfo: userInfo, keys: makeKeyStore(nil).allKeys()), store.computer(push.computer) != nil else { return false }
+        questions.add(push) // first: an alert can come while the others are read
+        if numbers.record(push.needsYou, at: push.at, computer: push.computer) { showNumber() }
+        removeDelivered(await delivered().filter { push.settles(pendingID: $0.payload.pendingID, computer: $0.payload.computer) }.map { $0.id })
+        return true
+    }
+
+    private func delivered() async -> [(id: String, payload: PushPayload)] {
+        if let deliveredProvider { return await deliveredProvider() }
+        return await center.deliveredNotifications().compactMap { n in PushPayload(userInfo: n.request.content.userInfo).map { (n.request.identifier, $0) } }
+    }
+
+    private func removeDelivered(_ ids: [String]) {
+        guard !ids.isEmpty else { return }
+        if let removeDeliveredHandler { removeDeliveredHandler(ids) } else { center.removeDeliveredNotifications(withIdentifiers: ids) }
+    }
+
     func reconcileQuestions(computerID: String, closedID: String? = nil) {
         Task {
-            let list = if let deliveredProvider { await deliveredProvider() } else {
-                await center.deliveredNotifications().compactMap { n in PushPayload(userInfo: n.request.content.userInfo).map { (n.request.identifier, $0) } }
-            }
+            let list = await delivered()
             guard let c = model?.fleet.models.first(where: { $0.id == computerID }), closedID != nil || c.lastState != nil else { return }
             let open = Set(c.questions.map(\.id)).union(c.approval?.isSettled == false ? [c.approval!.pending.id] : [])
             let ids = PushPolicy.closedQuestionNotificationIDs(in: list, computerID: computerID, pairedComputerIDs: Set(store.ids), open: open, closedID: closedID)
-            if !ids.isEmpty { if let h = removeDeliveredHandler { h(ids) } else { center.removeDeliveredNotifications(withIdentifiers: ids) } }
+            removeDelivered(ids)
         }
     }
 }
@@ -718,6 +804,7 @@ struct NotificationsSection: View {
     let push: PushCoordinator
     @State private var waitingBanner = true
     @State private var finishes = false
+    @State private var waits = false
 
     var body: some View {
         Section {
@@ -737,22 +824,39 @@ struct NotificationsSection: View {
         } footer: {
             Text(PushPolicy.explanation(daemon: push.daemonStatus))
         }
-        .task { await push.loadDaemonStatus() }
+        .task {
+            push.loadStatuses()
+            await push.loadDaemonStatus()
+        }
         if push.daemonStatus?.finishChoice == true {
             Section {
-                Picker("Notify me", selection: $finishes) {
-                    Text("When an agent needs me or fails").tag(false)
-                    Text("Also when an agent finishes").tag(true)
-                }
-                .pickerStyle(.inline)
-                .labelsHidden()
-                .accessibilityIdentifier("push.finishes")
-                .onAppear { finishes = push.notifiesFinishes }
-                .onChange(of: finishes) { _, on in if on != push.notifiesFinishes { push.notifiesFinishes = on } }
+                TwoAnswers(first: "When an agent needs me or fails", second: "Also when an agent finishes", isSecond: $finishes)
+                    .accessibilityIdentifier("push.finishes")
+                    .onAppear { finishes = push.notifiesFinishes }
+                    .onChange(of: finishes) { _, on in if on != push.notifiesFinishes { push.notifiesFinishes = on } }
             } header: {
                 Text("Notify me")
             } footer: {
                 Text("An agent fails when it stops on an error, hits its usage limit or exits while it was busy. A finish comes after a few quiet seconds, and several together come as one. You always hear about the work you asked for yourself. This goes for all your computers.")
+            }
+        }
+        if push.offersAwayChoice {
+            Section {
+                TwoAnswers(first: "Notify me anyway", second: "Wait a little, or until I leave", isSecond: $waits)
+                    .accessibilityIdentifier("push.away")
+                    .onAppear { waits = push.waitsAtComputer }
+                    .onChange(of: waits) { _, on in if on != push.waitsAtComputer { push.waitsAtComputer = on } }
+            } header: {
+                Text("When I'm at the computer")
+            } footer: {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("This is about the computer the agent runs on: unlocked, and used in the last 3 minutes. A question still comes after 2 minutes, a finish after 15.")
+                    if waits {
+                        ForEach(push.awayNotes, id: \.self) { note in
+                            Label(note, systemImage: "desktopcomputer").font(.subheadline).foregroundStyle(Theme.ink)
+                        }
+                    }
+                }
             }
         }
         Section {
@@ -763,5 +867,30 @@ struct NotificationsSection: View {
         } footer: {
             Text("With the app closed, a banner shows who is waiting on the Lock Screen and in the Dynamic Island until you answer. The first time, tap Always Allow on the banner, so that it can update and go away. Your computer needs a Sheepdog version that can do this, and Live Activities must be on in iOS Settings ▸ Sheepdog.")
         }
+    }
+}
+
+/// Two answers, one of them chosen. Not an inline `Picker`: its ✓ has the app's tint whatever one sets,
+/// and orange means that an agent needs the user.
+private struct TwoAnswers: View {
+    let first: LocalizedStringKey
+    let second: LocalizedStringKey
+    @Binding var isSecond: Bool
+
+    var body: some View {
+        row(first, chosen: !isSecond) { isSecond = false }
+        row(second, chosen: isSecond) { isSecond = true }
+    }
+
+    private func row(_ words: LocalizedStringKey, chosen: Bool, choose: @escaping () -> Void) -> some View {
+        Button(action: choose) {
+            HStack(spacing: 12) {
+                Text(words).frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "checkmark").fontWeight(.medium).opacity(chosen ? 1 : 0).accessibilityHidden(true)
+            }
+            .foregroundStyle(Theme.ink)
+            .contentShape(Rectangle())
+        }
+        .accessibilityAddTraits(chosen ? .isSelected : [])
     }
 }

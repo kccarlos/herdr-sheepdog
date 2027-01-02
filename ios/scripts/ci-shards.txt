@@ -57,6 +57,7 @@ shard-3  SheepdogUITests/WalkthroughUITests            # 101
 
 # about 474; the recording and screenshot classes skip themselves in CI
 shard-4  SheepdogUITests/ChangesDemoUITests            # 77
+shard-4  SheepdogUITests/OfflineUITests
 shard-4  SheepdogUITests/DemoUITests                   # 46
 shard-4  SheepdogUITests/FolderPickerUITests
 shard-4  SheepdogUITests/CardLabelUITests
@@ -86,6 +87,7 @@ shard-5  SheepdogUITests/LargeTextPlanCardUITests
 shard-5  SheepdogUITests/MisreadUITests
 shard-5  SheepdogUITests/AgentCardAndDraftUITests
 shard-5  SheepdogUITests/AgentChatUITests
+shard-5  SheepdogUITests/StillListUITests             # new: a stub daemon, about 80
 shard-6  SheepdogUITests/IPadFactoryUITests
 shard-6  SheepdogUITests/IPadPlanCardUITests
 shard-6  SheepdogUITests/IPadPortraitKeyboardUITests

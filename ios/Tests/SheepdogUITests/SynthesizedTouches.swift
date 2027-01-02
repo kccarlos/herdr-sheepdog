@@ -11,6 +11,20 @@ enum SynthesizedTouches {
 
     /// Plays the paths together and waits until they have been delivered.
     static func play(_ paths: [Path], name: String = "scene") throws {
+        let touches = try begin(paths, name: name)
+        let longest = paths.compactMap { $0.last?.0 }.max() ?? 0
+        XCTAssertEqual(XCTWaiter().wait(for: [touches.done], timeout: longest + 30), .completed)
+        if let failure = touches.failure { throw failure }
+    }
+
+    /// Touches on their way.
+    final class Touches {
+        let done = XCTestExpectation(description: "touches delivered")
+        fileprivate(set) var failure: NSError?
+    }
+
+    /// Plays the paths and comes back at once, to look at the screen while the fingers are on it.
+    static func begin(_ paths: [Path], name: String = "scene") throws -> Touches {
         guard let pathClass = NSClassFromString("XCPointerEventPath") as? NSObject.Type,
               let recordClass = NSClassFromString("XCSynthesizedEventRecord") as? NSObject.Type else {
             throw XCTSkip("XCTest has no XCPointerEventPath here")
@@ -44,16 +58,13 @@ enum SynthesizedTouches {
         guard let synthesizer = XCUIDevice.shared.perform(NSSelectorFromString("eventSynthesizer"))?.takeUnretainedValue() else {
             throw XCTSkip("XCUIDevice has no eventSynthesizer here")
         }
-        let done = XCTestExpectation(description: "touches delivered")
-        var failure: NSError?
+        let touches = Touches()
         let synthesizeSel = NSSelectorFromString("synthesizeEvent:completion:")
         imp(type(of: synthesizer) as! AnyClass, synthesizeSel, Synthesize.self)(synthesizer, synthesizeSel, record) { _, error in
-            failure = error
-            done.fulfill()
+            touches.failure = error
+            touches.done.fulfill()
         }
-        let longest = paths.compactMap { $0.last?.0 }.max() ?? 0
-        XCTAssertEqual(XCTWaiter().wait(for: [done], timeout: longest + 30), .completed)
-        if let failure { throw failure }
+        return touches
     }
 
     /// A straight line from `from` to `to` over `seconds`, sampled at 60 Hz,

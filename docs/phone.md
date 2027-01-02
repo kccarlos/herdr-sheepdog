@@ -103,6 +103,10 @@ tap that notification and the plan opens, also on a computer you are not talking
 **Approve** and **Decline** work from the notification, with your passcode. To silence a
 project, [mute its space](app-screens.md#notifications).
 
+Notifications can also [wait while you sit at the computer](app-screens.md#notifications): under
+**When I'm at the computer** choose **Wait a little, or until I leave**. The number on the app's
+icon is how many agents need you.
+
 A [banner on the Lock Screen](app-screens.md#live-activity) also shows who is
 waiting while the app is closed. The first time, tap **Always Allow** on the
 banner, so that it can update and go away.

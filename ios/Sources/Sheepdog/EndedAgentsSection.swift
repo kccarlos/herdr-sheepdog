@@ -5,11 +5,13 @@ import SwiftUI
 /// with Open again. Then "Earlier conversations", folded. Neither shows on a daemon that cannot open them, and
 /// "Ended" not when there are none.
 struct EndedAgentsSection: View {
+    /// As the list around it shows them, which can be held still.
+    var listed: [EndedAgent]?
     @EnvironmentObject private var model: SessionViewModel
     @State private var shown = false
 
     var body: some View {
-        let ended = model.endedAgents
+        let ended = listed ?? model.endedAgents
         if !ended.isEmpty {
             SectionFoldRow(title: "Ended (\(ended.count))", expanded: shown, identifier: "flock.ended") { shown.toggle() }
                 .accessibilityHint("Agents that you can open again with their conversation")

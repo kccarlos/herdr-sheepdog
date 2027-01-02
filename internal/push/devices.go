@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -43,7 +44,16 @@ type Device struct {
 	// device has one registration at a time.
 	DeviceID string `json:"device_id,omitempty"`
 	// Finishes: this phone also wants the plain finishes.
-	Finishes     bool      `json:"finishes,omitempty"`
+	Finishes bool `json:"finishes,omitempty"`
+	// When is WhenAway for a phone whose alerts wait while the user is at the
+	// computer; "" is always.
+	When string `json:"when,omitempty"`
+	// Silent: the app knows the silent push about an answered question.
+	Silent bool `json:"silent,omitempty"`
+	// Owed are the questions this phone still has to hear of, Got those it has
+	// on its screen: ids only (hold.go, settled.go).
+	Owed         []string  `json:"owed,omitempty"`
+	Got          []string  `json:"got,omitempty"`
 	RegisteredAt time.Time `json:"registered_at"`
 }
 
@@ -152,6 +162,7 @@ func (d *devices) put(dev Device) (Device, error) {
 	if dev.DeviceID != "" {
 		for id, other := range d.m {
 			if other.DeviceID == dev.DeviceID && id != dev.id() {
+				dev.Owed, dev.Got = other.Owed, other.Got // the same phone with a new token
 				delete(d.m, id)
 			}
 		}
@@ -159,10 +170,11 @@ func (d *devices) put(dev Device) (Device, error) {
 	old, had := d.m[dev.id()]
 	if had {
 		dev.ContentKey = old.ContentKey
+		dev.Owed, dev.Got = old.Owed, old.Got
 		if dev.RelayToken == "" && old.Environment == dev.Environment {
 			dev.RelayToken = old.RelayToken
 		}
-		if old.Environment == dev.Environment && old.Name == dev.Name && old.RelayToken == dev.RelayToken && old.DeviceID == dev.DeviceID && old.Finishes == dev.Finishes && old.ContentKey != "" {
+		if old.Environment == dev.Environment && old.Name == dev.Name && old.RelayToken == dev.RelayToken && old.DeviceID == dev.DeviceID && old.Finishes == dev.Finishes && old.When == dev.When && old.Silent == dev.Silent && old.ContentKey != "" {
 			return old, nil
 		}
 	}
@@ -189,6 +201,24 @@ func (d *devices) update(id string, fn func(*Device)) error {
 	fn(&dev)
 	d.m[id] = dev
 	return d.saveLocked()
+}
+
+// note is update for the lists that only save time after a restart: a failed
+// write is no reason to stop, and an unchanged device is not written.
+func (d *devices) note(id string, fn func(*Device)) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	dev, ok := d.m[id]
+	if !ok {
+		return
+	}
+	old := dev
+	fn(&dev)
+	if slices.Equal(old.Owed, dev.Owed) && slices.Equal(old.Got, dev.Got) {
+		return
+	}
+	d.m[id] = dev
+	_ = d.saveLocked()
 }
 
 // remove drops the device with id; it reports whether it was there.

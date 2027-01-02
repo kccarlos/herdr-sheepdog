@@ -39,6 +39,10 @@ struct ApprovalCardView: View {
     /// What VoiceOver calls the name then: "Open the thread New header".
     var askerLabel: String?
     var showNext: (() -> Void)?
+    /// Since when it has waited: the header says how long, before `meta`.
+    var since: Date?
+    /// Yes and No stand still under the question, which scrolls.
+    var pinned: PinnedAnswers?
     /// Buttons at the end of the header's line (a question over a call).
     var accessory: AnyView?
     /// The index of the option tapped, or of every option ticked.
@@ -53,6 +57,10 @@ struct ApprovalCardView: View {
     /// shows only when they differ.
     @State private var questionShown: CGFloat = 0
     @State private var questionFull: CGFloat = 0
+    @State private var pinnedTop: CGFloat = 0
+    @State private var pinnedFoot: CGFloat = 0
+    /// The changed lines that do not stand in the card.
+    @State private var linesLeft: Int?
     @ScaledMetric(relativeTo: .body) private var fadeHeight: CGFloat = 22
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.ownWords) private var ownWords
@@ -74,83 +82,18 @@ struct ApprovalCardView: View {
     private var questionCut: Bool { questionLines != nil && !questionExpanded && questionFull > questionShown + 1 }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            if let remote, !embedded {
-                Label(remote.label, systemImage: "desktopcomputer")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Theme.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityLabel("On \(remote.label)")
-                    .accessibilityIdentifier("computerLabel.question.\(remote.computerID)")
-            }
-            if !embedded {
-                HStack(spacing: 4) {
-                    if let factory {
-                        // Re-evaluated twice a minute, so "4 min" keeps up on its own.
-                        TimelineView(.periodic(from: .now, by: 30)) { context in
-                            let age = pending.createdAt.map { Agent.duration(DemoClock.shifted(context.date).timeIntervalSince($0)) }
-                            header([factory.about, meta ?? age].compactMap { $0 }.joined(separator: " · ").trimmedOrNil)
-                        }
-                    } else if openAsker != nil || showNext != nil {
-                        ProjectCardHeader(name: agent, meta: meta, open: openAsker, openLabel: askerLabel, next: showNext)
-                    } else {
-                        header(meta)
-                    }
-                    if let accessory { accessory }
+        Group {
+            if let pinned, !pinnedPair.isEmpty {
+                pinnedParts(pinned)
+            } else {
+                VStack(alignment: .leading, spacing: 10) {
+                    heading
+                    question
+                    notes
+                    about
+                    phaseView
+                    foot
                 }
-            }
-            question
-            if isChanged {
-                Text("\(Text("Nothing was sent.").fontWeight(.semibold)) \(EditWords.changedRest)")
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("\(idPrefix).notSent")
-            }
-            if let callLine, !card.isSettled {
-                Text(callLine)
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("\(idPrefix).callLine")
-            }
-            if let edit = pending.edit {
-                EditPreview(question: pending, edit: edit, idPrefix: idPrefix, openTerminal: lookInTerminal) { index in
-                    full = EditPage(file: index)
-                }
-            } else if let command = factory == nil ? pending.command?.trimmingCharacters(in: .whitespacesAndNewlines) : factory?.command,
-               !command.isEmpty {
-                // Up to three lines, never cut in the middle (where the
-                // dangerous part of a command usually is); a tap shows all.
-                Button {
-                    withAnimation(Theme.ease) { commandExpanded.toggle() }
-                } label: {
-                    Text(command)
-                        .font(.subheadline.monospaced())
-                        .foregroundStyle(Theme.ink)
-                        .multilineTextAlignment(.leading)
-                        .lineLimit(commandExpanded || showsWholeCommand ? nil : 3)
-                        .truncationMode(.tail)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 7)
-                        .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
-                        .background(Theme.fill, in: RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Command: \(command)")
-                .accessibilityHint(commandExpanded || showsWholeCommand ? "" : "Shows the whole command")
-                .accessibilityIdentifier("\(idPrefix).command")
-            }
-            phaseView
-            if let footer = factory?.overrideFooter ?? coordinatorHint, !card.isSettled {
-                Text(footer).font(.footnote).foregroundStyle(Theme.muted)
-            }
-            if let remote, !card.isSettled {
-                remoteFooter(remote)
-            }
-            if factory == nil, !card.isSettled {
-                MisreadButton(paneID: pending.paneID, computer: remote?.computerID ?? computer, identifier: "\(idPrefix).misread")
             }
         }
         .padding(.horizontal, embedded ? 12 : 14)
@@ -188,6 +131,191 @@ struct ApprovalCardView: View {
         .accessibilityIdentifier("\(idPrefix).card")
     }
 
+    // MARK: - The parts
+
+    /// Where it is, who asks and since when.
+    @ViewBuilder private var heading: some View {
+        if let remote, !embedded {
+            Label(remote.label, systemImage: "desktopcomputer")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Theme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel("On \(remote.label)")
+                .accessibilityIdentifier("computerLabel.question.\(remote.computerID)")
+        }
+        if !embedded {
+            HStack(spacing: 4) {
+                if let factory {
+                    // Re-evaluated twice a minute, so "4 min" keeps up on its own.
+                    TimelineView(.periodic(from: .now, by: 30)) { context in
+                        let age = pending.createdAt.map { Agent.duration(DemoClock.shifted(context.date).timeIntervalSince($0)) }
+                        header([factory.about, meta ?? age].compactMap { $0 }.joined(separator: " · ").trimmedOrNil)
+                    }
+                } else if let since, !card.isSettled {
+                    TimelineView(.periodic(from: .now, by: 30)) { context in
+                        headerLine([Agent.duration(DemoClock.shifted(context.date).timeIntervalSince(since)), meta].compactMap { $0 }.joined(separator: " · "))
+                    }
+                } else {
+                    headerLine(meta)
+                }
+                if let accessory { accessory }
+            }
+        }
+    }
+
+    private func headerLine(_ meta: String?) -> some View {
+        Group {
+            if openAsker != nil || showNext != nil {
+                ProjectCardHeader(name: agent, meta: meta, open: openAsker, openLabel: askerLabel, next: showNext)
+            } else {
+                header(meta)
+            }
+        }
+    }
+
+    /// What is to be known before the answer: nothing was sent, or a call does not answer it.
+    @ViewBuilder private var notes: some View {
+        if isChanged {
+            Text("\(Text("Nothing was sent.").fontWeight(.semibold)) \(EditWords.changedRest)")
+                .font(.subheadline)
+                .foregroundStyle(Theme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("\(idPrefix).notSent")
+        }
+        if let callLine, !card.isSettled {
+            Text(callLine)
+                .font(.subheadline)
+                .foregroundStyle(Theme.ink)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("\(idPrefix).callLine")
+        }
+    }
+
+    /// The change or the command it is about.
+    @ViewBuilder private var about: some View {
+        if let edit = pending.edit {
+            EditPreview(question: pending, edit: edit, idPrefix: idPrefix, openTerminal: lookInTerminal, hidden: pinned == nil ? nil : { linesLeft = $0 }) { index in
+                full = EditPage(file: index)
+            }
+        } else if let command = factory == nil ? pending.command?.trimmingCharacters(in: .whitespacesAndNewlines) : factory?.command,
+           !command.isEmpty {
+            // Up to three lines, never cut in the middle (where the
+            // dangerous part of a command usually is); a tap shows all.
+            Button {
+                withAnimation(Theme.ease) { commandExpanded.toggle() }
+            } label: {
+                Text(command)
+                    .font(.subheadline.monospaced())
+                    .foregroundStyle(Theme.ink)
+                    .multilineTextAlignment(.leading)
+                    .lineLimit(commandExpanded || showsWholeCommand ? nil : 3)
+                    .truncationMode(.tail)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+                    .background(Theme.fill, in: RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous))
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Command: \(command)")
+            .accessibilityHint(commandExpanded || showsWholeCommand ? "" : "Shows the whole command")
+            .accessibilityIdentifier("\(idPrefix).command")
+        }
+    }
+
+    @ViewBuilder private var foot: some View {
+        if let footer = factory?.overrideFooter ?? coordinatorHint, !card.isSettled {
+            Text(footer).font(.footnote).foregroundStyle(Theme.muted)
+        }
+        if let remote, !card.isSettled {
+            remoteFooter(remote)
+        }
+        if factory == nil, !card.isSettled {
+            MisreadButton(paneID: pending.paneID, computer: remote?.computerID ?? computer, identifier: "\(idPrefix).misread")
+        }
+    }
+
+    // MARK: - Yes and No under a question that scrolls
+
+    /// At the accessibility sizes on an agent's page (boards "LargeKeysAsk", "LargeEdit"): the page
+    /// names the agent, so the card begins with the question. Yes and No stand still under it, and
+    /// over them the way to the hidden lines of a change. A longer answer stands after what it is about.
+    @ViewBuilder private func pinnedParts(_ pinned: PinnedAnswers) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            switch pinned {
+            case .least:
+                // What has to be in view with Yes and No.
+                questionText(pinnedQuestion)
+                notes
+                if let edit = pending.edit {
+                    // The lines and the other files scroll; why there is nothing to see does not.
+                    if edit.files.count > 1, let first = edit.files.first {
+                        EditFileHeader(path: first.path, file: first, opens: true)
+                    } else if hiddenLines == nil {
+                        EditPreview(question: pending, edit: edit, idPrefix: idPrefix, openTerminal: nil) { _ in }
+                    }
+                } else {
+                    about
+                }
+            case let .room(room):
+                // The card's own 12 and 14 points, and the 10 between the two.
+                let most = max(room - pinnedFoot - 36, 0)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 10) {
+                        questionText(pinnedQuestion).accessibilityIdentifier("\(idPrefix).summary")
+                        notes
+                        about
+                        answers(besides: pinnedPair)
+                        failure
+                        foot
+                    }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded(.up) } action: { pinnedTop = $0 }
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(height: pinnedTop > 0 ? min(pinnedTop, most) : most)
+            }
+            VStack(spacing: 0) {
+                if let hidden = hiddenLines, linesLeft != 0 {
+                    EditMoreRow(file: hidden, left: linesLeft ?? hidden.added + hidden.deleted, idPrefix: idPrefix) { full = EditPage(file: 0) }
+                        .padding(.horizontal, -12)
+                }
+                HStack(spacing: 8) { ForEach(pinnedPair, id: \.index) { optionRow($0, sending: sendingOption) } }
+            }
+            // Else the scrolling part, which has its height, presses the answers flat.
+            .fixedSize(horizontal: false, vertical: true)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded(.up) } action: { pinnedFoot = $0 }
+        }
+    }
+
+    /// The one file of a change whose lines are behind "changed lines".
+    private var hiddenLines: PendingEdit.File? {
+        guard let edit = pending.edit, edit.state == .shown, edit.files.count == 1, let file = edit.files.first, file.notShown == nil else { return nil }
+        return file
+    }
+
+    /// "Make this edit to webhook.ts?": the shorter words of the whole change.
+    private var pinnedQuestion: String {
+        guard let edit = pending.edit else { return pending.cardQuestion }
+        if !edit.files.isEmpty { return EditWords.ask(edit.files) }
+        guard let question = pending.question, question.contains("this edit to "), let name = pending.editFileName else { return pending.cardQuestion }
+        return "Make this edit to \(name)?"
+    }
+
+    private var sendingOption: PendingOption? {
+        if case let .sending(option) = card.phase { return option }
+        return nil
+    }
+
+    private var pinnedPair: [PendingOption] { card.isSettled ? [] : Self.yesAndNo(pending, least: 2) }
+
+    /// A plain Yes and No among at least so many answers.
+    static func yesAndNo(_ pending: PendingAction, least: Int) -> [PendingOption] {
+        guard pending.button == nil, let options = pending.options, options.count >= least,
+              let yes = options.first, let no = options.first(where: \.isNegative), yes.index != no.index,
+              [yes, no].allSatisfy({ $0.displayLabel.count <= 4 && $0.displayDetail == nil && !$0.isRecommended }) else { return [] }
+        return [yes, no]
+    }
+
     /// The card has just come, or what it asks has just changed: its answers take
     /// no touch yet. A project says so for its cards too (`StandsStill`).
     private var arriving: Bool { answersWait || pending.edit?.state == .reading || settling.waits(for: SettleMark(pending)) }
@@ -216,14 +344,14 @@ struct ApprovalCardView: View {
     /// and "More" when it is longer, never clipped from the top.
     @ViewBuilder private var question: some View {
         VStack(alignment: .leading, spacing: 0) {
-            questionText
+            questionText(pending.cardQuestion)
                 .lineLimit(questionLines.map { questionExpanded ? nil : $0 } ?? nil)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded() } action: { questionShown = $0 }
                 .background(alignment: .top) {
                     if questionLines != nil {
                         // The same text uncut, hidden: tells a cut question
                         // from one that just fits.
-                        questionText
+                        questionText(pending.cardQuestion)
                             .hidden()
                             .accessibilityHidden(true)
                             .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded() } action: { questionFull = $0 }
@@ -256,8 +384,8 @@ struct ApprovalCardView: View {
         }
     }
 
-    private var questionText: some View {
-        Text(pending.cardQuestion)
+    private func questionText(_ words: String) -> some View {
+        Text(words)
             .font(.body.weight(.semibold))
             .foregroundStyle(Theme.ink)
             .multilineTextAlignment(.leading)
@@ -350,14 +478,9 @@ struct ApprovalCardView: View {
     @ViewBuilder
     private var phaseView: some View {
         switch card.phase {
-        case let .open(error):
+        case .open:
             buttons(sending: nil)
-            if let error, error != EditWords.changed { // that one stands over the change
-                Label(error, systemImage: "exclamationmark.triangle.fill")
-                    .font(.caption)
-                    .foregroundStyle(Theme.danger)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            failure
         case let .sending(option):
             buttons(sending: option)
         case let .answered(outcome, spoken):
@@ -382,6 +505,16 @@ struct ApprovalCardView: View {
         }
     }
 
+    /// Why the answer was not taken. That the change is another one stands over it (`notes`).
+    @ViewBuilder private var failure: some View {
+        if case let .open(error?) = card.phase, error != EditWords.changed {
+            Label(error, systemImage: "exclamationmark.triangle.fill")
+                .font(.caption)
+                .foregroundStyle(Theme.danger)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
     /// The options as full-width rows, in the screen's order; none stands
     /// out until it is tapped.
     private func buttons(sending: PendingOption?) -> some View {
@@ -392,6 +525,13 @@ struct ApprovalCardView: View {
                     ForEach(pair, id: \.index) { optionRow($0, sending: sending) }
                 }
             }
+            answers(besides: pair)
+        }
+    }
+
+    private func answers(besides pair: [PendingOption]) -> some View {
+        let sending = sendingOption
+        return VStack(spacing: 8) {
             ForEach((pending.options ?? []).filter { option in !pair.contains { $0.index == option.index } }, id: \.index) {
                 optionRow($0, sending: sending)
             }
@@ -423,10 +563,8 @@ struct ApprovalCardView: View {
     /// In a call at the largest text: a plain Yes and No stand side by side, so
     /// that both are in view without scrolling. Empty: all below each other.
     private var shortPair: [PendingOption] {
-        guard call != nil || pending.edit != nil, dynamicTypeSize.isAccessibilitySize, pending.button == nil, let options = pending.options, options.count > 2,
-              let yes = options.first, let no = options.first(where: \.isNegative), yes.index != no.index,
-              [yes, no].allSatisfy({ $0.displayLabel.count <= 4 && $0.displayDetail == nil && !$0.isRecommended }) else { return [] }
-        return [yes, no]
+        guard call != nil || pending.edit != nil, dynamicTypeSize.isAccessibilitySize else { return [] }
+        return Self.yesAndNo(pending, least: 3)
     }
 
     private var ticked: Set<Int> {
@@ -448,6 +586,14 @@ struct ApprovalCardView: View {
         .accessibilityHint(sending ? "Sending" : ticked.isEmpty ? "Tick at least one option first" : "Sends what you ticked")
         .accessibilityIdentifier("\(idPrefix).go")
     }
+}
+
+/// A card whose Yes and No stand under its scrolling question.
+enum PinnedAnswers: Equatable {
+    /// Only what has to be in view together, to be measured.
+    case least
+    /// The whole card in this height at most.
+    case room(CGFloat)
 }
 
 /// One option: a rounded row as wide as the card, at least 44 pt tall and

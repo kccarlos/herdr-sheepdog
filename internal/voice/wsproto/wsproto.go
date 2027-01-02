@@ -113,6 +113,9 @@ const (
 	// FeaturePlanUsage: what is left of the user's own subscription, POST
 	// /api/usage/{kind}.
 	FeaturePlanUsage = "plan-usage"
+	// FeatureUsagePage: the page Usage, GET /api/usage/kinds, and groups and
+	// limits past their reset in POST /api/usage/{kind}.
+	FeatureUsagePage = "usage-page"
 	// FeatureAttention: /api/state gives each agent an "attention" (group,
 	// unread, pinned, …) beside attention_counts; POST
 	// /api/agents/{pane_id}/seen and /pin; the agent.attention event.

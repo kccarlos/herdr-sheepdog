@@ -206,7 +206,7 @@ test('typing goes to the channel as UTF-8, and nothing goes before it is live', 
   term().type('x'.repeat(70000)); // the daemon closes the connection on more than 64 KB
   assert.deepEqual(s.typed.slice(1).map(([, , d]) => d.length), [60000, 10000]);
   live.press('ctrl');
-  assert.equal(live.on('ctrl'), true);
+  assert.equal(live.on('ctrl'), 'once');
   term().type('r');
   term().type('r');
   assert.deepEqual(s.typed.slice(3).map(([, , d]) => d), ['\x12', 'r'], 'Ctrl is for one letter');

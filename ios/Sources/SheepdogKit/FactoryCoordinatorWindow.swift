@@ -19,6 +19,6 @@ public struct FactoryCoordinatorWindow: Equatable {
            message.contains("waiting at a prompt") {
             return "Not sent: the \(projectName) coordinator is waiting at its own prompt. Answer it with the keys, or on its card in Agents."
         }
-        return "Not sent to the \(projectName) coordinator on \(computerName). \((error as? DaemonError)?.message ?? error.localizedDescription)"
+        return "Not sent to the \(projectName) coordinator on \(computerName). \((error as? DaemonError)?.message ?? error.plainWords)"
     }
 }

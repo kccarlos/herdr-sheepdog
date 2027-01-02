@@ -10,6 +10,7 @@ public final class SettingsStore {
         static let talkMode = "voice.talkMode"
         static let waitingBanner = "push.waitingBanner"
         static let notifiesFinishes = "push.finishes"
+        static let waitsAtComputer = "push.waitsAtComputer"
         /// Not "agentWindow.mode", of the time when the terminal was the default: who only looked at the
         /// chat and went back had "terminal" there.
         static let agentWindowMode = "agentWindow.view"
@@ -67,6 +68,13 @@ public final class SettingsStore {
     public var notifiesFinishes: Bool {
         get { defaults.bool(forKey: Key.notifiesFinishes) }
         set { defaults.set(newValue, forKey: Key.notifiesFinishes) }
+    }
+
+    /// Notifications wait a little while the user is at the computer (off by
+    /// default). Every computer gets it with the push registration.
+    public var waitsAtComputer: Bool {
+        get { defaults.bool(forKey: Key.waitsAtComputer) }
+        set { defaults.set(newValue, forKey: Key.waitsAtComputer) }
     }
 
     /// Open mic (the default) or hold-to-talk.

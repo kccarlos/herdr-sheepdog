@@ -156,7 +156,7 @@ public struct ChangesRead: Equatable, Sendable {
         } catch is CancellationError {
             throw CancellationError()
         } catch {
-            got.failure = (error as? DaemonError)?.message ?? error.localizedDescription
+            got.failure = (error as? DaemonError)?.message ?? error.plainWords
         }
         return got
     }

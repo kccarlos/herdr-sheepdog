@@ -18,7 +18,17 @@ private struct EditActionsKey: EnvironmentKey {
     static let defaultValue: EditActions? = nil
 }
 
+private struct EditGiveKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 0
+}
+
 extension EnvironmentValues {
+    /// How many points the lines of a change leave, so that its answers are in view (`FloatingQuestions`).
+    var editGive: CGFloat {
+        get { self[EditGiveKey.self] }
+        set { self[EditGiveKey.self] = newValue }
+    }
+
     /// Nil where no agent is real (the demo).
     var editActions: EditActions? {
         get { self[EditActionsKey.self] }
@@ -39,12 +49,16 @@ struct EditPreview: View {
     let edit: PendingEdit
     let idPrefix: String
     let openTerminal: (() -> Void)?
+    /// Set where the card scrolls and has the way to the hidden lines under that (`EditMoreRow`):
+    /// takes how many they are.
+    var hidden: ((Int) -> Void)?
     /// Opens the whole change, at a file.
     let seeAll: (Int) -> Void
 
     @State private var width: CGFloat = 0
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.editGive) private var give
 
     var body: some View {
         if edit.state == .unknown || (edit.state != .reading && edit.files.isEmpty) {
@@ -130,17 +144,25 @@ struct EditPreview: View {
     }
 
     /// At the accessibility sizes two or three lines would fill the card: there the
-    /// change is read in full, one tap away.
+    /// change is read in full, one tap away, or in a card that scrolls.
     private var most: Int {
-        if dynamicTypeSize.isAccessibilitySize { return 0 }
+        if dynamicTypeSize.isAccessibilitySize { return hidden == nil ? 0 : EditFit.phone }
         return sizeClass == .regular ? EditFit.pad : EditFit.phone
     }
 
     private func lines(_ file: PendingEdit.File) -> some View {
         let all = DiffParser.parse(edit.head ?? "")
-        let letter = ("0" as NSString).size(withAttributes: [.font: UIFont.monospacedSystemFont(ofSize: UIFont.preferredFont(forTextStyle: .footnote).pointSize, weight: .regular)]).width
+        let font = UIFont.monospacedSystemFont(ofSize: UIFont.preferredFont(forTextStyle: .footnote).pointSize, weight: .regular)
+        let letter = ("0" as NSString).size(withAttributes: [.font: font]).width
         let isNarrow = width <= EditFit.narrow
-        let count = width > 0 ? EditFit.count(all, columns: Int((width - 30) / max(letter, 1)), most: most, mostChanged: isNarrow ? EditFit.narrowChanged : .max) : 0
+        let columns = Int((width - 30) / max(letter, 1))
+        let most = self.most, mostChanged = isNarrow ? EditFit.narrowChanged : .max
+        var count = width > 0 ? EditFit.count(all, columns: columns, most: most, mostChanged: mostChanged, slack: most > 0 ? EditFit.slack : 0) : 0
+        if give > 0, count > 0 {
+            // `DiffRow` has a point over and under its letters.
+            let fits = EditFit.rows(of: all.prefix(count), columns: columns, rowHeight: font.lineHeight.rounded(.up) + 2, give: give, more: count == all.count ? 45 : 0)
+            count = EditFit.count(all, columns: columns, most: min(most, fits), mostChanged: mostChanged)
+        }
         let shown = Array(all.prefix(count))
         let left = file.added + file.deleted - shown.filter(\.isChanged).count
         return VStack(alignment: .leading, spacing: 0) {
@@ -151,32 +173,54 @@ struct EditPreview: View {
                     DiffRow(line: line, wrap: true)
                 }
             }
-            if left > 0 {
+            if left > 0, hidden == nil {
                 Rectangle().fill(Theme.line).frame(height: 1)
-                SteadyButton { seeAll(0) } label: {
-                    HStack(spacing: 6) {
-                        Text(EditWords.more(left, of: file.added + file.deleted, isNew: file.isNew)).foregroundStyle(Theme.ink).frame(maxWidth: .infinity, alignment: .leading)
-                        Text("See all").fontWeight(.semibold).foregroundStyle(Theme.blockedText)
-                        Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.blockedText)
-                    }
-                    .font(.subheadline)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(EditWords.more(left, of: file.added + file.deleted, isNew: file.isNew)). See all")
-                .accessibilityAddTraits(.isButton)
-                .accessibilityIdentifier("\(idPrefix).edit.all")
+                EditMoreRow(file: file, left: left, idPrefix: idPrefix) { seeAll(0) }
             }
             if file.masked {
                 Rectangle().fill(Theme.line).frame(height: 1)
                 note(EditWords.masked)
             }
         }
+        .onChange(of: left, initial: true) { _, left in hidden?(left) }
+    }
+}
+
+/// "59 more changed lines   See all ›": to the lines that do not stand on the card. At the
+/// accessibility sizes the words need the whole row, and the arrow says the rest.
+struct EditMoreRow: View {
+    let file: PendingEdit.File
+    let left: Int
+    let idPrefix: String
+    let action: () -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    private var isLarge: Bool { dynamicTypeSize.isAccessibilitySize }
+    private var words: String { EditWords.more(left, of: file.added + file.deleted, isNew: file.isNew) }
+
+    var body: some View {
+        SteadyButton(action: action) {
+            HStack(spacing: 6) {
+                Text(words)
+                    .fontWeight(isLarge ? .semibold : .regular)
+                    .foregroundStyle(Theme.ink)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if !isLarge { Text("See all").fontWeight(.semibold).foregroundStyle(Theme.blockedText).fixedSize() }
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.blockedText)
+            }
+            .font(.subheadline)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(words). See all")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier("\(idPrefix).edit.all")
     }
 }
 
@@ -186,11 +230,15 @@ struct EditFileHeader: View {
     var file: PendingEdit.File?
     /// It leads to the whole change.
     var opens = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) { name.fixedSize(); Spacer(minLength: 8); counts }
-            VStack(alignment: .leading, spacing: 2) { name.fixedSize(horizontal: false, vertical: true); counts }
+            HStack(spacing: 8) { name(path).fixedSize(); Spacer(minLength: 8); counts }
+            VStack(alignment: .leading, spacing: 2) { name(path).fixedSize(); counts }
+            // The folder over the file, so that no word is broken.
+            VStack(alignment: .leading, spacing: 2) { name(EditWords.folded(path)).fixedSize(); counts }
+            VStack(alignment: .leading, spacing: 2) { name(EditWords.breakable(path)).fixedSize(horizontal: false, vertical: true); counts }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
@@ -200,10 +248,11 @@ struct EditFileHeader: View {
         .accessibilityLabel([path, file?.isNew == true ? "new file" : nil, file?.state == .shown || file == nil ? nil : "not shown", file?.spokenCounts].compactMap { $0 }.joined(separator: ", "))
     }
 
-    private var name: some View {
+    private func name(_ words: String) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: "doc").font(.footnote)
-            Text(path).font(.system(.footnote, design: .monospaced).weight(.semibold)).multilineTextAlignment(.leading)
+            // At the accessibility sizes the name needs its room.
+            if !dynamicTypeSize.isAccessibilitySize { Image(systemName: "doc").font(.footnote) }
+            Text(words).font(.system(.footnote, design: .monospaced).weight(.semibold)).multilineTextAlignment(.leading)
         }
         .foregroundStyle(Theme.ink)
     }

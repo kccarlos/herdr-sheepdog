@@ -46,7 +46,7 @@ and simulated factory projects.
 
 At the top: **Conversation | Agents** (the badge counts the agents waiting on
 you), **+** (New agent, New factory project, New shell) and **⋯** (Spaces,
-Settings). A flag button (**Mark this moment**) sits over the top right of the
+[Usage](#usage), Settings). A flag button (**Mark this moment**) sits over the top right of the
 conversation.
 
 Hands-free, you can start a fresh conversation by saying "new conversation" or
@@ -165,6 +165,11 @@ works on.
 
 - **Order:** pinned agents come first in their section. In Done, the ones that
   finished something you have not looked at yet come first, with a bold name.
+- **It stands still under your finger.** While you touch or scroll the list, and for a moment
+  after, every card keeps its place and its height; only the words inside go on. New agents and
+  questions wait, and one that closed stays there in gray, **Closed**. Then all move at once. When a
+  question came meanwhile and its card is not on your screen, **1 needs you** shows at the top:
+  tap it to go to the card.
 - **Seen and unread:** opening an agent's window, or expanding its card, marks
   it seen. **Mark as unread** marks it unread again. The badge on the tab counts
   the agents that need you, never the unread ones.
@@ -338,15 +343,16 @@ have the one you picked. The row shows only when the computer runs a Sheepdog
 that supports it.
 
 With Claude Code picked, a line below the agents says what is left of your Claude
-subscription and when it starts again: "5 hours: 62% left, resets 3:45 PM · Week:
-81% left, resets Mon". It comes a few seconds after the rest and can be some minutes
-old. A limit for one model shows when you pick that model. There is no line when
+subscription and when it is full again: "5 hours: 62% left, full again at 16:10 ·
+Week: 81% left, full again on Monday, 9:00". It comes a few seconds after the rest and
+can be some minutes old. A limit for one model shows when you pick that model. There is no line when
 Claude Code cannot say: it is signed in with an API key, or it is an older version.
 
 With Codex picked, the line says the same of your Codex plan, as of the last answer
-Codex got on this computer: "Week: 81% left, resets Mon · as of 3 hours ago" when that
-was an hour ago or more. A limit that has started again since is left out. There is no
-line when you have not used Codex lately or it is signed in with an API key.
+Codex got on this computer: "Week: 81% left, full again on Monday, 9:00 · as of 11:20"
+when that was an hour ago or more. A limit that is full again since is left out. There is
+no line when you have not used Codex lately or it is signed in with an API key.
+[Usage](#usage) shows all of them on one page.
 
 A folder outside your project folders works too once it is open in herdr: when
 you type one that is not, the answer names the command that opens it.
@@ -419,20 +425,32 @@ to the background.
   address** (http or https) shows all of it, with **Open** and **Copy link**.
   Nothing opens before that. An address such as `localhost` is on the computer,
   not on your phone, and the app says so.
-- **The keys** under the terminal send esc, tab, the arrows and return straight
-  to the agent. Control-C is at the top of **···** (More keys), under Interrupt,
-  and goes at once; esc already stops Claude and Codex. In a shell window
-  control-C sits on the bar.
+- **The keys** under the terminal go straight to the agent. First comes what it can
+  do now, each word over the key it presses. While Claude Code works: **Stop**,
+  **Background** (the running command goes on behind it) and **Tasks** (shows or hides
+  its list). While it waits for you: **Details** (the full transcript, and back), esc
+  and **Rewind** (go back to an earlier message; off while there are words in its
+  line, which it would delete). Codex has **Stop** while it works, Antigravity
+  **Details** when it is done. Then tab, the arrows and return: push the row sideways
+  to reach them. Hold an arrow and it repeats. Control-C is at the top of **···**
+  (More keys), under Interrupt, and goes at once. In a shell window control-C sits
+  on the bar.
+- **When the agent asks something**, every key but esc is off until the keys have
+  stood still for half a second, also on a keyboard. So a key you meant for the
+  terminal never answers a question that has just come.
 - **⌨︎** types straight into the terminal with the phone's keyboard, dictation
-  and input methods included, with **⌃**, which holds Control for the next key.
-- **···** has the rest: Ctrl and Alt for the next key, shift-tab, the arrows,
+  and input methods included. **⌃** is Control for the next key; tap it again and it
+  stays on, with a line under it, and a third time ends it. It also ends when you stop
+  typing or leave the terminal.
+- **···** has the rest: Ctrl and Alt, which work the same way, shift-tab, the arrows,
   Home, End, Page up and down, y, n, the digits, F1–F12, and your **snippets**
   (saved text: a tap puts it in the field, or types it in typing mode; swipe to
   delete).
 - **The prompt field** sends a prompt, the same as saying it (up to 64 KB, so a
   pasted log arrives whole). What you typed and did not send is still there when
   you come back to that agent, until you quit the app. With the field empty while the agent works, its
-  button is **Stop**, which ends the current turn. When the agent asks for
+  button in the chat is **Stop**, which ends the current turn; over the terminal the
+  keys have it. When the agent asks for
   approval, the approval card is there too.
 - **Send when done** shows above the field while the agent works and you have typed
   something. Nothing is typed in the terminal yet: your computer keeps the message and
@@ -496,6 +514,33 @@ waits any more. **Delete** drops them. **Send now** sends them at once.
 - A photo or file you attached goes along, since the message has its path.
 - You need an up-to-date Sheepdog on the computer. The app's demo and a factory coordinator do not have it.
 
+### Without a connection
+
+When your computer cannot be reached, you can still read and write.
+
+- **Read.** The Agents page shows the agents as they were last seen, in grey, and a tap opens
+  the chat. The line **Offline · as of 14:32** says when that was; **Try now** tries again at
+  once. Nothing there can be answered, and the keys and **Stop** are
+  off. What you press then is not sent later.
+- **Write.** The field stays on. A message you send waits under the chat, pale, with a line
+  that says when it goes. **Edit** puts it back in the field, and **Delete** drops it.
+- **Keep Sheepdog open.** Messages go only while the app is open, in the order you wrote them,
+  as soon as the computer is connected and has said how the agent is. When the agent asks you
+  something, they go after your answer.
+- **After 10 minutes** a message no longer goes by itself. Sheepdog asks: "Written 25 min ago.
+  Send it now?" One tap sends one message.
+- **"This may have arrived"** means that no answer came. Look in the chat first. Sheepdog never
+  sends a message a second time by itself.
+- The buttons under a message take no tap for half a second after they change, so that you
+  cannot press the wrong one.
+- Commands such as `/compact` and pictures need a connection. So do answers.
+- 20 messages can wait for one agent. If the agent closes, you can only copy or delete them,
+  on the page that is open.
+
+The phone keeps the last 100 messages of the 20 agents you opened last, without pictures, for
+14 days ([privacy.md](privacy.md#the-iphone-app)). If the computer has removed this phone,
+nothing of it is shown until you scan the code again.
+
 ### View as chat
 
 An agent opens on its conversation, as a chat, for Claude Code, Codex, agy and Grok
@@ -521,7 +566,8 @@ read, or when the agent waits for something that only its terminal can answer.
   message is cut to its first 12 lines or 600 characters.
 - The prompt field, attachments, approvals and **Stop** work as in the terminal.
   When the agent waits for something that only its terminal can answer, a line
-  above the field opens it. What you send a busy agent shows as sent until the
+  above the field opens it. While it works, the last line says for how long, as its card does:
+  "Working for 3 min". After an answer that begins again. What you send a busy agent shows as sent until the
   agent takes it up.
 - For Codex, a line at the top says how full the agent's context is, as Codex counts
   it: "Context 62% used". Claude Code's record does not say how much fits, so there
@@ -752,8 +798,8 @@ seconds; tap it to open the card. The demo's "Show me the agents" shows one.
 ⋯ ▸ **Settings** has three parts.
 
 - **Computer:** your computer with how the phone reaches it (tap it for the
-  connection), and what belongs to that computer: **Models**, **Languages**,
-  **herdr** and the shell's state.
+  connection), and what belongs to that computer: **Models**, [**Usage**](#usage),
+  **Languages**, **herdr** and the shell's state.
 - **This phone:** Voice (microphone mode, hold to talk, keep listening with the
   screen locked), Notifications, Privacy, and (with more than one computer)
   Computers.
@@ -775,6 +821,34 @@ after confirming. **Diagnostics ▸ Health ▸ Chattiness** chooses Quiet, Norma
 <p align="center">
   <img src="../assets/docs/settings-iphone.webp" alt="The app's Settings: the computer, its models, and the settings of this phone" width="240">
 </p>
+
+### Usage
+
+What is left of your plans, in one place: **Settings** ▸ **Usage**, with several
+computers on each computer's own page, or ⋯ ▸ **Usage** for the computer the voice is on.
+On the web page it is the first row of **Settings**. The computer's name stands under the
+title.
+
+There is a block for each of Claude Code, Codex and Antigravity that is on that computer,
+and in it a bar for each limit: always what is left, never what you used. Under 10 % it is
+red. Below the bar stands when the limit is full again, or "Nothing used yet", or "Nothing
+left until 16:10".
+
+- **How old the numbers are:** "As of 11:20" stands beside a program when its numbers are
+  an hour old or more. For Codex they are of the last answer it got on that computer. Old
+  numbers stay while new ones are read.
+- **A limit that is full again** shows no number until it was read again: "Full again since
+  11:45, not read yet."
+- **Codex does not say what is left:** it is signed in with an API key, or was not used
+  lately. The same goes for Claude Code.
+- **Antigravity** does not say it itself. Install CodexBar with its command
+  `codexbar` on that computer, and the page shows each group of models, such as Gemini.
+- **Could not read this** is for one program only; the others keep their numbers. Claude
+  Code and CodexBar are asked once in 5 minutes at most, so **Try again** can take that
+  long to help.
+
+Nothing is read while the page is closed. In a terminal, `sheepdog usage` shows the same
+([commands.md](commands.md#run)).
 
 ### Update notice
 
@@ -957,6 +1031,23 @@ With both, you hear when the work you asked for yourself is done: what you told 
 pass on, what you typed to an agent in the app, and what you said to tell you about. The choice
 shows only when your computer's Sheepdog knows it; update Sheepdog there if it is missing.
 
+**When I'm at the computer.** The next group on that page says what happens while you sit at
+the computer an agent runs on:
+
+- **Notify me anyway** (the default): every notification comes at once.
+- **Wait a little, or until I leave:** while that computer's screen is unlocked and was used in the
+  last 3 minutes, a question waits for up to 2 minutes and a finish for up to 15. Answer at the
+  computer and the phone stays quiet. Lock the screen or walk away and what waits comes at
+  once. A new device, and a new AI assistant, are always told at once. The banner on the Lock Screen
+  waits too. On Linux the computer goes by your desktop's own idle time.
+
+A line under the choice names a computer that cannot tell whether you are there, or that
+needs a newer Sheepdog. It notifies you at once, as before.
+
+**The number on the app's icon** is how many agents need you, on all your computers
+together. What you put off does not count. With the app closed the number changes with the next
+notification, and it is right when you open the app. A computer that said nothing for a day does not count.
+
 A [project](#projects) notifies you when it needs an answer, cannot go on or is ready.
 Tap the notification to open the project.
 
@@ -1015,7 +1106,8 @@ Everything else here is for a wider window.
   voice is on, tap a space's name to open its page in Spaces. A waiting agent
   shows a hand and "waiting"; the others show how long they have been in their
   state, and "3 of 7" before it when they work on a list of steps. Tapping a factory project opens it directly, even on another computer,
-  without moving the voice.
+  without moving the voice. Its rows, and the cards of All agents, stand still under your finger
+  as on the iPhone; a new question is counted beside All agents.
 - **Detail:** what you picked in the sidebar.
   - An agent's window: its terminal, its question above the keys, the keys and
     a box to send it a prompt.

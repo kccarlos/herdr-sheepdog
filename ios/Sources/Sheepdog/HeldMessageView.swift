@@ -7,6 +7,8 @@ struct HeldMessageCard: View {
 
     let held: HeldMessage
     let busy: Bool
+    /// Without a connection it can only be read.
+    var isOffline = false
     let act: (Action) -> Void
     @Environment(\.dynamicTypeSize) private var textSize
 
@@ -15,7 +17,7 @@ struct HeldMessageCard: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(held.text)
                 .font(.subheadline)
-                .foregroundStyle(Theme.ink)
+                .foregroundStyle(isOffline ? Theme.muted : Theme.ink)
                 .lineLimit(textSize.isAccessibilitySize ? 2 : 6)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityLabel("Held message: \(held.text)")
@@ -25,12 +27,14 @@ struct HeldMessageCard: View {
                 .foregroundStyle(Theme.muted)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("agentScreen.held.line")
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) { buttons }
-                VStack(alignment: .leading, spacing: 8) { buttons }
+            if !isOffline {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { buttons }
+                    VStack(alignment: .leading, spacing: 8) { buttons }
+                }
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge) // in one row, so that the card fits above the keyboard
+                .disabled(busy)
             }
-            .dynamicTypeSize(...DynamicTypeSize.xxxLarge) // in one row, so that the card fits above the keyboard
-            .disabled(busy)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
@@ -109,7 +113,7 @@ extension AgentWindowController {
             Haptics.tap()
             return done
         } catch {
-            inputError = (error as? DaemonError)?.message ?? error.localizedDescription
+            inputError = (error as? DaemonError)?.message ?? error.plainWords
             Haptics.answerFailed()
             return nil
         }

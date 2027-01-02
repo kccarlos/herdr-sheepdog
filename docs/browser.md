@@ -102,8 +102,11 @@ narrow for that, the conversation makes room until you go back or press
   like. **Latest** has its task, its last message in full and the
   files changed in its project. In **Chat**, a file in the agent's folder that a reply
   names as `code` is a link that opens it. **Terminal** is live: tap it and type,
-  paste or scroll, with the keys a phone lacks under it. **Ctrl** is for the next
-  letter. It fills your window and follows it, as in the iPhone app: while you
+  paste or scroll, with the keys a phone lacks under it. They begin with what the agent
+  can do now, [as in the iPhone app](app-screens.md#agent-window): **Stop**, **Details**
+  and so on. Hold an arrow and it repeats. **Ctrl** is for the next key; press it
+  again and it stays on, a third time ends it. When the agent asks something, every key
+  but Esc is off for a moment, so that none you meant for the terminal answers it. It fills your window and follows it, as in the iPhone app: while you
   look, the agent on the computer has that size too; a browser that falls asleep
   gives it back within about two minutes. **Computer's size** keeps
   the size it has there, in this browser, until you press it again. What you
@@ -126,11 +129,14 @@ narrow for that, the conversation makes room until you go back or press
   in between folded and the pictures it made or names by their path, under the
   folded steps; open one large and swipe, or use the arrows, to see the next. It works for
   Claude Code, Codex, agy and Grok Build; what you write in the field goes to the
-  agent as before. For Codex it also says how full the agent's context is.
+  agent as before. While the agent works the last line says for how long:
+  "Working for 3 min". For Codex it also says how full the agent's context is.
 - **Start an agent:** press **+** at the top, then **New agent**. Pick a folder,
   the agent and, if you like, a model, an effort level, a new branch and what it should do. Its
   page opens when it runs. With Claude Code or Codex picked it also says
   [what is left of your subscription](app-screens.md#new-agent).
+- **See what is left of your plans:** **Settings**, then **Usage**: Claude Code, Codex
+  and Antigravity, each limit with a bar. [What it shows](app-screens.md#usage).
 - **Open an agent again:** **Ended**, at the end of the list, holds the agents that
   ended or whose window was closed. **Open again** goes on with the same conversation.
   [Which ones it holds](app-screens.md#open-an-agent-again).
@@ -254,6 +260,18 @@ something: pick when it comes back. Nothing is answered and no agent is closed.
 list open the agents that are not in it, each with **Bring back**. The same is in the
 **⋯** of an agent's page and of a question.
 [In the app](app-screens.md#later-and-put-away) says when an agent comes back by itself.
+
+### Without an answer
+
+When the computer does not answer, the page keeps what it showed, in grey, with its time.
+You can still write to an agent: the message waits under its chat and goes when the computer
+answers. Keep the page open. After 10 minutes it asks you first. Commands and pictures do not
+wait, and neither do words to Sheepdog itself.
+[In the app](app-screens.md#without-a-connection) says more; it is the same here.
+
+- Waiting messages are in this tab only. They stay when you reload it and go when you close it.
+- In a duplicated tab, only the first tab sends by itself. The other one says "This may have
+  arrived" and asks.
 
 ### Talk to an agent itself
 

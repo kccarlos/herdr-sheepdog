@@ -336,11 +336,13 @@ public final class TermSocket {
         }
     }
 
-    /// Raw input bytes for a `control` channel (split into 64 KB frames).
+    /// Raw input bytes for a `control` channel (split into 64 KB frames). `sent`: the daemon has read
+    /// them; its answer to a ping comes after them. Never called when the connection is lost first.
     @discardableResult
-    public func send(input: [UInt8], ch: Int) -> Bool {
+    public func send(input: [UInt8], ch: Int, sent: (() -> Void)? = nil) -> Bool {
         guard case .ready = state, let channel = channels[ch], channel.sentOpen, let transport else { return false }
         for frame in TermInput.frames(ch: ch, bytes: input) { transport.send(data: frame) }
+        if let sent { transport.ping { if $0 { sent() } } }
         return true
     }
 
@@ -535,7 +537,7 @@ final class URLSessionTermTransport: TermTransport {
                 } catch {
                     guard let self, !self.closed else { return }
                     self.closed = true
-                    self.onEvent?(.closed(error.localizedDescription))
+                    self.onEvent?(.closed(error.plainWords))
                     return
                 }
             }

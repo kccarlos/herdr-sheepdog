@@ -34,6 +34,7 @@ extension SessionViewModel {
         for gone in fleet.models where !next.contains(where: { $0 === gone }) {
             dropRemoteHub(gone.id)
             fingerprints[gone.id] = nil
+            offline.unwatch(gone.id)
             endpoints[gone.id] = nil
         }
         fleet.set(next)
@@ -112,6 +113,7 @@ extension SessionViewModel {
             let pairedID = self.settings.computers.computer(id) != nil ? id : nil
             PushCoordinator.shared.computerCameOnline(id: pairedID, endpoint: self.endpoints[id])
         }
+        offline.watch(model)
         model.onQuestionsChanged = { [weak self] closed in if self?.demo == nil { self?.onQuestionsChanged?(id, closed) } }
         return model
     }
@@ -197,8 +199,13 @@ extension SessionViewModel {
         _ = linkModel.presentation  // the link itself is not published
         let snapshot = computerSnapshots.first { $0.id == id }
             ?? ComputerSnapshot(id: id, name: currentComputerName, isCurrent: true, reachability: Reachability(link), agents: agentsModel.agents)
-        return ComputerHeader(snapshot, voiceRunning: voice.wantsConnection, computerCount: computerCount,
-                              screenSharing: settings.computers.computer(id)?.screenSharing?.result, isDemo: isDemo)
+        var header = ComputerHeader(snapshot, voiceRunning: voice.wantsConnection, computerCount: computerCount,
+                                    screenSharing: settings.computers.computer(id)?.screenSharing?.result, isDemo: isDemo)
+        if let line = offlineLine(id), line.hasTime, let kept = keptFlock(id) {
+            header.summary = line.text(asOf: kept.asOf)
+            header.retries = line.actions.contains(.tryNow)
+        }
+        return header
     }
 
     /// A computer's agents are shown: the fold is ignored with one computer.
@@ -264,9 +271,13 @@ extension SessionViewModel {
         return remoteQuestions.first { $0.namespaced.id == cardID }
     }
 
-    /// The Agents badge: waiting agents on every computer.
+    /// Without a connection nothing of this computer can be answered: what is kept of it is only looked
+    /// at, and never counts as an agent that needs the user.
+    func isAway(_ id: String) -> Bool { offlineLine(id) != nil || keptFlock(id) != nil }
+
+    /// The Agents badge: waiting agents on every computer that can be reached.
     var waitingEverywhere: Int {
-        agentsModel.factoryList.waitingCount + (showsComputerLabels ? others.reduce(0) {
+        (isAway(currentComputerID) ? 0 : agentsModel.factoryList.waitingCount) + (showsComputerLabels ? others.filter { !isAway($0.id) }.reduce(0) {
             $0 + FactoryAgentsList(agents: agentsModel.agents(on: $1.id, $1.agents), heads: $1.factoryHeads, questions: $1.questions).waitingCount
         } : 0)
     }
@@ -275,7 +286,7 @@ extension SessionViewModel {
     /// computer's name.
     var blockedElsewhere: [(agent: Agent, computer: String)] {
         guard showsComputerLabels else { return [] }
-        return others.flatMap { session in
+        return others.filter { !isAway($0.id) }.flatMap { session in
             session.agents.filter { $0.state == .blocked && $0.project == nil && !$0.isPutOff }.map { ($0, session.name) }
         }
     }

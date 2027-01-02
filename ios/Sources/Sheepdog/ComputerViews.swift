@@ -14,11 +14,45 @@ struct ComputerSectionHeader: View {
     var style: Style = .section
     let isExpanded: Bool
     let toggleExpanded: () -> Void
+    var retry: () -> Void = {}
     let showScreen: () -> Void
+
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var surface: String { style == .sidebar ? "sidebar" : "section" }
 
+    private var retries: Bool { header.retries && style == .section }
+    /// At the largest sizes the words need the whole width, so Try now stands under them.
+    private var retriesBeside: Bool { retries && !typeSize.isAccessibilitySize }
+
     var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            heading
+            if retries, !retriesBeside { retryButton }
+        }
+        // Every header is leading-aligned, including when a long name wraps;
+        // in the sidebar, with the space headings under it.
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.leading, style == .sidebar ? 10 : 0)
+        .padding(.top, style == .section ? 4 : 12)
+        .padding(.bottom, 2)
+    }
+
+    private var retryButton: some View {
+        Button(action: retry) {
+            Text("Try now")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Theme.primaryText)
+                .fixedSize()
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Try now, \(header.name)")
+        .accessibilityIdentifier("computer.retry.\(header.id)")
+    }
+
+    private var heading: some View {
         HStack(alignment: .top, spacing: 8) {
             Group {
                 if header.foldable {
@@ -34,7 +68,9 @@ struct ComputerSectionHeader: View {
             .accessibilityAddTraits(.isHeader)
             .accessibilityIdentifier("computerLabel.\(surface).\(header.id)")
             Spacer(minLength: 8)
-            if header.showsScreen {
+            if retriesBeside {
+                retryButton
+            } else if header.showsScreen, !retries {
                 Button(action: showScreen) {
                     Image(systemName: "display")
                         .font(.system(size: 14, weight: .semibold))
@@ -51,12 +87,6 @@ struct ComputerSectionHeader: View {
                 .accessibilityIdentifier("computer.showScreen.\(surface).\(header.id)")
             }
         }
-        // Every header is leading-aligned, including when a long name wraps;
-        // in the sidebar, with the space headings under it.
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.leading, style == .sidebar ? 10 : 0)
-        .padding(.top, style == .section ? 4 : 12)
-        .padding(.bottom, 2)
     }
 
     /// The name, the glyph and the chevron in one text, so they wrap
@@ -113,6 +143,7 @@ struct ComputerHeaderRow: View {
             style: style,
             isExpanded: model.isComputerExpanded(id),
             toggleExpanded: { withAnimation(Theme.ease(reduceMotion: reduceMotion)) { model.agentsModel.toggleComputer(id) } },
+            retry: { model.perform(.tryNow, on: id) },
             showScreen: { model.showScreen(computerID: id, from: sceneID) }
         )
         .task(id: probe) { if let probe { _ = await ScreenEntryShared.probe(model, id: id, only: probe) } }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { clock, findAgents, nowGroups, searchWords, callView, joinLive, conversationRows, micProblem, coalesce, progress, keepEvents, joinPage, nextSteps, readActivity, stepOrder } from './model.js';
+import { clock, findAgents, nowGroups, searchWords, callView, joinLive, conversationRows, micProblem, coalesce, progress, keepEvents, joinPage, nextSteps, readActivity, stateFor, stepOrder, workingFor } from './model.js';
 
 const agent = (alias, group, more = {}) => ({ pane_id: 'p-' + alias, alias, attention: { group, ...more.attention }, ...(more.labels ? { labels: more.labels } : {}) });
 const names = (list) => list.map((a) => a.alias);
@@ -29,6 +29,16 @@ test('sessions in one terminal are listed in place of the terminal, unless that 
   const g = nowGroups({ agents: [agent('three', 'running')] });
   assert.deepEqual([names(g.running), names(g.not_running)], [['three'], []]);
   assert.deepEqual(stepOrder(app('needs_you')), ['p-terminal', 'p-one', 'p-two']);
+});
+
+test('a working agent says for how long, by whole minutes from its state_since', () => {
+  const after = (s) => workingFor(new Date(T).toISOString(), T + s * 1000);
+  assert.deepEqual([0, 59.9, 60, 3 * 60 + 59, 60 * 60, 65 * 60, 49 * 3600].map(after),
+    ['Working…', 'Working…', 'Working for 1 min', 'Working for 3 min', 'Working for 1 h', 'Working for 1 h 5 min', 'Working for 2 days']);
+  const said = (s) => stateFor(new Date(T).toISOString(), T + s * 1000);
+  assert.deepEqual([59, 60, 3900, 190_000].map(said), ['now', '1 min', '1 h 5 min', '2 days'], 'the list and the header say the same time');
+  assert.equal(stateFor(undefined, T), '');
+  assert.deepEqual([after(-30), workingFor(undefined, T), workingFor('', T)], ['Working…', 'Working…', 'Working…']); // a clock that is ahead, and an old daemon
 });
 
 test('the call strip never says it listens when nobody is heard', () => {

@@ -4,6 +4,7 @@
 // logic lives here: the page only moves audio and a few control messages
 // (dev/reference/ws-contract.md). Vanilla JS module, no build step.
 
+import { createAct } from './act.js';
 import { AEC_HINT, aecStatus, aecWarn, isMobile } from './aec.js';
 import { Handshake, clientReady } from './handshake.js';
 import { visibilityMessage, cardsEnabled, cardBodyHTML, cardLabel } from './cards.js';
@@ -22,6 +23,7 @@ import { createFactory } from './factory.js';
 import { createSettings } from './settings.js';
 import { createChat } from './chat.js';
 import { createFiles } from './files.js';
+import { wireOutbox } from './outbox.js';
 import { createSearch } from './search.js';
 import { createSpaces } from './spaces.js';
 import { renderTranscript, wireTestSource } from './testsource.js';
@@ -887,24 +889,14 @@ function sendText() {
   const input = $('text-input');
   const text = input.value.trim();
   if (!text) return;
-  if (ui?.agent.id()) return ui.agent.tell(text);
+  if (ui?.agent.id()) return ui.write(text);
   input.value = '';
   state.lastTypedAt = 0;
   if (!say(text)) input.value = text;
 }
 
 // say sends words as if typed: from the field, or a suggested reply.
-// act does one thing to an agent: the daemon's answer, or { error } in words.
-// With no answer at all it is `lost`: the same key can be sent again.
-async function act(path, body, key = newIdempotencyKey(), method = 'POST', ms = ACT_MS) {
-  try {
-    const r = await authedFetch(path, { method, headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key }, body: JSON.stringify(body) }, ms);
-    const m = await r.json().catch(() => ({}));
-    return r.ok ? m : { pane_id: m.pane_id, reason: m.reason, code: m.code, fix: m.fix, error: m.error || `Sheepdog answered with an error (${r.status}).` };
-  } catch (_) {
-    return { error: 'Sheepdog does not answer.', lost: true };
-  }
-}
+const act = createAct((...a) => authedFetch(...a), ACT_MS);
 
 function note(text) {
   showError(text, 4000);
@@ -1267,7 +1259,7 @@ const buildReloader = createBuildReloader({
   getIdleState: () => ({
     userDisconnected: state.userDisconnected,
     // Nor while words are on their way, or wait for Try again.
-    approvalsBusy: approvals.busy() || Boolean(calls?.decisions.busy()) || Boolean(calls?.call.end) || state.asking > 0 || ui?.agent.busy() || ui?.drafts() || openQuestions(state.appState).some((q) => approvals.written(q.id).trim()) || state.transcript.some((l) => l.failed),
+    approvalsBusy: approvals.busy() || Boolean(calls?.decisions.busy()) || Boolean(calls?.call.end) || state.asking > 0 || ui?.agent.busy() || ui?.outbox.busy() || ui?.drafts() || openQuestions(state.appState).some((q) => approvals.written(q.id).trim()) || state.transcript.some((l) => l.failed),
     sinceTypedMs: state.lastTypedAt ? Date.now() - state.lastTypedAt : Infinity,
     dialogOpen: asked() || Boolean($('shortcuts-dialog')?.open),
   }),
@@ -1324,6 +1316,7 @@ const refreshAppState = coalesce(async () => {
     state.offline = false;
     state.seenAt = Date.now();
     if (data) applyStateSnapshot(data);
+    ui?.outbox.look(); // it is fresh: what waited goes
   } catch (_) {
     state.offline = true; // the next look, wake or event stream tries again
     render();
@@ -1432,14 +1425,15 @@ function startApp() {
   $('call-act').addEventListener('click', connect);
   // Another button comes where Go on was: a second tap must not end the call.
   $('call').addEventListener('click', (e) => { if (e.timeStamp - state.calledAt < DOUBLE_TAP_MS) e.stopPropagation(); }, true);
-  $('btn-try').addEventListener('click', () => { refreshAppState(); openEventsStream(); });
+  for (const id of ['btn-try', 'agent-try']) $(id).addEventListener('click', () => { refreshAppState(); openEventsStream(); });
   fetch('/api/hello').then((r) => r.json()).then((h) => { state.host = h.computer?.name || ''; state.features = h.features; render(); }).catch(() => {});
   const tell = (text) => ui.tell(text), changed = () => render();
   const factory = createFactory({ state, read, authedFetch, authDeps, tell, fail: showError, changed });
   const settings = createSettings({ state, authedFetch, tell, refresh: () => refreshAppState(), held: () => ui?.held(), notify, agree: (done) => calls.askAgreement(done) });
   const spaces = createSpaces({ state, read, act, authedFetch, go: (to) => ui.go(to, { focus: true }), note, fail: showError, tell, refresh: () => refreshAppState(), changed });
   const files = createFiles({ state, authedFetch, tell, changed, send: (text) => ui.agent.tell(text) });
-  const chat = createChat({ state, authedFetch, tell, changed });
+  const outbox = wireOutbox({ state, authedFetch, act, changed, ui: () => ui });
+  const chat = createChat({ state, authedFetch, tell, changed, ...outbox.inChat });
   const search = createSearch({ state, authedFetch, changed });
   const misread = createMisread({ $, read });
   calls = createCallUI({ reopen: () => { if (state.ws) dropAndReconnect(state.ws); }, state, act, authedFetch, connect, audio: () => ensureAudio().catch(() => {}), sound: (kind) => { if (!state.userDisconnected) chime(state.ctx, kind); }, flush: () => localFlush('stop'), toggleMute, tell, showError, note, go: (...a) => ui.go(...a), refresh: () => refreshAppState(), noVoice: () => noVoice(state), repaint: render,
@@ -1447,7 +1441,7 @@ function startApp() {
     hold: (on) => { if (state.hold) setMuted(!on); }, // in a call there is no circle to hold
     elsewhere: async () => state.userDisconnected && Boolean((await read('/api/state').catch(() => null))?.voice?.client_connected),
     newAgent: (like) => spaces.press('agent', performance.now(), { like }) });
-  ui = createUI({ calls, state, approvals, openCard, misread: (pane) => { letGo(); misread.open(pane); }, say, loadOlder, retry: retryTyped, plans: () => plans, read, act, note, showError, factory, settings, files, chat, spaces, search, refresh: refreshAppState });
+  ui = createUI({ calls, state, approvals, openCard, misread: (pane) => { letGo(); misread.open(pane); }, say, loadOlder, retry: retryTyped, plans: () => plans, read, act, note, showError, factory, settings, files, chat, outbox, spaces, search, refresh: refreshAppState });
   plans = createPlans({
     $, fetch: authedFetch, local: onThisComputer(location.href), state, changed, tell: ui.tell, tooSoon: ui.tooSoon, showError, closed: () => buildReloader.check(),
     signIn: renewed, pair: (code) => createAskFlow(authDeps()).pairWithCode(code),

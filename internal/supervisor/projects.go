@@ -610,14 +610,15 @@ func (h projectHost) recordOf(ctx context.Context, r projects.Run) (workerlog.Se
 // read says nothing about now.
 func (h projectHost) Usage(ctx context.Context, kind string) []cli.UsageWindow {
 	u, ok := h.s.querier.(interface {
-		Usage(ctx context.Context, backend cli.Backend) []cli.UsageWindow
+		Usage(ctx context.Context, backend cli.Backend) ([]cli.UsageWindow, error)
 	})
-	if !ok {
+	if !ok || cli.Backend(kind) == cli.Agy { // whose limits are for groups of models
 		return nil
 	}
 	now := h.s.cfg.Now()
 	var out []cli.UsageWindow
-	for _, w := range u.Usage(ctx, cli.Backend(kind)) {
+	windows, _ := u.Usage(ctx, cli.Backend(kind)) // a failed run: not known
+	for _, w := range windows {
 		if w.ResetsAt.IsZero() || w.ResetsAt.After(now) {
 			out = append(out, w)
 		}

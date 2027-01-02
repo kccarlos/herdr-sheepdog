@@ -39,7 +39,7 @@ public struct RequestFailure: Equatable, Sendable {
             message = known.message
         case nil:
             title = "Something went wrong"
-            message = error.localizedDescription
+            message = error.plainWords
         }
     }
 }

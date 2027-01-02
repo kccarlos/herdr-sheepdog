@@ -237,6 +237,8 @@ type Row struct {
 	Text string
 	// More is a second text, always below the name.
 	More string
+	// Strong: a bold name, also for what is no problem.
+	Strong bool
 	// Fix is what to do, in words; Command is what to type. A row with
 	// either, or with More, has an empty line after it.
 	Fix     string
@@ -260,7 +262,7 @@ func (o Out) Rows(rows []Row) {
 	col = max(col, o.Column-at-2)
 	for i, r := range rows {
 		name, code := clean(r.Name), ""
-		if r.Sign == Bad || r.Sign == Warn || o.Width < narrow {
+		if r.Strong || r.Sign == Bad || r.Sign == Warn || o.Width < narrow {
 			code = bold
 		}
 		o.put("  " + o.sign(r.Sign) + "  ")

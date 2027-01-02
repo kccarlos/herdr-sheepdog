@@ -208,7 +208,7 @@ struct SpacesSheet: View {
         do {
             load = .loaded(try await model.daemon { try await $0.spaces() })
         } catch {
-            load = .failed((error as? DaemonError)?.message ?? error.localizedDescription)
+            load = .failed((error as? DaemonError)?.message ?? error.plainWords)
         }
     }
 
@@ -687,7 +687,7 @@ struct SpaceDetailView: View {
         do {
             worktrees = try await model.daemon { try await $0.worktrees(space: space.id) }
         } catch {
-            worktreeError = (error as? DaemonError)?.message ?? error.localizedDescription
+            worktreeError = (error as? DaemonError)?.message ?? error.plainWords
         }
     }
 

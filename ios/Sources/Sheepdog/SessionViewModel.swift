@@ -83,6 +83,8 @@ final class SessionViewModel: ObservableObject {
     var screenCredentials: ScreenCredentialStore = ScreenEntryShared.store
     /// What was typed in the agents' windows and New agent, and not sent.
     let agentDrafts: AgentDrafts
+    /// Messages that wait, and what is kept to read without a connection.
+    let offline: OfflineKeeper
     /// What is written on question cards and not sent.
     let ownWords = OwnWordsDrafts()
     /// The line after an answer: who needs you next.
@@ -201,7 +203,7 @@ final class SessionViewModel: ObservableObject {
     static func screenRouteStart(presented: Presentation?) -> ScreenRouteStart {
         switch presented {
         case nil: .openFresh
-        case .newAgent, .newShell, .spaces, .connection, .card, .newFactoryProject, .newProject, .archivedProjects, .movedAgents, .plan, .misread, .wholeMessage, .call: .replaceSheet
+        case .newAgent, .newShell, .spaces, .usage, .connection, .card, .newFactoryProject, .newProject, .archivedProjects, .movedAgents, .plan, .misread, .wholeMessage, .call: .replaceSheet
         case .settings, .pairing, .consent, .primer, .demo: .ignore
         }
     }
@@ -483,11 +485,12 @@ final class SessionViewModel: ObservableObject {
 
     /// Without `draftsFile`, unsent words last as long as this model: only the app's own has a file.
     init(settings: SettingsStore = SettingsStore(), cache: ConversationCache = .standard(), demo: DemoDaemon? = nil,
-         draftsFile: URL? = nil) {
+         draftsFile: URL? = nil, offline: OfflineKeeper? = nil) {
         self.settings = settings
         self.cache = cache
         self.demo = demo
         agentDrafts = AgentDrafts(file: draftsFile)
+        self.offline = offline ?? OfflineKeeper()
         consent = AIConsentModel(store: AIConsent(defaults: settings.defaults), bypass: Self.skipsConsent(demo: demo != nil))
         let pathSource = Self.makePathSource(demo: demo != nil)
         self.pathSource = pathSource
@@ -512,6 +515,7 @@ final class SessionViewModel: ObservableObject {
         settingsModel.session = self
         calls.session = self
         agentsModel.fleet = fleet
+        self.offline.start(fleet)
         voice.resolveProvider = { [weak self] in self?.resolvedVoiceProvider }
         linkModel.onHelloChange = { [weak self] in self?.voice.providerSourcesChanged() }
         settingsModel.onVoiceProvidersChange = { [weak self] in self?.voice.providerSourcesChanged() }
@@ -804,7 +808,7 @@ final class SessionViewModel: ObservableObject {
             return
         } catch {
             guard fleet.current === target else { return }
-            send(.probeFailed(.malformed(error.localizedDescription)))
+            send(.probeFailed(DaemonError(error)))
             return
         }
         guard fleet.current === target, voice.core.connection.wantsConnection else { return }
@@ -1033,6 +1037,7 @@ final class SessionViewModel: ObservableObject {
         updateDemands()
         appPhase = phase
         for model in fleet.models { model.setAppPhase(phase) }
+        offline.open(phase == .active)
     }
 
     /// The current computer's certificate changed under its credentials.
@@ -1144,7 +1149,8 @@ final class SessionViewModel: ObservableObject {
 
     func flockPaneState(hasAgents: Bool) -> FlockPaneState {
         _ = linkModel.presentation
-        return FlockPaneState.resolve(link: link, hasAgents: hasAgents || fleet.current?.openPlans.isEmpty == false)
+        if offlineLine(currentComputerID)?.hidesKept == true { return .tokenRefused }
+        return FlockPaneState.resolve(link: link, hasAgents: hasAgents || fleet.current?.openPlans.isEmpty == false || keptFlock(currentComputerID) != nil)
     }
 
     private func presentLink() {
@@ -1716,7 +1722,7 @@ final class SessionViewModel: ObservableObject {
         await other.refreshPlans()
     }
 
-    private func learnHello(_ other: ComputerModel) async {
+    func learnHello(_ other: ComputerModel) async {
         let id = other.id
         if other.hello == nil {
             let fetch = helloFetches[id] ?? Task { try? await other.request(as: DaemonClient.self) { try await $0.hello() } }
@@ -1910,7 +1916,7 @@ final class SessionViewModel: ObservableObject {
             } catch {
                 var failed = self.notices.update ?? UpdateInfo()
                 failed.state = "failed"
-                failed.error = (error as? DaemonError).map { $0.hint ?? $0.message } ?? error.localizedDescription
+                failed.error = (error as? DaemonError).map { $0.hint ?? $0.message } ?? error.plainWords
                 self.notices.setUpdate(failed)
             }
         }
@@ -1943,7 +1949,7 @@ final class SessionViewModel: ObservableObject {
             } catch let error as DaemonError {
                 self.show(Banner(tone: .warning, message: "Couldn't start a new conversation.", hint: error.hint ?? error.message, retryTitle: nil))
             } catch {
-                self.show(Banner(tone: .warning, message: "Couldn't start a new conversation.", hint: error.localizedDescription, retryTitle: nil))
+                self.show(Banner(tone: .warning, message: "Couldn't start a new conversation.", hint: error.plainWords, retryTitle: nil))
             }
         }
     }
@@ -2233,12 +2239,19 @@ final class SessionViewModel: ObservableObject {
         demo.update = DebugLaunch.demoUpdate
         demo.recording = DebugLaunch.demoRecording
         demo.longQuestion = DebugLaunch.demoLongQuestion
+        let agents = DebugLaunch.demoBoard == .offline ? demo.agents : nil
+        demo.board = DebugLaunch.demoBoard
+        DemoConnection.listen()
         if DebugLaunch.demoAttention { demo.seedAttention() }
         DebugLaunch.setAgentWindowMode(in: store)
         #else
         let demo = DemoDaemon()
         #endif
-        return SessionViewModel(settings: store, cache: ConversationCache(directory: directory), demo: demo)
+        let model = SessionViewModel(settings: store, cache: ConversationCache(directory: directory), demo: demo)
+        #if DEBUG
+        if let agents { model.offline.lastSaw(agents, on: model.currentComputerID) }
+        #endif
+        return model
     }
 
     /// The first-run screen's and Settings' "Try the demo".
@@ -2370,7 +2383,7 @@ final class SessionViewModel: ObservableObject {
                     accept(try await current { try await $0.state() })
                     await loadHello()
                 } catch {
-                    send(.probeFailed(.malformed(error.localizedDescription)))
+                    send(.probeFailed(DaemonError(error)))
                     return
                 }
                 guard voice.core.connection.wantsConnection else { return }
@@ -2396,7 +2409,7 @@ final class SessionViewModel: ObservableObject {
                 send(.audioStarted(gateClosed: true))
                 if !allowed, demoVoice != nil, !voice.core.mic.muted { send(.muteTapped) }
             } catch {
-                send(.audioStartFailed(error.localizedDescription))
+                send(.audioStartFailed(error.plainWords))
             }
         case .stopAudio, .suspendAudio:
             demoVoice?.stopListening()
@@ -2477,7 +2490,7 @@ final class SessionViewModel: ObservableObject {
         let turn = await PairingEnrollment.beginTurn(daemonID: daemonID)
         defer { turn.end() }
         if Task.isCancelled {
-            return .failed(title: "Pairing did not finish", detail: CancellationError().localizedDescription)
+            return .failed(title: "Pairing did not finish", detail: "It was stopped.")
         }
         do {
             let store = settings.computers
@@ -2538,7 +2551,7 @@ final class SessionViewModel: ObservableObject {
         } catch let error as DaemonError {
             return .failed(title: error.message, detail: error.hint ?? "")
         } catch {
-            return .failed(title: "Pairing did not finish", detail: error.localizedDescription)
+            return .failed(title: "Pairing did not finish", detail: error.plainWords)
         }
     }
 
@@ -2597,6 +2610,7 @@ final class SessionViewModel: ObservableObject {
         }
         agentsModel.forgetComputer(id)
         agentDrafts.forget(computer: id)
+        offline.forget(id)
         if store.count == 0 { settings.hasBeenConfigured = false }
         computersChanged()
         if wasCurrent {

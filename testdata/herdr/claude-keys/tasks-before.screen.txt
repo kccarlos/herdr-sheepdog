@@ -1,0 +1,39 @@
+
+ ▐▛███▛█   Claude Code v2.1.358
+▝▜██████▀  Opus 5.6 · API Usage Billing
+ ▝▝   ▝▝   /tmp/shop
+
+❯ sayhello
+
+● All done. Hello from the local stand-in.
+
+✻ Worked for 0s · done 6:00 PM
+
+❯ slowwords
+
+● word0 word1 word2
+
+∷ Interrupted · What should Claude do instead?
+
+❯ runsleep
+
+  Ran 1 shell command
+
+● All done. Hello from the local stand-in.
+
+✻ Worked for 4s · done 6:01 PM
+
+❯ maketasks
+
+  Waiting a little · 3s
+  ⎿  $ sleep 45 && echo finished (3s)
+     (ctrl+b to run in background)
+
+✽ Osmosing… (3s · ↓ 27 tokens)
+  ⎿  ◻ Write the test
+     ◻ Fix the webhook
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────
+  ⏸ manual mode on · 1 shell · esc to interrupt · ctrl+t to hide tasks · ↓ to manage

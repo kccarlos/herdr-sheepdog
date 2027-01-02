@@ -21,9 +21,11 @@ final class NoVoiceTests: XCTestCase {
         try? FileManager.default.removeItem(at: directory)
     }
 
-    /// An app on one computer whose `/api/state` says `voice`.
-    private func makeModel(voice: String) throws -> SessionViewModel {
+    /// An app on one computer whose `/api/state` says `voice`. A loose address
+    /// has no pairing, so the session itself knows this computer as "".
+    private func makeModel(voice: String, id: String = "c") throws -> SessionViewModel {
         NoVoiceStub.voice = voice
+        NoVoiceStub.agents = ""
         NoVoiceStub.brainInState = ""
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         let store = SettingsStore(defaults: defaults, computers: ComputerStore(defaults: defaults, secrets: MemorySecretStore()))
@@ -31,14 +33,14 @@ final class NoVoiceTests: XCTestCase {
         store.hasBeenConfigured = true
         let model = SessionViewModel(settings: store, cache: ConversationCache(directory: directory))
         let endpoint = try XCTUnwrap(store.endpoint)
-        let connection = ComputerConnection(computerID: "c", address: endpoint.display) { _ in
+        let connection = ComputerConnection(computerID: id, address: endpoint.display) { _ in
             let config = URLSessionConfiguration.ephemeral
             config.protocolClasses = [NoVoiceStub.self]
             return DaemonClient(endpoint: endpoint, session: URLSession(configuration: config))
         }
-        model.fleet.set([ComputerModel(id: "c", name: "Mac", addresses: [endpoint.display], certExpires: nil,
+        model.fleet.set([ComputerModel(id: id, name: "Mac", addresses: [endpoint.display], certExpires: nil,
                                        connection: connection, scheduler: ManualLinkClock(), demand: LinkDemand(isCurrent: false))])
-        model.fleet.makeCurrent("c")
+        model.fleet.makeCurrent(id)
         model.attachCurrent()
         return model
     }
@@ -104,6 +106,22 @@ final class NoVoiceTests: XCTestCase {
         model.fleet.current?.setPath(NetworkPath(satisfied: false))
         XCTAssertEqual(model.shownVoiceState, .disconnected)
         XCTAssertNotEqual(model.statusLine, "No voice · answer by tapping")
+    }
+
+    /// Catches the orange counts of a computer that is away: what was kept of it cannot be answered.
+    func testAKeptQuestionIsNotCountedAsWaiting() async throws {
+        let model = try makeModel(voice: #""mode":"off","status":"closed""#, id: "")
+        NoVoiceStub.agents = #"{"pane_id":"p1","alias":"shop-tests","state":"blocked"}"#
+        defer { NoVoiceStub.agents = ""; model.fleet.set([]) }
+        await model.refreshState(quiet: true)
+        XCTAssertEqual(model.waitingEverywhere, 1)
+        XCTAssertEqual(model.currentComputerID, model.fleet.currentID)
+
+        model.fleet.current?.setPath(NetworkPath(satisfied: false))
+        model.fleet.current?.setDemand(LinkDemand(isCurrent: true, phase: .active, voiceOn: true))
+        XCTAssertEqual(model.fleet.current?.link.state, .noNetwork)
+        XCTAssertEqual(model.flock.running.count, 1, "the agent itself is kept")
+        XCTAssertEqual(model.waitingEverywhere, 0)
     }
 
     /// Catches a second iPad window offering "Use here" for a voice there is not.
@@ -202,6 +220,7 @@ final class NoVoiceTests: XCTestCase {
 
 private final class NoVoiceStub: URLProtocol {
     nonisolated(unsafe) static var voice = ""
+    nonisolated(unsafe) static var agents = ""
     nonisolated(unsafe) static var version = "v0.2.26"
     nonisolated(unsafe) static var brain = (404, "{}")
     /// The `brain` member of `/api/state`, or nothing.
@@ -214,7 +233,7 @@ private final class NoVoiceStub: URLProtocol {
     override func startLoading() {
         let isState = request.url?.path == "/api/state"
         let other = request.url?.path == "/api/brain/models" ? Self.brain : (404, "{}")
-        let body = isState ? #"{"agents":[],"voice":{\#(Self.voice),"muted":false,"stalled":false,"client_connected":false},"version":"\#(Self.version)"\#(Self.brainInState)}"# : other.1
+        let body = isState ? #"{"agents":[\#(Self.agents)],"voice":{\#(Self.voice),"muted":false,"stalled":false,"client_connected":false},"version":"\#(Self.version)"\#(Self.brainInState)}"# : other.1
         let response = HTTPURLResponse(url: request.url!, statusCode: isState ? 200 : other.0, httpVersion: "HTTP/1.1", headerFields: nil)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data(body.utf8))

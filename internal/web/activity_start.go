@@ -64,7 +64,13 @@ func (s *Server) activityStartStep(ctx context.Context) {
 		if _, ok := w.told[dev]; !ok || up {
 			w.told[dev] = now // the banner shows whoever waits now
 		}
-		start := now.Sub(w.left[dev]) >= activityGrace && s.waitingSince(w.told[dev])
+		since, waits := s.waitingSince(w.told[dev])
+		start := now.Sub(w.left[dev]) >= activityGrace && waits
+		w.mu.Unlock()
+		if start && s.deps.Push.HoldsStart(ctx, dev, since) {
+			continue // as its alert; what is not told yet is looked at again
+		}
+		w.mu.Lock()
 		if start {
 			w.told[dev] = now // also when the start fails: the notification has told the user
 		}
@@ -85,13 +91,15 @@ func (s *Server) activityStartStep(ctx context.Context) {
 }
 
 // waitingSince reports whether an agent of a space that is not muted began
-// to wait after t.
-func (s *Server) waitingSince(t time.Time) bool {
+// to wait after t, and when the first of them did.
+func (s *Server) waitingSince(t time.Time) (first time.Time, ok bool) {
 	host, _ := s.attentionHost()
 	for _, a := range s.deps.Store.List() {
 		if a.State == herdr.StateBlocked && a.StateSince.After(t) && !s.putOff(a.PaneID) && (host == nil || !host.PaneMuted(a.PaneID)) {
-			return true
+			if !ok || a.StateSince.Before(first) {
+				first, ok = a.StateSince, true
+			}
 		}
 	}
-	return false
+	return first, ok
 }

@@ -8,7 +8,7 @@ const OWN = 'sheepdog.terminal-computer-size';
 const PASTE = 60000; // bytes in one message; the daemon takes 64 KB
 
 /** The keys a phone's keyboard lacks: name, label, bytes (or the letter of an arrow), spoken name. */
-export const LIVE_KEYS = [['esc', 'Esc', '\x1b'], ['tab', 'Tab', '\t'], ['ctrl', 'Ctrl', '', 'Control, with the next letter'], ['left', '←', 'D', 'Left'], ['up', '↑', 'A', 'Up'], ['down', '↓', 'B', 'Down'], ['right', '→', 'C', 'Right'], ['enter', '↵', '\r', 'Enter'], ['ctrl+c', '⌃C', '\x03', 'Control C, interrupts the agent'], ['paste', 'Paste', ''], ['own', 'Computer’s size', '', 'Computer’s size, not the size of this window']];
+export const LIVE_KEYS = [['esc', 'Esc', '\x1b'], ['tab', 'Tab', '\t'], ['ctrl', 'Ctrl', '', 'Control, for the next key'], ['left', '←', 'D', 'Left'], ['up', '↑', 'A', 'Up'], ['down', '↓', 'B', 'Down'], ['right', '→', 'C', 'Right'], ['enter', '↵', '\r', 'Enter'], ['ctrl+c', '⌃C', '\x03', 'Control C, interrupts the agent'], ['paste', 'Paste', ''], ['own', 'Computer’s size', '', 'Computer’s size, not the size of this window']];
 
 /** What Ctrl makes of a typed letter. */
 export const withCtrl = (s) => (/^[@-_a-z]$/.test(s) ? String.fromCharCode(s.toUpperCase().charCodeAt(0) & 31) : s === ' ' ? '\0' : s);
@@ -63,18 +63,19 @@ function theme(box) {
 /** box: the element it is drawn in. core: whether the agent runs in herdr-core,
  * which sends the program's own output; herdr-tui sends the drawn screen.
  * covered: px of its height that a question card takes now.
- * leave: moves the keyboard out of the terminal, which gets every other key. */
-export function createLive({ box, core, changed, leave, covered = () => 0, load = loadXterm }) {
+ * leave: moves the keyboard out of the terminal, which gets every other key.
+ * keys: what may be typed now, and the question it would answer (keys.js). */
+export function createLive({ box, core, changed, leave, covered = () => 0, keys = { lets: () => true, asks: () => '' }, load = loadXterm }) {
   let pane = '', ws = null, term = null, making = null;
   let ch = 0, seq = 0, whole = false; // the newest channel; its last frame; whether the screen is complete
   let ready = false, held = false, leaving = false; // the socket's channel: there can be one, it is there, it was asked to end
   let status = '', tries = 0, timer = 0, worked = false; // worked: a terminal was live on this page
-  let ctrl = false, follow = true, takeover = false, sized = 0, rest = 0;
+  let ctrl = '', follow = true, takeover = false, sized = 0, rest = 0;
   let own = false; // the terminal keeps the size it has on the computer, instead of filling the box
   try { own = localStorage.getItem(OWN) === '1'; } catch (_) { /* no storage: it fills the box */ }
   let asked = ''; // the size the daemon was last asked for
 
-  const set = (s) => { if (s !== status) { status = s; changed(); } };
+  const set = (s) => { if (s !== status) { status = s; if (s !== 'live') ctrl = ''; changed(); } };
   const say = (type, more) => ws?.readyState === 1 && ws.send(JSON.stringify({ type, ...more }));
   const live = () => status === 'live';
 
@@ -90,14 +91,16 @@ export function createLive({ box, core, changed, leave, covered = () => 0, load 
     }
   }
   function typed(data) {
+    if (!keys.lets(data)) return;
     if (ctrl && data[0] !== '\x1b') { // what xterm.js reports by itself starts with Esc
-      ctrl = false;
+      if (ctrl === 'once') ctrl = '';
       data = withCtrl(data);
       changed();
     }
     send(data);
   }
   /** Without Esc, or copied text could end its own marks and go on as typed keys. */
+  let downAt; // when the key that is held, or was last pressed, came down
   const paste = (s) => term.paste(s.replace(/[\x1b\x9b]/g, ''));
 
   async function make() {
@@ -106,6 +109,10 @@ export function createLive({ box, core, changed, leave, covered = () => 0, load 
     term.open(box);
     term.onData(typed);
     term.attachCustomKeyEventHandler((e) => {
+      if (e.type === 'keydown') {
+        if (!e.repeat) downAt = e.timeStamp;
+        else if (!keys.lets('', downAt)) { e.preventDefault(); return false; } // held since before the question
+      }
       if (e.key !== 'Enter' || !e.ctrlKey || !e.shiftKey) return true;
       e.preventDefault();
       if (e.type === 'keydown') leave();
@@ -193,7 +200,7 @@ export function createLive({ box, core, changed, leave, covered = () => 0, load 
     return false;
   }
   function click(e) {
-    if (core() || !live() || term.hasSelection()) return;
+    if (core() || !live() || term.hasSelection() || !keys.lets('', e.timeStamp)) return;
     const { w, h } = cell(), r = box.querySelector('.xterm-screen').getBoundingClientRect();
     const col = Math.floor((e.clientX - r.left) / w), row = Math.floor((e.clientY - r.top) / h);
     if (col < 0 || row < 0 || col >= term.cols || row >= term.rows) return;
@@ -291,7 +298,8 @@ export function createLive({ box, core, changed, leave, covered = () => 0, load 
       if (to === pane) return;
       pane = to;
       clearTimeout(timer);
-      ctrl = takeover = false;
+      ctrl = '';
+      takeover = false;
       tries = 0;
       status = to && 'opening';
       if (to) term?.reset();
@@ -301,16 +309,24 @@ export function createLive({ box, core, changed, leave, covered = () => 0, load 
     status: () => status,
     on: (key) => (key === 'ctrl' ? ctrl : key === 'own' ? own : undefined),
     take() { takeover = true; set('opening'); openPane(); },
-    async press(key) {
+    /** Ctrl ends. */
+    letGo() { if (ctrl) { ctrl = ''; changed(); } },
+    /** What went out before has left the browser. */
+    sent: () => !ws?.bufferedAmount,
+    /** The screen's lines, without what the program showed before. */
+    lines: () => (term ? Array.from({ length: term.rows }, (_, i) => term.buffer.active.getLine(term.buffer.active.baseY + i)?.translateToString(true) || '') : []),
+    /** bytes: for a key that is not one of LIVE_KEYS. */
+    async press(key, bytes) {
+      if (bytes) return send(bytes);
       if (key === 'own') {
         own = !own;
         try { localStorage.setItem(OWN, own ? '1' : ''); } catch (_) { /* for this visit only */ }
         set('opening');
         next();
-      } else if (key === 'ctrl') { ctrl = !ctrl; changed(); }
+      } else if (key === 'ctrl') { ctrl = { '': 'once', once: 'locked', locked: '' }[ctrl]; changed(); }
       else if (key === 'paste') {
-        const at = ch, text = await navigator.clipboard.readText(); // the browser may ask first
-        if (ch === at) paste(text);
+        const at = ch, asked = keys.asks(), text = await navigator.clipboard.readText(); // the browser may ask first
+        if (ch === at && keys.asks() === asked) paste(text);
       }
       else {
         const [, , code] = LIVE_KEYS.find(([k]) => k === key);

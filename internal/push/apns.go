@@ -89,6 +89,10 @@ type Status struct {
 	Mode string `json:"mode,omitempty"`
 	// FinishChoice: a registration may ask for the plain finishes too.
 	FinishChoice bool `json:"finish_choice,omitempty"`
+	// AwayChoice: a registration may say when it wants its alerts (hold.go).
+	AwayChoice bool `json:"away_choice,omitempty"`
+	// Presence is "known" when this computer can tell whether the user is there.
+	Presence string `json:"presence,omitempty"`
 }
 
 // Sender sends notifications to the registered devices. All methods are
@@ -105,6 +109,10 @@ type Sender struct {
 	starts  activities // push-to-start tokens
 	client  *http.Client
 	baseURL map[string]string
+	host    *Host // nil: nothing waits and no alert carries a number
+	hold    holds
+	settle  settles
+	silent  bool // silentPushes, which tests turn on
 
 	mu       sync.Mutex
 	jwt      string
@@ -156,7 +164,8 @@ func New(cfg Config, log logging.Logger) (*Sender, error) {
 	if cfg.DataDir != "" {
 		actsPath, startsPath = filepath.Join(cfg.DataDir, ActivitiesFile), filepath.Join(cfg.DataDir, ActivityStartsFile)
 	}
-	s := &Sender{cfg: cfg, log: log, devs: devs, client: client, seen: map[string]bool{},
+	s := &Sender{cfg: cfg, log: log, devs: devs, client: client, seen: map[string]bool{}, silent: silentPushes,
+		hold:    holds{wake: make(chan struct{}, 1)},
 		baseURL: map[string]string{EnvProduction: cfg.ProductionURL, EnvSandbox: cfg.SandboxURL}}
 	s.acts.life = ActivityLifetime
 	s.acts.load(actsPath, cfg.Now())
@@ -260,7 +269,7 @@ func (s *Sender) Status() Status {
 	if s == nil {
 		return Status{Reason: "push not available"}
 	}
-	return Status{Enabled: s.on, Reason: s.reason, Devices: s.devs.count(), Mode: s.cfg.Mode, FinishChoice: true}
+	return Status{Enabled: s.on, Reason: s.reason, Devices: s.devs.count(), Mode: s.cfg.Mode, FinishChoice: true, AwayChoice: true, Presence: s.presenceWord()}
 }
 
 // Registration is what POST /api/push/register carries: a device token,
@@ -272,6 +281,8 @@ type Registration struct {
 	Name        string // the phone's name, for the logs
 	DeviceID    string // the paired device it belongs to ("" for this computer)
 	Finishes    bool   // also send the plain finishes
+	When        string // WhenAlways, which "" means too, or WhenAway
+	Silent      bool   // the app knows the silent push about an answered question
 }
 
 // Register stores a device by its device token (see RegisterDevice).
@@ -289,7 +300,10 @@ func (s *Sender) RegisterDevice(r Registration) (Device, error) {
 	if s == nil {
 		return Device{}, errors.New("push not available")
 	}
-	dev := Device{Name: strings.TrimSpace(r.Name), DeviceID: r.DeviceID, Finishes: r.Finishes, RegisteredAt: s.cfg.Now().UTC()}
+	dev := Device{Name: strings.TrimSpace(r.Name), DeviceID: r.DeviceID, Finishes: r.Finishes, Silent: r.Silent, RegisteredAt: s.cfg.Now().UTC()}
+	if r.When == WhenAway { // a word of a newer app is as good as none
+		dev.When = WhenAway
+	}
 	if r.Token != "" || r.RelayToken == "" {
 		tok, err := NormalizeToken(r.Token)
 		if err != nil {
@@ -316,6 +330,7 @@ func (s *Sender) RegisterDevice(r Registration) (Device, error) {
 		return Device{}, err
 	}
 	s.log.Log(logSource, "push.registered", "", map[string]any{"token_tail": stored.tail(), "relay_token": stored.RelayToken != "", "environment": stored.Environment, "device": stored.Name, "devices": s.devs.count()})
+	s.look() // it may have chosen not to wait any more
 	return stored, nil
 }
 
@@ -425,6 +440,11 @@ func (s *Sender) Notify(n Notification) {
 		}
 		devs = kept
 	}
+	s.deliver(n, s.keepBack(n, devs))
+}
+
+// deliver sends n to devs now, in the background.
+func (s *Sender) deliver(n Notification, devs []Device) {
 	if len(devs) == 0 {
 		return
 	}
@@ -433,6 +453,11 @@ func (s *Sender) Notify(n Notification) {
 		defer s.wg.Done()
 		ctx, cancel := context.WithTimeout(context.Background(), s.cfg.Timeout)
 		defer cancel()
+		if s.host != nil {
+			at := s.cfg.Now().UnixMilli() // before the count: a later one is never older
+			waiting := s.host.NeedsYou(ctx)
+			n.waiting, n.at = &waiting, at
+		}
 		if s.cfg.Mode == ModeRelay {
 			s.sendRelay(ctx, n, devs)
 			return
@@ -451,18 +476,16 @@ func (s *Sender) Wait() {
 
 // send posts n to each device.
 func (s *Sender) send(ctx context.Context, n Notification, devs []Device) {
-	body, err := json.Marshal(n.Payload())
+	payload := n.Payload()
+	// The extension must see it, to set the number on the app's icon.
+	payload["aps"].(map[string]any)["mutable-content"] = 1
+	body, err := json.Marshal(payload)
 	if err != nil {
 		s.log.Log(logSource, "push.failed", n.PaneID, map[string]any{"reason": "marshal: " + err.Error(), "kind": n.Kind})
 		return
 	}
 	for _, d := range devs {
-		status, reason, err := s.post(ctx, d, n, body, false)
-		if err == nil && status == http.StatusForbidden && reason == "ExpiredProviderToken" {
-			// Our clock or cache went past Apple's hour: mint a new
-			// token and try once more.
-			status, reason, err = s.post(ctx, d, n, body, true)
-		}
+		status, reason, err := s.postFresh(ctx, d, apnsHeaders{pushType: "alert", priority: n.priority(), collapseID: n.CollapseID()}, body)
 		p := map[string]any{"mode": ModeAPNs, "kind": n.Kind, "token_tail": d.tail(), "environment": d.Environment, "collapse_id": n.CollapseID()}
 		if n.EventID != "" {
 			p["event_id"] = n.EventID
@@ -476,6 +499,7 @@ func (s *Sender) send(ctx context.Context, n Notification, devs []Device) {
 			s.log.Log(logSource, "push.failed", n.PaneID, p)
 		case status == http.StatusOK:
 			s.log.Log(logSource, "push.sent", n.PaneID, p)
+			s.got(d, n)
 		default:
 			p["status"], p["reason"] = status, reason
 			s.log.Log(logSource, "push.failed", n.PaneID, p)
@@ -493,8 +517,24 @@ func (s *Sender) drop(d Device, reason string, status int) {
 	}
 }
 
+// apnsHeaders are the headers in which one kind of push differs from another.
+type apnsHeaders struct{ pushType, priority, collapseID string }
+
+// silentHeaders: Apple refuses a push that only wakes the app at priority 10.
+var silentHeaders = apnsHeaders{pushType: "background", priority: "5"}
+
+// postFresh is post, and once more with a new provider token when our clock or
+// cache went past Apple's hour.
+func (s *Sender) postFresh(ctx context.Context, d Device, h apnsHeaders, body []byte) (int, string, error) {
+	status, reason, err := s.post(ctx, d, h, body, false)
+	if err == nil && status == http.StatusForbidden && reason == "ExpiredProviderToken" {
+		return s.post(ctx, d, h, body, true)
+	}
+	return status, reason, err
+}
+
 // post sends one request and returns APNs' status and reason.
-func (s *Sender) post(ctx context.Context, d Device, n Notification, body []byte, fresh bool) (int, string, error) {
+func (s *Sender) post(ctx context.Context, d Device, h apnsHeaders, body []byte, fresh bool) (int, string, error) {
 	base := s.baseURL[d.Environment]
 	if base == "" {
 		base = s.cfg.ProductionURL
@@ -512,11 +552,11 @@ func (s *Sender) post(ctx context.Context, d Device, n Notification, body []byte
 	}
 	req.Header.Set("authorization", "bearer "+jwt)
 	req.Header.Set("apns-topic", s.cfg.Topic)
-	req.Header.Set("apns-push-type", "alert")
-	req.Header.Set("apns-priority", n.priority())
+	req.Header.Set("apns-push-type", h.pushType)
+	req.Header.Set("apns-priority", h.priority)
 	req.Header.Set("content-type", "application/json")
-	if id := n.CollapseID(); id != "" {
-		req.Header.Set("apns-collapse-id", id)
+	if h.collapseID != "" {
+		req.Header.Set("apns-collapse-id", h.collapseID)
 	}
 	resp, err := s.client.Do(req)
 	if err != nil {

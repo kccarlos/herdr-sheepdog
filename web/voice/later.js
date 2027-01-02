@@ -4,7 +4,7 @@
 
 import { esc } from '../static/markdown.js';
 import { openQuestions } from './approvals.js';
-import { ago, clock, movedTo, nameOf } from './model.js';
+import { clock, movedTo, nameOf, stateFor } from './model.js';
 import { avatar, icon, put } from './screens.js';
 
 const $ = (id) => document.getElementById(id);
@@ -77,7 +77,7 @@ const PAGES = {
 export function movedPage(app, what, on = '', now = Date.now()) {
   const { title, none, foot } = PAGES[what];
   const since = (a) => {
-    const word = a.state === 'done' ? 'Done' : 'Idle', when = ago(a.state_since, now);
+    const word = a.state === 'done' ? 'Done' : 'Idle', when = stateFor(a.state_since, now);
     return !when ? word : when === 'now' ? word + ' just now' : / min$/.test(when) ? `${word} ${when} ago` : `${word} since ${when}`;
   };
   const row = (a) => {

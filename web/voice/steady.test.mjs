@@ -30,17 +30,24 @@ test('a touch that moved more than 10 px answers nothing, also back on the butto
 });
 
 test('for a moment after the page changed a click does nothing; a key and a later click do', () => {
-  let on;
-  const rest = createRest({ addEventListener: (_, f) => { on = f; } }, 700);
-  const arrives = (timeStamp, detail = 1) => {
+  const on = {};
+  const rest = createRest({ addEventListener: (type, f) => { on[type] = f; } }, 700);
+  const comes = (type, timeStamp, detail) => {
     let stopped = false;
-    on({ timeStamp, detail, stopPropagation() { stopped = true; }, preventDefault() {} });
+    on[type]({ timeStamp, detail, stopPropagation() { stopped = true; }, preventDefault() {} });
     return !stopped;
   };
+  const arrives = (timeStamp, detail = 1) => comes('click', timeStamp, detail);
   assert.equal(arrives(900), true, 'nothing has changed yet');
   rest(1000);
   assert.equal(arrives(1001), false);
   assert.equal(arrives(1699, 2), false, 'the second click of two');
   assert.equal(arrives(1200, 0), true, 'a key');
   assert.equal(arrives(1700), true);
+  // A held arrow of the terminal begins when the finger comes down, not with the click.
+  assert.equal(comes('pointerdown', 1600), false);
+  assert.equal(arrives(1900), false, 'down too soon, lifted later');
+  assert.equal(arrives(1900, 0), true, 'a key');
+  assert.equal(comes('pointerdown', 2000), true);
+  assert.equal(arrives(2050), true);
 });

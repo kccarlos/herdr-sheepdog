@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/brain"
 	"github.com/kccarlos/herdr-sheepdog/internal/supervisor"
@@ -320,5 +321,24 @@ func TestAgentInputRefusedAtAnOpenMenu(t *testing.T) {
 	code, body := h.postJSON(windowPath("fake:1", "input"), map[string]any{"text": "run the tests"}, &e)
 	if want := "auth is waiting at a prompt, so nothing was typed. Answer it in its terminal, then send again."; code != http.StatusConflict || e["error"] != want {
 		t.Errorf("input at an open menu = %d %s, want 409 %q", code, body, want)
+	}
+}
+
+// first_seen names the agent the words are for: another one in its pane gets
+// nothing, and the sentence says so.
+func TestAgentInputForAnotherAgentIsRefused(t *testing.T) {
+	h := newHarness(t, harnessOpts{})
+	trackWorking(t, h, "fake:1", "auth", "ready")
+	row, _ := h.store.Get("fake:1")
+	if code, body := h.postJSON(windowPath("fake:1", "input"), map[string]any{"text": "one", "first_seen": row.FirstSeen}, nil); code != http.StatusOK {
+		t.Fatalf("the same agent = %d %s", code, body)
+	}
+	var e map[string]string
+	code, body := h.postJSON(windowPath("fake:1", "input"), map[string]any{"text": "two", "first_seen": row.FirstSeen.Add(-time.Minute)}, &e)
+	if code != http.StatusConflict || e["error"] != supervisor.ErrOtherAgent.Error() {
+		t.Errorf("another agent = %d %s", code, body)
+	}
+	if row, _ := h.store.Get("fake:1"); row.CurrentTask != "one" {
+		t.Errorf("current task = %q", row.CurrentTask)
 	}
 }

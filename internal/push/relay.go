@@ -279,11 +279,14 @@ func (s *Sender) sendRelay(ctx context.Context, n Notification, devs []Device) {
 		if n.PendingID != "" {
 			p["pending_id"] = n.PendingID
 		}
-		err := s.relayOne(ctx, &d, plain, n)
+		err := s.relayTo(ctx, &d, plain, func(ctx context.Context, relayToken string, ciphertext, nonce []byte) error {
+			return s.relay.send(ctx, relayToken, ciphertext, nonce, n)
+		})
 		var re *relayError
 		switch {
 		case err == nil:
 			s.log.Log(logSource, "push.sent", n.PaneID, p)
+			s.got(d, n)
 		case errors.As(err, &re):
 			p["status"], p["reason"] = re.status, re.reason
 			s.log.Log(logSource, "push.failed", n.PaneID, p)
@@ -297,9 +300,9 @@ func (s *Sender) sendRelay(ctx context.Context, n Notification, devs []Device) {
 	}
 }
 
-// relayOne sends to one device, getting or renewing its relay token as
-// needed. d is updated with what was stored.
-func (s *Sender) relayOne(ctx context.Context, d *Device, plain []byte, n Notification) error {
+// relayTo seals plain for one device and hands it to send, getting or renewing
+// the device's relay token as needed. d is updated with what was stored.
+func (s *Sender) relayTo(ctx context.Context, d *Device, plain []byte, send func(ctx context.Context, relayToken string, ciphertext, nonce []byte) error) error {
 	if d.ContentKey == "" {
 		// A device registered before end-to-end keys: give it one now;
 		// the app learns it at its next registration (every launch).
@@ -328,13 +331,13 @@ func (s *Sender) relayOne(ctx context.Context, d *Device, plain []byte, n Notifi
 	if err != nil {
 		return err
 	}
-	err = s.relay.send(ctx, d.RelayToken, ct, nonce, n)
+	err = send(ctx, d.RelayToken, ct, nonce)
 	var re *relayError
 	if errors.As(err, &re) && re.status == http.StatusUnauthorized && d.Token != "" && !renewed {
 		if rerr := s.renewRelayToken(ctx, d); rerr != nil {
 			return rerr
 		}
-		err = s.relay.send(ctx, d.RelayToken, ct, nonce, n)
+		err = send(ctx, d.RelayToken, ct, nonce)
 	}
 	return err
 }

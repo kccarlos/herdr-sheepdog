@@ -97,6 +97,7 @@ public struct DemoWorld: Sendable {
             Agent(paneID: Self.docsPane, alias: "codex-docs", kind: "codex", workspaceLabel: "shop", state: .working, stateSince: now,
                   currentTask: "Update the install section of the README", spoken: "codex-docs", cwd: "~/code/shop"),
         ]
+        for i in agents.indices { agents[i].firstSeen = now } // a message waits only for an agent that can be told apart
         // The migration fails before the approval, so the status answer
         // after it has news (done, failed, still writing).
         steps = [(8, .finishAuth), (12, .failMigration), (16, .askPayments), (36, .finishDocs)]
@@ -108,6 +109,21 @@ public struct DemoWorld: Sendable {
     }
 
     // MARK: - Attention
+
+    /// The board Keys: claude-auth works, claude-migration waits for words, codex-payments works and
+    /// codex-docs is an Antigravity agent that is done. Nothing moves by itself.
+    public mutating func seedKeys() {
+        steps = []
+        update(Self.migrationPane) { agent, at in
+            agent.state = .idle
+            agent.stateSince = at
+        }
+        update(Self.docsPane) { agent, at in
+            agent.kind = "agy"
+            agent.state = .done
+            agent.stateSince = at
+        }
+    }
 
     /// A fixed list for the unread, pin and mute tests and screenshots
     /// (`-sheepdogDemoAttention`): nothing moves by itself. claude-auth
@@ -139,6 +155,22 @@ public struct DemoWorld: Sendable {
         marks[Self.migrationPane] = Marks(turn: 1, seen: 1)
         marks[Self.docsPane] = Marks(turn: 0)
         marks[Self.paymentsPane] = Marks(turn: 0)
+    }
+
+    /// The board `calm`: 30 agents, and with each second others of them are done.
+    mutating func changeAll(second: Int) {
+        steps = []
+        for n in agents.count ..< max(30, agents.count) {
+            agents.append(Agent(paneID: "demo-calm-\(n)", alias: "agent-\(n)", kind: "claude", workspaceLabel: "shop", state: .working,
+                                stateSince: now, currentTask: "Fix it", cwd: "~/code/shop", firstSeen: now))
+        }
+        for n in agents.indices {
+            let state: Agent.State = (n + second).isMultiple(of: 3) ? .done : .working
+            guard agents[n].state != state else { continue }
+            agents[n].state = state
+            agents[n].stateSince = now
+        }
+        log(source: "web", type: "agent.attention", pane: agents[0].paneID, payload: [:])
     }
 
     /// `POST /api/agents/{pane}/seen`: raises the mark, never above the
@@ -414,7 +446,7 @@ public struct DemoWorld: Sendable {
         let task = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let state: Agent.State = task.isEmpty ? .idle : .working
         agents.append(Agent(paneID: pane, alias: alias, kind: kind, workspaceLabel: workspace, state: state, stateSince: now,
-                            currentTask: task.isEmpty ? nil : task, spoken: alias, cwd: "~/code/\(workspace)"))
+                            currentTask: task.isEmpty ? nil : task, spoken: alias, cwd: "~/code/\(workspace)", firstSeen: now))
         log(source: "herdr", type: "herdr.state", pane: pane, payload: ["state": .string(state.rawValue)])
         return (pane, "\(Self.kindWords[kind] ?? kind.capitalized) is ready in \(workspace).")
     }

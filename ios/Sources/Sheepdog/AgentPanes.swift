@@ -72,7 +72,7 @@ struct AgentPanes: View {
     @ViewBuilder
     private func pane(_ index: Int) -> some View {
         let id = panes[index]
-        if let agent = model.flock.all.first(where: { $0.paneID == id }) {
+        if let agent = model.shownAgent(for: AgentWindowRoute(paneID: id)) {
             let two = panes.count == 2
             AgentScreenView(agent: agent, pane: PaneChrome(
                 // Show sidebar sits in the first pane.
@@ -212,7 +212,7 @@ private struct AgentWindowContent: View {
 
     var body: some View {
         Group {
-            if let route = next ?? route, let agent = model.agent(for: route) {
+            if let route = next ?? route, let agent = model.shownAgent(for: route) {
                 AgentScreenView(agent: agent, computer: route.computer, pane: PaneChrome(
                     onGone: { dismissWindow() },
                     extraMenu: .init(title: "Close Window", image: "xmark.rectangle", id: "agentWindow.closeWindow") { dismissWindow() }

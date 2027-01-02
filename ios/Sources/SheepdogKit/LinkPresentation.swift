@@ -208,3 +208,65 @@ public struct LinkPresentation: Equatable, Sendable {
         date.appFormatted(date: .omitted, time: .shortened)
     }
 }
+
+/// The line over a page while its computer cannot be used: one for a list, a chat and the sidebar. Nil
+/// while it can, and in the first 30 s of an outage, which the title says ("Reconnecting…").
+public struct OfflineLine: Equatable, Sendable {
+    /// "Offline", "This phone is offline", or the link's own sentence.
+    public var words: String
+    public var actions: [LinkPresentation.Action]
+    /// The time of what is shown stands behind the words.
+    public var hasTime = true
+    /// The kept chat and list are not to be seen: the computer turned this phone down.
+    public var hidesKept = false
+
+    public init?(_ link: ComputerLink, name: String?) {
+        switch link.state {
+        case .offline:
+            (words, actions) = ("Offline", [.tryNow])
+        case let .connecting(_, outage) where outage?.long == true:
+            (words, actions) = ("Offline", [.tryNow])
+        case .noNetwork:
+            (words, actions) = ("This phone is offline", [])
+        case .untrustedAnswer, .incompatible, .refused:
+            let inline = LinkPresentation(link, name: name).inline
+            (words, actions, hasTime) = (inline?.message ?? "Offline", inline?.actions ?? [], false)
+            if case .refused = link.state { hidesKept = true }
+        case .idle, .connecting, .online, .degraded, .waiting:
+            return nil
+        }
+    }
+
+    /// - Parameter asOf: when what the page shows was last live; nil with nothing kept for it.
+    public func text(asOf: Date?, now: Date = Date(), calendar: Calendar = .current) -> String {
+        guard hasTime, let asOf else { return words }
+        return "\(words) · as of \(Self.time(asOf, now: now, calendar: calendar))"
+    }
+
+    /// An outage in its first 30 s.
+    public static func isReconnecting(_ link: ComputerLink) -> Bool {
+        switch link.state {
+        case .waiting: true
+        case let .connecting(_, outage): outage.map { !$0.long } ?? false
+        default: false
+        }
+    }
+
+    /// "14:32", on another day "Dec 30, 14:32", as the phone writes them.
+    public static func time(_ date: Date, now: Date, calendar: Calendar = .current, locale: Locale = .app()) -> String {
+        var style = Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, calendar: calendar, timeZone: calendar.timeZone)
+        if !calendar.isDate(date, inSameDayAs: now) { style = style.month(.abbreviated).day() }
+        return date.formatted(style)
+    }
+}
+
+extension OutboxSituation.Link {
+    /// A computer's, read from its link.
+    public init(_ link: ComputerLink) {
+        switch link.state {
+        case .online, .degraded: self = .online
+        case .untrustedAnswer, .incompatible, .refused: self = .shut
+        case .idle, .connecting, .waiting, .offline, .noNetwork: self = .away
+        }
+    }
+}

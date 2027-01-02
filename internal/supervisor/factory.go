@@ -152,7 +152,7 @@ func (s *Supervisor) syncFactoryAsks() {
 		if !slices.Contains(prev, p.ID) {
 			s.log.Log(logSource, "pending.created", p.PaneID, s.pendingCreated(p))
 			if s.cfg.Notifier != nil {
-				notifies = append(notifies, push.Notification{EventID: "fask:" + p.ID, PendingID: p.ID, PaneID: p.PaneID, Kind: push.KindBlocked, Agent: s.cfg.Redactor.String(s.aliasOf(p.PaneID)), Text: s.cfg.Redactor.String(p.Question), NeedsYou: true})
+				notifies = append(notifies, s.factoryNote(p))
 			}
 		}
 	}

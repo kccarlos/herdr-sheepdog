@@ -352,7 +352,9 @@ struct NotificationsView: View {
     var body: some View {
         Form {
             NotificationsSection(push: PushCoordinator.shared)
+                .listRowBackground(Theme.card)
         }
+        .onPaper()
         .navigationTitle("Notifications")
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("notifications.list")

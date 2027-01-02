@@ -30,6 +30,15 @@ public enum EditWords {
         "\(count.formatted()) \(count < all ? "more " : "")\(isNew ? "" : "changed ")line\(count == 1 ? "" : "s")"
     }
 
+    /// A path with its folder on a line of its own.
+    public static func folded(_ path: String) -> String {
+        guard let slash = path.lastIndex(of: "/") else { return path }
+        return "\(path[...slash])\n\(path[path.index(after: slash)...])"
+    }
+
+    /// A path that may end its line at any letter: broken as a word it gets a hyphen that is not in its name.
+    public static func breakable(_ path: String) -> String { path.map(String.init).joined(separator: "\u{200B}") }
+
     /// The end of a change that is too long.
     public static func rest(shown: Int, of all: Int) -> String {
         "The rest is too long to show here. \(shown.formatted()) of \(all.formatted()) lines."
@@ -76,20 +85,39 @@ public enum EditFit {
     /// changed lines stand there.
     public static let narrow = 325.0
     public static let narrowChanged = 4
+    /// Two rows are lower than the row that would lead to them.
+    public static let slack = 2
 
     /// How many of `lines` fit: each takes as many rows as it wraps to at `columns`
     /// letters, a heading none. A heading with nothing under it does not stand.
-    public static func count(_ lines: [DiffLine], columns: Int, most: Int, mostChanged: Int = .max) -> Int {
+    /// When all that is left takes `slack` rows or fewer, it stands there too: the row that leads
+    /// to it ("1 more changed line") would be higher.
+    public static func count(_ lines: [DiffLine], columns: Int, most: Int, mostChanged: Int = .max, slack: Int = 0) -> Int {
         var rows = 0, changed = 0, end = 0
         for (index, line) in lines.enumerated() {
             if line.kind != .hunk {
-                rows += max(1, (line.text.count + max(columns, 1) - 1) / max(columns, 1))
+                rows += Self.rows(line, columns: columns)
                 if line.isChanged { changed += 1 }
                 if rows > most || changed > mostChanged { break }
                 end = index + 1
             }
         }
-        return lines.prefix(end).contains(where: \.isChanged) ? end : 0
+        guard lines.prefix(end).contains(where: \.isChanged) else { return 0 }
+        let rest = lines.dropFirst(end)
+        let isShort = !rest.contains { $0.kind == .hunk } && rest.reduce(0) { $0 + Self.rows($1, columns: columns) } <= slack
+        return isShort ? lines.count : end
+    }
+
+    private static func rows(_ line: DiffLine, columns: Int) -> Int {
+        line.kind == .hunk ? 0 : max(1, (line.text.count + max(columns, 1) - 1) / max(columns, 1))
+    }
+
+    /// The rows left of `shown` lines when the change has to give `give` points. `more`: the height
+    /// of the row "See all", which comes when they were all there.
+    public static func rows(of shown: ArraySlice<DiffLine>, columns: Int, rowHeight: Double, give: Double, more: Double) -> Int {
+        guard give.isFinite, rowHeight > 0 else { return 0 }
+        let all = shown.reduce(0) { $0 + rows($1, columns: columns) }
+        return max(0, Int(((Double(all) * rowHeight - give - more) / rowHeight).rounded(.down)))
     }
 }
 

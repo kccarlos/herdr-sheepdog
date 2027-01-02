@@ -16,8 +16,26 @@ public final class PromptDraft {
 
     public init() {}
 
-    /// What the file may keep: never words that are on their way.
-    var kept: String { onTheWay.contains(text.trimmed) ? "" : text }
+    /// What was in the field before a waiting message came into it to be changed.
+    @ObservationIgnored private var aside: String?
+    public var isEditing: Bool { aside != nil }
+
+    /// What the file may keep: never words that are on their way, nor a message `AgentOutboxes` has.
+    var kept: String { aside ?? (onTheWay.contains(text.trimmed) ? "" : text) }
+
+    /// A waiting message's words come into the field. What was there is put aside.
+    public func beginEdit(_ words: String) {
+        if aside == nil { aside = text }
+        text = words
+    }
+
+    /// The field is as it was before.
+    public func endEdit() {
+        guard let before = aside else { return }
+        aside = nil
+        text = before
+        changed?(true)
+    }
 
     /// `words` are being sent. Until `finished`, they stay in the field and out of the file: if the
     /// app ends meanwhile, a message that arrived does not come back.

@@ -51,7 +51,7 @@ async function open(t, more = {}, notify) {
     'GET /api/settings': () => [200, { ...has.level, levels: ['quiet', 'normal', 'chatty'] }],
     'GET /api/spaces': () => [200, { spaces: has.spaces }],
     'GET /api/devices/self': [200, { id: 'd', name: 'Pixel' }], ...more };
-  const doc = { getElementById: (id) => ({ 'settings-body': body, 'update-banner': null }[id] === undefined ? { hidden: true } : id === 'settings-body' ? body : null), activeElement: null, addEventListener: (type, f) => { on[type] = f; }, querySelector: () => null, createElement: () => ({ dataset: {}, setAttribute() {}, append() {}, addEventListener() {} }) };
+  const doc = { getElementById: (id) => ({ 'settings-body': body, 'update-banner': null }[id] === undefined ? { hidden: true, addEventListener() {} } : id === 'settings-body' ? body : null), activeElement: null, addEventListener: (type, f) => { on[type] = f; }, querySelector: () => null, createElement: () => ({ dataset: {}, setAttribute() {}, append() {}, addEventListener() {} }) };
   for (const [k, value] of Object.entries({ document: doc, window: { addEventListener: (type, f) => { on[type] = f; } }, setTimeout: (f) => { later.push(f); } })) {
     const was = Object.getOwnPropertyDescriptor(globalThis, k);
     Object.defineProperty(globalThis, k, { value, configurable: true, writable: true });

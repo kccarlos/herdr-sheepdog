@@ -271,8 +271,11 @@ targets:
         UILaunchScreen:
           UIColorName: LaunchBackground
           UIImageName: LaunchLogo
+        # remote-notification: the silent push about an answered question
+        # (SilentPush, off until it is proved on a real iPhone).
         UIBackgroundModes:
           - audio
+          - remote-notification
         # The voice session's Live Activity (SheepdogWidgets). The app
         # requests it with pushType .token, so the daemon updates it through
         # the relay (dev/reference/push.md); aps-environment covers that, so there

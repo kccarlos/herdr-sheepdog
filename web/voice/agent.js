@@ -7,8 +7,9 @@ import { esc, renderMarkdown } from '../static/markdown.js';
 import { newIdempotencyKey } from './approvals.js';
 import { chatOffered } from './chat.js';
 import { changeRow } from './files.js';
-import { ago, nameOf } from './model.js';
+import { ago, asOf, nameOf, stateFor } from './model.js';
 import { unreadSays } from './misread.js';
+import { createKeys } from './keys.js';
 import { createPlan } from './plan.js';
 import { misreadButton, put } from './screens.js';
 import { createLive, LIVE_KEYS } from './terminal.js';
@@ -107,7 +108,7 @@ const ASKS = {
   close: { title: (n) => 'Close ' + n + '?', text: () => "Its session ends and its terminal closes on your computer. This can't be undone.", yes: (n) => 'Close ' + n },
 };
 
-export function createAgent({ state, read, act, note, showError, files, chat, go, leave, arrived, repaint }) {
+export function createAgent({ state, read, act, note, showError, files, chat, outbox, go, leave, arrived, repaint }) {
   let id = '';
   let tab = ''; // Latest, the chat or the terminal; not decided before the agent is known
   let picked = false; // the user pressed a tab: the page moves none by itself
@@ -122,7 +123,9 @@ export function createAgent({ state, read, act, note, showError, files, chat, go
   let offTill = 0; // taps that were on their way to the finger when it failed are not meant for what comes next
   let end = true; // the terminal shows its end, and stays there
   const plan = createPlan({ state, read, repaint: () => repaint() });
-  const live = createLive({ box: $('agent-live'), core: () => state.appState?.herdr_backend === 'hc', changed: () => repaint(), covered: () => { const card = $('ask-chat').offsetHeight; return card ? card + 9 : 0; }, // and the gap (.dock)
+  const keys = createKeys({ box: $('agent-keys'), agent: () => agent(), questions: () => state.appState?.questions, live: () => live, isLive: () => isLive(), base: () => (isLive() ? LIVE_KEYS.filter(([k]) => k !== 'paste' || navigator.clipboard?.readText) : KEYS),
+    lines: () => live.lines(), send: (key, asked) => pressPicture(key, asked), ready: () => fresh(), reach: () => !state.offline });
+  const live = createLive({ box: $('agent-live'), keys, core: () => state.appState?.herdr_backend === 'hc', changed: () => repaint(), covered: () => { const card = $('ask-chat').offsetHeight; return card ? card + 9 : 0; }, // and the gap (.dock)
     leave: () => ($('agent-keys').querySelector('button:enabled') || $('tab-term')).focus() });
   const isLive = () => state.appState?.herdr === 'socket' && live.status() !== 'off'; // else the picture
   const queues = {}; // by agent: keys and words go out one after the other
@@ -139,16 +142,18 @@ export function createAgent({ state, read, act, note, showError, files, chat, go
   const fresh = () => Boolean(shows() && agent() && term() && (isLive() ? live.status() === 'live' : !trouble && Date.now() >= offTill && Date.now() - goodAt < FRESH_MS));
 
   /** Sends one input when its turn comes; the daemon's answer, or { error }. */
-  function send(body, key) {
+  function send(body, key, asked) {
     const queue = queues[id] ||= [];
     return new Promise((resolve) => {
-      queue.push({ body, key, resolve, at: Date.now() });
+      queue.push({ body, key, asked, resolve, at: Date.now() });
       if (!queue.busy) run(queue, id, path('input'));
     });
   }
   async function run(queue, of, to) {
     queue.busy = true;
     for (let it; (it = queue.shift());) {
+      keys.learn();
+      if (it.body.keys && it.body.keys[0] !== 'esc' && it.asked !== keys.asks()) { it.resolve({ error: 'dropped', dropped: true }); continue; } // pressed before this question
       const blind = of !== id || (term() || it.body.keys ? !fresh() : false);
       const r = blind ? { error: 'Its terminal is not in sight.' } : await act(to, it.body, it.key);
       readAt = 0; // shows what it did at once
@@ -265,33 +270,38 @@ export function createAgent({ state, read, act, note, showError, files, chat, go
   }
 
   function paint() {
-    const a = agent();
-    const gone = Boolean(state.appState) && !a;
+    const left = outbox.left(id); // it closed, and words for it wait: its chat shows them
+    const a = agent() || left;
+    const gone = Boolean(state.appState) && !agent();
     const g = a && group(a);
     const why = gone && state.notStarted?.[id];
     // It opens on its chat, or on its terminal when it waits for something only that can answer.
-    if (a && !tab) tab = (a.state === 'blocked' || a.last_block?.unread) && !state.appState.questions?.some((q) => q.pane_id === id) ? 'term' : 'chat';
+    if (left) tab = 'chat';
+    if (a && !tab) tab = !state.offline && (a.state === 'blocked' || a.last_block?.unread) && !state.appState.questions?.some((q) => q.pane_id === id) ? 'term' : 'chat';
     if (tab === 'chat' && !chatOffered(state.features)) tab = 'latest';
     // It has no chat to show: its terminal, once words on their way have gone, which go there only in sight.
-    if (a && !a.view_only && tab === 'chat' && !picked && chat.none() && !queues[id]?.busy) {
+    if (a && !a.view_only && tab === 'chat' && !picked && !left && !state.offline && chat.none() && !queues[id]?.busy) {
       if ($('agent-chat').contains(document.activeElement)) $('tab-term').focus();
       tab = 'term';
     }
     $('tab-chat').hidden = !chatOffered(state.features);
     $('agent-title').textContent = a ? nameOf(a) : why ? 'Did not start' : gone ? 'Agent closed' : '';
-    $('agent-state').textContent = a ? GROUPS[g] : '';
-    $('agent-state').className = 'st ' + (g || '');
+    // Without an answer nobody knows what it does now: an empty dot.
+    $('agent-state').textContent = a && !left && !state.offline ? GROUPS[g] : '';
+    $('agent-state').className = 'st ' + (state.offline && a ? 'unknown' : g || '');
+    $('agent-offline').hidden = !state.offline || !a;
+    $('agent-offline-text').textContent = 'Offline' + (state.seenAt ? ' · as of ' + asOf(state.seenAt) : '');
     const part = a && files.part();
     // Files and Changes say whose computer they read, once a second one is known.
     const computer = part && state.appState.agents.some((x) => x.computer) ? a.computer || state.host : '';
-    $('agent-where').textContent = a ? [computer, whereOf(a)].filter(Boolean).join(' · ') + (a.state_since ? ', ' + ago(a.state_since) : '') : '';
+    $('agent-where').textContent = a ? [computer, whereOf(a)].filter(Boolean).join(' · ') + (a.state_since ? ', ' + stateFor(a.state_since) : '') : '';
     $('agent-code').textContent = a?.code_state || '';
     $('agent-code').hidden = !a?.code_state;
     const pr = /^https:\/\//.test(a?.pull_request?.url) && a.pull_request;
     $('agent-pr').textContent = pr ? pr.line : '';
     $('agent-pr').href = pr ? pr.url : '';
     $('agent-pr').hidden = !pr;
-    $('agent-menu').hidden = $('agent-tabs').hidden = !a;
+    $('agent-menu').hidden = $('agent-tabs').hidden = !a || Boolean(left);
     const on = part ? (part === 'changes' ? part : 'files') : tab;
     for (const t of ['latest', 'chat', 'term', 'changes', 'files']) $('tab-' + t).setAttribute('aria-pressed', String(on === t));
     const inTerm = Boolean(a) && term(), inLive = inTerm && isLive();
@@ -307,10 +317,9 @@ export function createAgent({ state, read, act, note, showError, files, chat, go
     $('agent-latest').hidden = inTerm || talk || Boolean(part);
     $('agent-chat').hidden = !talk;
     $('agent-files').hidden = !part;
-    $('agent-keys').hidden = !inTerm;
     $('agent-term').hidden = !inTerm || inLive;
     $('agent-live').hidden = !inLive;
-    put($('agent-keys'), () => (inLive ? LIVE_KEYS.filter(([k]) => k !== 'paste' || navigator.clipboard?.readText) : KEYS).map(([k, label, , say]) => '<button data-key="' + k + '"' + (say ? ' aria-label="' + say + '"' : '') + (inLive && live.on(k) !== undefined ? ' aria-pressed="' + live.on(k) + '"' : '') + '>' + label + '</button>').join(''));
+    keys.paint(inTerm);
     if (a) {
       $('act-pin').textContent = a.attention?.pinned ? 'Unpin' : 'Pin to the top';
       $('act-pin').hidden = !a.attention;
@@ -324,7 +333,7 @@ export function createAgent({ state, read, act, note, showError, files, chat, go
     put($('agent-latest'), () => (why ? '<div class="hero mu"><p>' + esc(why) + '</p><p>Look in its terminal on ' + esc(state.host || 'your computer') + ', if it is still open.</p></div>' : gone ? '<p class="hero mu">This agent has ended or was closed.</p>' : a ? latestHTML(a, changes, here(), wordsOf(a) === wholeOf ? whole : null) : ''));
     if (part) files.paint(a);
     chat.paint(talk ? a : null);
-    plan.paint(inTerm || part ? null : a);
+    plan.paint(inTerm || part || left ? null : a);
     if (inTerm && !inLive) {
       put($('agent-term'), () => screen ? terminalHTML(screen.text) : trouble ? '' : 'Reading the terminal');
       if (end) $('agent-term').scrollTop = $('agent-term').scrollHeight;
@@ -340,10 +349,12 @@ export function createAgent({ state, read, act, note, showError, files, chat, go
   const still = () => live.status() || !$('app-main').getAnimations?.().length;
 
   function tick() {
+    outbox.tick();
     live.show(shows() && term() && agent() && state.appState.herdr === 'socket' && still() ? id : '');
     chat.tick(shows() && Boolean(agent()) && inChat());
     if (!isLive() && reading !== id && shows() && term() && agent() && Date.now() - readAt > READ_MS) readScreen();
     $('agent-keys').disabled = !fresh();
+    keys.tick();
     const next = queues[id]?.[0];
     if (next && Date.now() - next.at > FRESH_MS && empty(queues[id])) {
       distrust(id);
@@ -351,10 +362,12 @@ export function createAgent({ state, read, act, note, showError, files, chat, go
     }
   }
 
-  async function press(key) {
-    if (isLive()) return fresh() ? live.press(key).catch(() => showError('The browser does not let this page read what you copied.')) : undefined;
+  function press(key, e) {
+    keys.press(key, e)?.catch(() => showError('The browser does not let this page read what you copied.'));
+  }
+  async function pressPicture(key, asked) {
     end = true;
-    const r = await send({ keys: [key] }, newIdempotencyKey());
+    const r = await send({ keys: [key] }, newIdempotencyKey(), asked);
     if (r.error && !r.dropped) showError((r.lost ? 'Look at the terminal: the key may have arrived. ' : 'Not sent. ') + r.error);
   }
 
@@ -393,11 +406,11 @@ export function createAgent({ state, read, act, note, showError, files, chat, go
   // A key beside the keyboard leaves the keyboard open.
   $('agent-keys').addEventListener('mousedown', (e) => { if (isLive()) e.preventDefault(); });
 
-  function pressed(b) {
+  function pressed(b, e) {
     const { key, tab: to, act: what } = b.dataset;
     if (to) picked = true;
     if (b.dataset.send) tell(b.dataset.send); // as typed: refused at a question, like any words
-    else if (key) press(key);
+    else if (key) press(key, e);
     else if (b.dataset.take) live.take();
     else if (b.dataset.files) files.press(b.dataset.files);
     else if (b.dataset.chat) chat.press(b);
@@ -412,5 +425,8 @@ export function createAgent({ state, read, act, note, showError, files, chat, go
   /** Shows words in its chat that go to it some other way; undefined while that is not in sight. */
   const sending = (text) => (inChat() ? chat.send(text) : undefined);
 
-  return { open, paint, tick, pressed, tell, sending, agent, id: () => id, busy: () => Object.values(queues).some((q) => q.busy) };
+  /** The chat is where words wait; the terminal is where a prompt is that only it can answer. */
+  const turn = (to) => { [tab, picked] = [to, true]; if (files.part()) go(here()); else paint(); };
+
+  return { open, paint, tick, heard: keys.learn, pressed, tell, sending, agent, chat: () => { if (!inChat()) turn('chat'); }, terminal: () => turn('term'), id: () => id, busy: () => Object.values(queues).some((q) => q.busy) };
 }

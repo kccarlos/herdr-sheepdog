@@ -27,6 +27,8 @@ type PushService interface {
 	ForgetActivityStart(deviceID string)
 	ActivityStarts() []push.Activity
 	ActivityStartSettled(a push.Activity)
+	// HoldsStart: the start waits while the user is at the computer.
+	HoldsStart(ctx context.Context, deviceID string, since time.Time) bool
 	StartActivity(ctx context.Context, a push.Activity, st push.ActivityState, stale time.Time) error
 }
 
@@ -37,6 +39,8 @@ type pushRegisterRequest struct {
 	Environment string `json:"environment"`
 	Device      string `json:"device"`
 	Finishes    bool   `json:"finishes"` // plain finishes too; an old app says nothing
+	Silent      bool   `json:"silent"`   // the app knows the silent push about an answered question
+	When        string `json:"when"`     // "always", or "away": wait while the user is at the computer
 }
 
 // pushRegisterResponse answers POST /api/push/register: the phone's
@@ -64,7 +68,7 @@ func (s *Server) handlePushRegister(w http.ResponseWriter, r *http.Request) {
 	if deviceID == localDevice {
 		deviceID = ""
 	}
-	dev, err := s.deps.Push.RegisterDevice(push.Registration{Token: req.Token, RelayToken: req.RelayToken, Environment: req.Environment, Name: req.Device, DeviceID: deviceID, Finishes: req.Finishes})
+	dev, err := s.deps.Push.RegisterDevice(push.Registration{Token: req.Token, RelayToken: req.RelayToken, Environment: req.Environment, Name: req.Device, DeviceID: deviceID, Finishes: req.Finishes, Silent: req.Silent, When: req.When})
 	if err != nil {
 		writePushError(w, err)
 		return

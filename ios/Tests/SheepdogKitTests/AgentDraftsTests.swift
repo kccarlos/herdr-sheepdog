@@ -55,6 +55,24 @@ final class AgentDraftsTests: XCTestCase {
         XCTAssertEqual(draft.text, "Then push")
     }
 
+    /// Catches words lost when a waiting message comes into the field to be changed, and that message kept
+    /// a second time as unsent words.
+    func testWordsAreAsideWhileAMessageIsChanged() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let drafts = AgentDrafts(file: file)
+        let draft = drafts.draft(computer: "work", agent: try agent("w1:p1"))
+        draft.text = "Then push"
+        draft.beginEdit("Run the tests")
+        draft.text = "Run all the tests"
+        draft.beginEdit("Another one")
+        drafts.flush()
+        XCTAssertEqual(AgentDrafts(file: file).draft(computer: "work", agent: try agent("w1:p1")).text, "Then push")
+        draft.endEdit()
+        XCTAssertEqual(draft.text, "Then push")
+        XCTAssertFalse(draft.isEditing)
+    }
+
     /// Catches private words of a removed computer that come back when it is paired again.
     func testARemovedComputersDraftsAreForgotten() throws {
         let drafts = AgentDrafts()

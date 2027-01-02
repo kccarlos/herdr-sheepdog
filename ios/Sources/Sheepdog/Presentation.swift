@@ -26,6 +26,8 @@ enum Presentation: Identifiable, Equatable {
     /// An agent's whole last message, from its card.
     case wholeMessage(String, alias: String, computerID: String)
     case spaces
+    /// What is left of the plans on the computer the voice is on.
+    case usage
     /// The capsule menu's connection row.
     case connection
     /// The screen before a system permission prompt.
@@ -53,6 +55,7 @@ enum Presentation: Identifiable, Equatable {
         case let .misread(pane, computerID): "misread.\(computerID).\(pane)"
         case let .wholeMessage(pane, _, computerID): "wholeMessage.\(computerID).\(pane)"
         case .spaces: "spaces"
+        case .usage: "usage"
         case .connection: "connection"
         case let .primer(primer): "primer.\(primer.rawValue)"
         case .demo: "demo"

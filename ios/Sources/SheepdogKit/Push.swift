@@ -32,6 +32,11 @@ public enum PushToken {
     }
 }
 
+/// When alerts come while the user sits at the agent's computer.
+public enum PushWhen: String, Codable, Equatable, Sendable {
+    case always, away
+}
+
 /// `POST /api/push/register`'s body.
 public struct PushRegistration: Codable, Equatable, Sendable {
     public var token: String
@@ -39,12 +44,19 @@ public struct PushRegistration: Codable, Equatable, Sendable {
     public var device: String?
     /// Also notify when an agent finishes. Nil is no, as from an older app.
     public var finishes: Bool?
+    /// This phone takes silent pushes. Nil is no.
+    public var silent: Bool?
+    /// Nil is always.
+    public var when: PushWhen?
 
-    public init(token: String, environment: PushEnvironment, device: String? = nil, finishes: Bool? = nil) {
+    public init(token: String, environment: PushEnvironment, device: String? = nil, finishes: Bool? = nil,
+                silent: Bool? = nil, when: PushWhen? = nil) {
         self.token = token
         self.environment = environment
         self.device = device
         self.finishes = finishes
+        self.silent = silent
+        self.when = when
     }
 }
 
@@ -87,18 +99,27 @@ public struct PushStatus: Codable, Equatable, Sendable {
     public var mode: PushMode?
     /// The daemon knows `PushRegistration.finishes`; an older one does not.
     public var finishChoice: Bool
+    /// The daemon knows `PushRegistration.when`.
+    public var awayChoice: Bool
+    /// `known` when the computer can tell whether the user is there.
+    public var presence: String?
 
     enum CodingKeys: String, CodingKey {
         case enabled, reason, devices, mode
         case finishChoice = "finish_choice"
+        case awayChoice = "away_choice"
+        case presence
     }
 
-    public init(enabled: Bool, reason: String? = nil, devices: Int = 0, mode: PushMode? = nil, finishChoice: Bool = false) {
+    public init(enabled: Bool, reason: String? = nil, devices: Int = 0, mode: PushMode? = nil, finishChoice: Bool = false,
+                awayChoice: Bool = false, presence: String? = nil) {
         self.enabled = enabled
         self.reason = reason
         self.devices = devices
         self.mode = mode
         self.finishChoice = finishChoice
+        self.awayChoice = awayChoice
+        self.presence = presence
     }
 
     public init(from decoder: Decoder) throws {
@@ -108,7 +129,11 @@ public struct PushStatus: Codable, Equatable, Sendable {
         devices = try c.decodeIfPresent(Int.self, forKey: .devices) ?? 0
         mode = (try? c.decodeIfPresent(String.self, forKey: .mode)).flatMap { $0.flatMap(PushMode.init(rawValue:)) }
         finishChoice = try c.decodeIfPresent(Bool.self, forKey: .finishChoice) ?? false
+        awayChoice = try c.decodeIfPresent(Bool.self, forKey: .awayChoice) ?? false
+        presence = try c.decodeIfPresent(String.self, forKey: .presence)
     }
+
+    public var knowsPresence: Bool { presence == "known" }
 
     /// Sending works: enabled, and not in mode `off`.
     public var canSend: Bool { enabled && mode != .off }

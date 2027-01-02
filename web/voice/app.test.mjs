@@ -26,13 +26,13 @@ crypto.subtle.sign = (...a) => { const p = sign(...a); signs.add(p); return p; }
 const turns = () => new Promise((resolve) => { let n = 20; const next = () => (n-- ? setImmediate(next) : resolve()); next(); });
 let boots = 0;
 
-async function boot(t, origin, { saved = true, questions = 1, turn = [200, { reply: 'Two agents work.' }], ua = '', stored = {}, hash = '', kept = {}, port, resized, wide = false, touch = 0, refuses = false, standalone, copied, iconOK = true, silent = false, named } = {}) {
+async function boot(t, origin, { saved = true, questions = 1, turn = [200, { reply: 'Two agents work.' }], ua = '', stored = {}, hash = '', kept = {}, port, resized, wide = false, touch = 0, refuses = false, standalone, copied, iconOK = true, silent = false, named, locks } = {}) {
   const els = {}, calls = [], sent = [], answers = [], waits = [], asks = [], sockets = [], keys = [], net = { refuses, silent }, asked = Array.from({ length: questions }, (_, i) => ({ id: 'fask-' + i, kind: 'answer_prompt', question: 'Release?', options: [{ index: 1, label: 'Allow release' }] }));
   let session = false;
   (els['auth-gate'] = el()).classList.add('hidden');
   const reply = (status, body) => ({ ok: status < 300, status, json: async () => body });
   const icon = { href: '/static/apple-touch-icon.png' };
-  const doc = { ...el(), hidden: false, getElementById: (id) => (els[id] ||= el()), createElement: el, body: el(), querySelector: (s) => (s.includes('apple-touch-icon') ? icon : el()) };
+  const doc = { ...el(), hidden: false, hasFocus: () => false, getElementById: (id) => (els[id] ||= el()), createElement: el, body: el(), querySelector: (s) => (s.includes('apple-touch-icon') ? icon : el()) };
   const idb = { open() {
     if (net.silent) return {};
     const later = (o) => (queueMicrotask(() => o.onsuccess?.()), o);
@@ -49,7 +49,7 @@ async function boot(t, origin, { saved = true, questions = 1, turn = [200, { rep
     if (url === '/static/apple-touch-icon.png') return { ok: iconOK, blob: async () => 'the icon' };
     if (url === '/api/turn') return keys.push(init.headers['Idempotency-Key']), sent.push(JSON.parse(init.body).text), reply(...await (net.turn || turn));
     if (net.space && /^\/api\/(agents$|agents\/reopen$|spaces)/.test(url)) return init.method && (net.sent ||= []).push([init.method, url.slice(5), init.body && JSON.parse(init.body), init.headers['Idempotency-Key'], init.signal.ms]), net.space(url.slice(5), init.method, reply);
-    if (url.startsWith('/api/usage/') && net.usage) return (net.usages ||= []).push([init.method, url, init.headers['Idempotency-Key']]), net.usage(reply);
+    if (url.startsWith('/api/usage/') && net.usage) return (net.usages ||= []).push([init.method, url, init.headers?.['Idempotency-Key']]), net.usage(reply);
     if (net.at && url in net.at) return (net.asked ||= []).push(url), net.at[url] ? reply(200, net.at[url]) : reply(404, { reason: 'not_found' });
     if (url.endsWith('/code-state')) return (net.looks ||= []).push(decodeURIComponent(url.slice(12))), reply(202, { ok: true });
     if (url.startsWith('/api/agents/') && init.method === 'POST') { (net.acts ||= []).push([decodeURIComponent(url.slice(12)), JSON.parse(init.body), init.headers['Idempotency-Key']]); return net.act ? net.act() : reply(200, { ok: true, spoken: 'Done.' }); }
@@ -85,8 +85,8 @@ async function boot(t, origin, { saved = true, questions = 1, turn = [200, { rep
   const win = Object.defineProperty(el(), 'sheepdogVoice', { get: () => handle, set: (v) => { handle = v; changed(); } });
   const at = new URL(origin + '/voice' + hash), move = (state, _, url) => { at.href = new URL(url, at).href; return [state, at.href]; };
   const pages = [[null, at.href]], past = { n: 0, get state() { return pages[this.n][0]; }, pushState(...a) { pages.splice(++this.n, pages.length, move(...a)); }, replaceState(...a) { pages[this.n] = move(...a); }, back() { this.go(-1); }, forward() { this.go(1); }, go(by) { this.n += by; at.href = pages[this.n][1]; win.on.popstate({}); } };
-  const stand = { clearTimeout: (id) => { if (net.later?.[id - 1]) net.later[id - 1].cleared = true; else clearImmediate(id); }, document: doc, window: win, location: at, history: past, indexedDB: idb, sessionStorage: { getItem: (k) => kept[k], setItem: (k, v) => { kept[k] = v; }, removeItem: (k) => { delete kept[k]; } }, localStorage: { getItem: (k) => stored[k], setItem: (k, v) => { stored[k] = v; } }, fetch, EventSource: class { constructor(url) { this.url = url; this.on = {}; net.EventSource = this; } addEventListener(e, f) { this.on[e] = f; } close() {} }, FileReader, WebSocket, AudioWorkletNode: class { constructor() { Object.assign(this, node()); } },
-    navigator: { userAgent: ua, standalone, clipboard: { writeText: async (s) => { copied.push(s); } }, maxTouchPoints: touch, mediaDevices: { getUserMedia } }, setInterval: (f, ms) => { if (ms === 100) net.tick = f; return 0; }, setTimeout: (f, ms) => (ms > 1000 && !(net.silent && ms === 10_000) ? (net.later ||= []).push([ms, f]) : setImmediate(f)), // no test waits for a clock
+  const stand = { requestAnimationFrame: (f) => setImmediate(f), clearTimeout: (id) => { if (net.later?.[id - 1]) net.later[id - 1].cleared = true; else clearImmediate(id); }, document: doc, window: win, location: at, history: past, indexedDB: idb, sessionStorage: { getItem: (k) => kept[k], setItem: (k, v) => { kept[k] = v; }, removeItem: (k) => { delete kept[k]; } }, localStorage: { getItem: (k) => stored[k], setItem: (k, v) => { stored[k] = v; } }, fetch, EventSource: class { constructor(url) { this.url = url; this.on = {}; net.EventSource = this; } addEventListener(e, f) { this.on[e] = f; } close() {} }, FileReader, WebSocket, AudioWorkletNode: class { constructor() { Object.assign(this, node()); } },
+    navigator: { userAgent: ua, standalone, locks, clipboard: { writeText: async (s) => { copied.push(s); } }, maxTouchPoints: touch, mediaDevices: { getUserMedia } }, setInterval: (f, ms) => { if (ms === 100) net.tick = f; return 0; }, setTimeout: (f, ms) => (ms > 1000 && !(net.silent && ms === 10_000) ? (net.later ||= []).push([ms, f]) : setImmediate(f)), // no test waits for a clock
     AbortSignal: { timeout(ms) { const c = new AbortController(); c.signal.ms = ms; waits.push(() => c.abort(new DOMException('late', 'TimeoutError'))); return c.signal; } } };
   win.AudioContext = AudioContext;
   win.name = named;
@@ -545,7 +545,7 @@ test('a computer that says nothing is called unreachable, and is read again when
   page.waits.forEach((over) => over());
   await page.settled();
   assert.equal(page.els.offline.hidden, false);
-  assert.equal(page.els.link.textContent, 'No answer');
+  assert.equal(page.els.link.textContent, 'Offline');
   page.net.hangs = false;
   page.asked.push({ id: 'late', kind: 'answer_prompt', question: 'Late?', options: [{ index: 1, label: 'Yes' }] });
   page.look();
@@ -1631,6 +1631,34 @@ test('what waits for its turn is not sent after the page was left, or after seco
   assert.deepEqual(page.inputs(), ['m:pay down', 'm:pay down']);
 });
 
+test('a key that still waits for its turn when a question comes is not sent; Esc is', async (t) => {
+  const page = await atTerminal(t);
+  const free = page.hold();
+  for (const key of ['down', 'enter', 'esc']) page.click({ key });
+  page.net.agents[0].state = 'blocked';
+  page.asked.push({ id: 'ap-1', kind: 'answer_prompt', pane_id: 'm:pay', question: 'Go?', options: [{ index: 1, label: 'Yes' }] });
+  page.look();
+  await page.settled();
+  page.click({ key: 'enter' });
+  free.pop()();
+  await page.settled();
+  await page.wait(0); // a fresh picture
+  free.pop()?.();
+  await page.settled();
+  assert.deepEqual(page.inputs(), ['m:pay down', 'm:pay esc']);
+});
+
+test('a finger that holds the page still does not hold back what a question does to the keys', async (t) => {
+  const page = await agentPage(t, { kind: 'claude' });
+  page.click({ tab: 'term' });
+  assert.match(page.els['agent-keys'].innerHTML, /^<button data-key="stop"/);
+  page.els['app-main'].on.pointerdown({ target: { closest: () => ({}) } });
+  page.net.agents = [{ ...page.net.agents[0], state: 'blocked' }, page.net.agents[1]];
+  page.look();
+  await page.settled();
+  assert.match(page.els['agent-keys'].innerHTML, /^<button data-key="esc"/);
+});
+
 test('keys are off without a fresh picture of the terminal, and the page says why', async (t) => {
   const page = await atTerminal(t);
   const off = async () => { page.net.tick(); page.net.acts = []; page.click({ key: 'enter' }); page.type('words'); await page.settled(); return [page.els['agent-keys'].disabled, page.inputs().length]; };
@@ -1744,6 +1772,43 @@ test('a new agent starts with the model picked or typed, and the last one of its
   assert.equal(await start(), undefined);
 });
 
+// Catches: a program asked before the page is open or again by a look at the computer's state, the
+// old numbers gone while new ones are read, and a Back that does not lead to Settings.
+test('Usage reads when it opens, keeps the old numbers meanwhile, and goes back to Settings', async (t) => {
+  const page = await boot(t, HERE, { questions: 0 }), { net, els } = page;
+  const soon = new Date(Date.now() + 2 * 3_600_000).toISOString();
+  net.at = { '/api/usage/kinds': { kinds: [{ kind: 'claude', name: 'Claude Code' }, { kind: 'agy', name: 'Antigravity' }] } };
+  const answers = {};
+  net.usage = (reply) => (net.usages.at(-1)[1] in net.at ? reply(200, net.at[net.usages.at(-1)[1]]) : new Promise((resolve) => { answers[net.usages.at(-1)[1]] = (body, status = 200) => resolve(reply(status, body)); }));
+  const asked = () => (net.usages || []).filter((u) => u[0] === 'POST').map((u) => u[1].slice(11));
+  const shown = () => els['usage-body'].innerHTML;
+  page.click({ go: 'settings' });
+  page.look();
+  await page.settled();
+  assert.deepEqual(asked(), []);
+  page.click({ go: 'usage' });
+  await page.settled();
+  assert.deepEqual([els['app-main'].dataset.v, location.hash, asked().join()], ['usage', '#usage', 'claude,agy']);
+  assert.equal(shown().split('Reading…').length, 3);
+  page.click({ go: 'settings' });
+  page.click({ go: 'usage' });
+  await page.settled();
+  assert.equal(asked().length, 2); // both are still being read
+  answers['/api/usage/claude']({ windows: [{ minutes: 300, left: 62, resets_at: soon }] });
+  answers['/api/usage/agy']({}, 500);
+  await page.settled();
+  assert.match(shown(), /62% left.*Could not read this\..*Try again/s);
+  page.look();
+  await page.settled();
+  assert.equal(asked().length, 2);
+  page.click({ go: 'settings' });
+  assert.equal(location.hash, '#settings');
+  page.click({ go: 'usage' });
+  await page.settled();
+  assert.equal(asked().length, 4);
+  assert.match(shown(), /62% left/);
+});
+
 // Catches: one agent's line under another, for a model that is not picked, asked of an older computer or twice, one that Start waits for, and an error shown.
 test('a new agent shows what is left of the subscription with the agent picked, once it is known', async (t) => {
   const page = await inSpaces(t, { kinds: [{ kind: 'claude', name: 'Claude Code', models: ['opus', 'fable'] }, { kind: 'codex', name: 'Codex' }, { kind: 'grok', name: 'Grok' }] });
@@ -1763,7 +1828,7 @@ test('a new agent shows what is left of the subscription with the agent picked, 
   assert.equal(shown(), '');
   answer(200, { windows: [{ minutes: 10080, left: 81, resets_at: week }, { minutes: 10080, model: 'Fable', left: 7, resets_at: week }] });
   await page.settled();
-  assert.match(shown(), /^Week: 81% left, resets \S+$/);
+  assert.match(shown(), /^Week: 81% left, full again on \S+, \S.*$/);
   set('space-model', 'fable');
   assert.match(shown(), / · Week, Fable: 7% left/);
   set('space-kind', 'codex');
@@ -3205,4 +3270,73 @@ test('an account problem is shown in a call, and not read aloud over the agent',
   page.says(problem);
   assert.deepEqual(spoken, ['No quota is left.']);
   delete globalThis.SpeechSynthesisUtterance;
+});
+
+// Two tabs of one browser: each has its own sessionStorage, and they share the Web Locks.
+function webLocks() {
+  const held = new Map();
+  return { as: (tab) => ({ request: async (name, { ifAvailable }, f) => {
+    assert.ok(ifAvailable, 'a page never waits for another tab');
+    if (held.has(name)) return f(null);
+    held.set(name, tab);
+    f({ name });
+  } }), close: (tab) => { for (const [name, by] of held) if (by === tab) held.delete(name); } };
+}
+const WAITS_AT = { pane_id: 'p', alias: 'payments', kind: 'claude', state: 'idle', first_seen: '2026-10-21T09:00:00Z', attention: { group: 'done' } };
+const inputs = (page) => (page.net.acts || []).filter(([to]) => to === 'p/input').map(([, body, id]) => [body.text, id]);
+/** A page on the agent while its computer does not answer, with words written there. */
+async function writtenOffline(t, more, ...words) {
+  const page = await boot(t, HERE, { questions: 0, hash: '#agent/p', ...more });
+  page.net.agents = [WAITS_AT];
+  page.look();
+  await page.settled();
+  page.state.offline = true;
+  for (const w of words) { page.els['text-input'].value = w; page.els['btn-text'].on.click({}); await page.settled(); }
+  return page;
+}
+
+// Rule 1.10. Catches a duplicated tab that sends the same words a second time.
+test('a duplicated tab asks, and the first tab sends each message once', async (t) => {
+  const locks = webLocks(), kept = {};
+  const first = await writtenOffline(t, { kept, locks: locks.as('first') }, 'one', 'two');
+  assert.equal(first.els['text-input'].value, '', 'they left the field');
+  assert.deepEqual(inputs(first), []);
+  const ids = JSON.parse(kept['sheepdog.outbox']).list.map((m) => m.id);
+  const copied = { ...kept };
+  first.look();
+  await first.settled();
+  await first.settled();
+  assert.deepEqual(inputs(first), [['one', ids[0]], ['two', ids[1]]], 'once each, in order, each with its own id as the key');
+  assert.equal(kept['sheepdog.outbox'], undefined);
+  const second = await writtenOffline(t, { kept: copied, locks: locks.as('second') }); // copied before they went
+  second.look();
+  await second.settled();
+  await second.settled();
+  assert.deepEqual(inputs(second), []);
+  const shown = second.els['agent-chat-rows'].kids.map((k) => k.innerHTML).join();
+  assert.equal(shown.split('This may have arrived. Look in the chat first.').length, 3, shown);
+});
+
+// Catches a reload that takes the right to send, and a browser without locks that sends from two tabs.
+test('after a reload the page sends by itself; without Web Locks it asks', async (t) => {
+  for (const has of [true, false]) {
+    const locks = webLocks(), kept = {};
+    await writtenOffline(t, { kept, locks: has ? locks.as('old') : undefined }, 'one');
+    locks.close('old'); // the page is gone
+    const page = await writtenOffline(t, { kept, locks: has ? locks.as('new') : undefined });
+    page.look();
+    await page.settled();
+    await page.settled();
+    assert.equal(inputs(page).length, has ? 1 : 0, 'locks: ' + has);
+  }
+});
+
+test('without an answer a command stays in the field, and says why', async (t) => {
+  const page = await writtenOffline(t, {}, '/compact');
+  assert.equal(page.els['text-input'].value, '/compact');
+  page.els['text-input'].on.input({});
+  assert.deepEqual([page.els['btn-text'].disabled, page.els['send-off'].textContent], [true, 'Commands need a connection.']);
+  page.els['text-input'].value = 'words';
+  page.els['text-input'].on.input({});
+  assert.deepEqual([page.els['btn-text'].disabled, page.els['send-off'].hidden], [false, true]);
 });

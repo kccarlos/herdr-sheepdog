@@ -8,7 +8,7 @@ const $ = (id) => document.getElementById(id);
 
 /** agent: the one on the screen; put: gives an agent's field words to go on with;
  * arrived: takes words out of it; shows: shows words on their way in its chat. */
-export function createHeld({ state, agent, act, note, showError, refresh, put, arrived, shows }) {
+export function createHeld({ state, agent, waits = () => false, act, note, showError, refresh, put, arrived, shows }) {
   let busy = false;
   let last = {}; // what got no answer: the same again is not done twice
 
@@ -18,7 +18,9 @@ export function createHeld({ state, agent, act, note, showError, refresh, put, a
     $('held-text').textContent = held?.text || '';
     if ($('held-line').textContent !== (held?.line || '')) $('held-line').textContent = held?.line || ''; // said once
     $('held-buttons').disabled = busy;
-    $('btn-when-done').hidden = !(a?.state === 'working' && !a.view_only && !state.offline && $('text-input').value.trim() && state.features?.includes?.('held-message'));
+    $('held-buttons').hidden = Boolean(state.offline); // it can only be read
+    $('held').classList.toggle('pale', Boolean(state.offline));
+    $('btn-when-done').hidden = !(a?.state === 'working' && !a.view_only && !state.offline && !waits(a.pane_id) && $('text-input').value.trim() && state.features?.includes?.('held-message'));
     $('btn-when-done').disabled = busy;
   }
 

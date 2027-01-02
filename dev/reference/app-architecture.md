@@ -29,16 +29,20 @@ mostly carry the name of the type. How to run them is in
 | questions and approvals, with own words (`OwnWordsField.swift`) | `ApprovalFlow` | `ApprovalFlowTests` | [ws-contract.md](ws-contract.md) |
 | the order of questions, and the line that names the next agent after an answer (`NextLine.swift`) | `QuestionOrder`, `AfterAnswer` | `AfterAnswerTests`, `NextAgentUITests` | [ws-contract.md](ws-contract.md) |
 | agent list, unread, mute | `Flock`, `Attention.swift`, `FlockView` | `FlockTests`, `AttentionTests.swift` | [ws-contract.md](ws-contract.md#attention) |
+| a list of agents stands still under a finger, and "1 needs you" | `StillList.swift`, `ListHold.swift`, `HeldRows.swift` | `StillListTests`, `StillListUITests` | [app-screens.md](../../docs/app-screens.md#agents) |
 | the change a question is about: in its card, and whole (only when the daemon lists `pending-edit`) | `PendingEdit.swift`, `EditPreview.swift`, `EditFullView.swift` | `EditCardTests`, `EditCardUITests` | [ws-contract.md](ws-contract.md#the-edit) |
 | Later and Put away (only when the daemon lists `agent-later`) | `AgentLater.swift`, `RowSwipe.swift`, `SwipeRow.swift`, `SteadyButton.swift` (a touch that moved presses nothing), `RowMoves.swift`, `LaterPage.swift` | `AgentLaterTests`, `RowSwipeTests`, `RowSwipeUITests` | [ws-contract.md](ws-contract.md#later-and-put-away) |
 | agents that ended, Open again (only when the daemon lists `agent-reopen`), and earlier conversations (`agent-earlier`) | `EndedAgent.swift`, `EndedAgentsSection.swift` | `EndedAgentTests` | [ws-contract.md](ws-contract.md#open-again) |
 | search over the agent lists (in the chats only when the daemon lists `search`) | `AgentSearch.swift`, `AgentSearchView.swift` | `AgentSearchTests` | [ws-contract.md](ws-contract.md#search-in-the-chats) |
 | New agent (the subscription line only when the daemon lists `plan-usage`) | `NewAgentSheet.swift`, `AgentActions.swift`, `PlanUsage.swift` | `DaemonClientTests`, `PlanUsageTests` | [ws-contract.md](ws-contract.md#subscription-left) |
+| Usage (only when the daemon lists `usage-page`; in the demo with `-sheepdogDemoBoard usage`) | `UsageView.swift`, `PlanUsage.swift`, `PlanUsageBoard.swift`, `DemoUsage.swift` | `PlanUsageTests` | [ws-contract.md](ws-contract.md#subscription-left) |
 | agent window, terminal | `AgentWindowState`, `TermSocket`, `SwiftTermSurface`, `TerminalLinks.swift` | `AgentWindowTests`, `TerminalWidthTests` | [term-contract.md](term-contract.md), [0006](../design/0006-phone-terminal.md) |
+| the keys under the terminal: what the agent can do now, and when a key counts at a question (the web page has the same in `web/voice/keys.js`; both read `Terminal/agent-keys.json` in their tests) | `AgentKeys.swift`, `KeyClock.swift`, `KeyPad.swift`, `KeyBar.swift` | `AgentKeysTests`, `KeyClockTests`, `KeyPadTests` | [term-contract.md](term-contract.md) |
 | agent window, View as chat (only when the daemon lists `chat`) | `AgentChat.swift`, `AgentChatRows.swift`, `AgentChatController`, `AgentChatList`, `ChatFiles.swift` | `AgentChatTests`, `AgentChatScreenTests.swift`, `AgentChatUITests` | [ws-contract.md](ws-contract.md#agent-window-the-chat) |
 | the commands offered after "/" (only when the daemon lists `slash-commands`) | `AgentCommands.swift`, `SlashCommandList` | `AgentCommandsTests` | [ws-contract.md](ws-contract.md#slash-commands) |
 | the agent's own plan, "3 of 7" (only when the daemon lists `agent-plan`) | `AgentPlan.swift`, `PlanLine.swift` | `AgentPlanTests` | [ws-contract.md](ws-contract.md#an-agents-plan) |
 | the message that waits until an agent is done (only when the daemon lists `held-message`) | `HeldMessage.swift`, `HeldMessageView.swift` | `HeldMessageTests` | [ws-contract.md](ws-contract.md#held-message) |
+| messages that wait for the computer, and the kept chat and list | `AgentOutbox.swift` (what stands under each, `OutboxTouch`), `AgentOutboxes.swift` (when one goes), `AgentChatCache.swift`, `FlockCache.swift`, `OfflineLine`, `OfflineKeeper.swift`, `OutboxBubble.swift`, `OfflineViews.swift` | `AgentOutboxTests`, `AgentOutboxesTests`, `KeptOfflineTests`, `OfflineUITests` | [Messages that wait](#messages-that-wait) |
 | an agent's changes, and comments on them | `AgentChanges.swift`, `DiffComments.swift`, `ChangesView.swift`, `DiffCommentsView.swift` | `AgentChangesTests.swift`, `DiffCommentsTests` | [ws-contract.md](ws-contract.md#changes) |
 | projects, only when `/api/state` has `projects` | `ProjectStore`, `ProjectRows.swift` (the conversation's rows), `ProjectWords.swift`, `ProjectPageView`, `ProjectsSection.swift` | `ProjectsTests`, `ProjectRowsTests`, `ProjectStoreTests`, `ProjectWordsTests`, `ProjectsUITests` (pictures: `ProjectShotsUITests`) | [0026](../design/0026-projects.md), [ws-contract.md](ws-contract.md#projects) |
 | factory pages | `Factory.swift`, `FactoryProjectView` | `FactoryTests.swift`, `FactoryAgentsUITests` | [0016](../design/0016-factory-ui.md), [0017](../design/0017-task-graph.md) |
@@ -271,6 +275,28 @@ What may be open (`LinkDemand.channels(on:)`):
 | background otherwise | nothing; the audio is paused | nothing |
 | an answer in flight | REST only, until it finishes | the same |
 
+## Messages that wait
+
+`AgentOutboxes` sends nothing twice and nothing late without a tap. The page has the same
+rules in `web/voice/outbox.js`; change them together.
+
+- **The daemon forgets its `Idempotency-Key`s when it restarts.** So a waiting message gets one
+  request (`ActionRunner.Kind.waited`), "going" is on the disk before it, and without a reply
+  only the user decides. Its id is the key in every try, and part of the runner's own key: two
+  messages under one key would join, and the second would count as sent.
+- **The daemon also keeps a refusal for 10 minutes,** so Try again after a `4xx`
+  gives the message a new id, as Edit does. A `5xx` is no refusal: herdr can have typed the words
+  before it failed. Then the id stays, and for 10 minutes Send again gets that same answer.
+- **Pane ids are used again.** Only an agent with a `first_seen` has waiting messages. It is
+  compared after every wait, and by the daemon just before it types.
+- **Only a fresh answer decides.** What the phone knew before a break, and what it kept on the
+  disk, sends nothing (`AgentOutboxes.link`, `answered`).
+- **A button must not change under a finger.** A list hears of a touch late, so a recognizer
+  of its own notes when it came down (`AgentChatTouchClock`), and `OutboxTouch` counts it only
+  if the buttons had then stood for half a second.
+- **In the browser** a duplicated tab has a copy of `sessionStorage`. Only the page that holds
+  the Web Lock of a message's id sends it by itself.
+
 ## Several computers
 
 Each paired computer has its own `ComputerModel` and link, the current one
@@ -438,6 +464,12 @@ The wire formats, encryption and timing are in [push.md](push.md).
   extension, which links nothing else. The Mac Kit takes only `PushE2E.swift`. The
   test vector comes from `ios/scripts/push-e2e-vector.go`, which seals like the
   daemon.
+- The number on the icon is the sum of `NeedsYouStore`'s files, one for each computer. The
+  extension writes them from an alert (`PushArrival`), `PushCoordinator` from each
+  state it reads; what the app sees itself always wins.
+- `SilentPush.isOn` is the app's half of a switch that is off
+  ([push.md](push.md#a-question-that-was-answered)). The background mode
+  `remote-notification` is for it alone.
 - `Activity.request` fails in the background, so the activity starts with the voice
   session. Without one the daemon starts it by push (`dev/design/0021-waiting-banner.md`),
   and `VoiceLiveActivity.observe` takes it over. iOS may launch the app in the

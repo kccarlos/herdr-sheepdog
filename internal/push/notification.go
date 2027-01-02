@@ -67,6 +67,12 @@ type Notification struct {
 	// Computer is the daemon id (sheepdog.computer), filled in by the
 	// Sender from Config.ComputerID.
 	Computer string
+	// AlsoPanes are the other agents of a finish that stands for several.
+	AlsoPanes []string
+	// waiting is how many agents need the user as the alert goes out, at the
+	// time at (milliseconds); nil leaves both out.
+	waiting *int
+	at      int64
 }
 
 // Key is the dedupe key: the event id, else the pending id, else none.
@@ -134,6 +140,9 @@ func (n Notification) Payload() map[string]any {
 	}
 	if n.Computer != "" {
 		sd["computer"] = n.Computer
+	}
+	if n.waiting != nil {
+		sd["needs_you"], sd["at"] = *n.waiting, n.at
 	}
 	return map[string]any{"aps": aps, "sheepdog": sd}
 }

@@ -110,6 +110,7 @@ public enum CapsuleMode: String, Equatable, Sendable, CaseIterable {
     public var statusOverride: String? {
         switch self {
         case .stopped, .stoppedQuiet: return "Not talking · tap the orb"
+        case .offline: return "Offline"
         case .elsewhere: return "In another window"
         default: return nil
         }

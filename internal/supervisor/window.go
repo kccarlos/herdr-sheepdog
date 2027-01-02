@@ -48,6 +48,13 @@ var ErrWindowInput = errors.New("bad input")
 // that the tap path refused.
 var ErrWindowRefused = errors.New("refused")
 
+// ErrOtherAgent is a prompt for an agent that is not in its pane any more:
+// another one is, and nothing was typed.
+var ErrOtherAgent = errors.New("another agent is in this terminal now, so nothing was typed")
+
+// sameFirstSeen compares two FirstSeen: the app keeps milliseconds of it.
+func sameFirstSeen(a, b time.Time) bool { return a.Sub(b).Abs() < 2*time.Millisecond }
+
 // windowKeys is the key allow-list of the window's key bar.
 var windowKeys = map[string]bool{"enter": true, "esc": true, "ctrl+c": true, "up": true, "down": true, "tab": true,
 	"1": true, "2": true, "3": true, "4": true, "5": true, "6": true, "7": true, "8": true, "9": true}
@@ -189,8 +196,22 @@ func (s *Supervisor) WindowPrompt(ctx context.Context, paneID, text string) (Win
 	return s.windowPrompt(ctx, paneID, text, func(state.Agent) error { return nil })
 }
 
+// WindowPromptTo is WindowPrompt for the agent first seen at firstSeen, as a
+// client knew it when the words were written: pane ids are used again, and
+// these words may have waited. ErrOtherAgent when it is another one by now.
+func (s *Supervisor) WindowPromptTo(ctx context.Context, paneID, text string, firstSeen time.Time) (WindowResult, error) {
+	return s.windowPrompt(ctx, paneID, text, func(a state.Agent) error {
+		if !sameFirstSeen(a.FirstSeen, firstSeen) {
+			return ErrOtherAgent
+		}
+		return nil
+	})
+}
+
 // windowPrompt is WindowPrompt once may, asked when no one else can type to
-// the agent any more, has nothing against it.
+// the agent any more, has nothing against it. Reading the screen takes a
+// moment in which the agent can end, so may is asked again about one that came
+// in its place.
 func (s *Supervisor) windowPrompt(ctx context.Context, paneID, text string, may func(state.Agent) error) (WindowResult, error) {
 	text = strings.TrimSpace(text)
 	if text == "" || len(text) > WindowMaxText {
@@ -233,6 +254,15 @@ func (s *Supervisor) windowPrompt(ctx context.Context, paneID, text string, may 
 	if err := s.checkTypedInput(ctx, paneID); err != nil {
 		ps.Unlock()
 		return WindowResult{}, err
+	}
+	if now, _, ok := s.windowAgent(paneID, true); !ok {
+		ps.Unlock()
+		return WindowResult{}, ErrNoSuchAgent
+	} else if !now.FirstSeen.Equal(row.FirstSeen) {
+		if err := may(now); err != nil {
+			ps.Unlock()
+			return WindowResult{}, err
+		}
 	}
 	if coordinator {
 		err := s.prompt(ctx, row, text)

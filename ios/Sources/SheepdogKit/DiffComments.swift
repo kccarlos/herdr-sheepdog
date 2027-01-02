@@ -158,7 +158,7 @@ public final class DiffComments {
             list.removeAll { sent.contains($0) }
             if general == words { general = "" }
         } catch {
-            failure = "Not sent. " + ((error as? DaemonError)?.message ?? error.localizedDescription)
+            failure = "Not sent. " + ((error as? DaemonError)?.message ?? error.plainWords)
         }
         onTheWay = nil
         changed?(true)

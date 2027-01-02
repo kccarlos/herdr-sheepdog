@@ -4,11 +4,13 @@ import SwiftUI
 /// One row for each open plan of a computer, above its agents.
 struct PlanRows: View {
     let computerID: String
+    /// As its list shows them, which can be held still.
+    let plans: [AssistantPlan]?
     @EnvironmentObject private var model: SessionViewModel
     @Environment(\.sceneID) private var sceneID
 
     var body: some View {
-        ForEach(model.fleet.model(computerID)?.openPlans ?? []) { plan in
+        ForEach(plans ?? []) { plan in
             Button {
                 SceneCoordinator.shared.request(from: sceneID)
                 model.presentation.present(.plan(plan.id, computerID: computerID))

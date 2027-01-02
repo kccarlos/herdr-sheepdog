@@ -174,5 +174,7 @@ final class AllAgentsTests: XCTestCase {
                                      agents: [Agent(paneID: "t1", alias: "slow", state: .working)])
         XCTAssertEqual(ComputerSnapshot.allAgentsSummary(current: current, others: [home, lab, attic]),
                        "3 agents · 1 factory project · 2 waiting")
+        XCTAssertEqual(ComputerSnapshot.allAgentsSummary(current: current, away: true, others: [home, lab, attic]),
+                       "3 agents · 1 factory project · 1 waiting", "what is kept of a computer that is away waits for nobody")
     }
 }

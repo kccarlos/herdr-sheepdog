@@ -75,6 +75,8 @@ struct SwipeRow<Card: View>: View {
     let agent: Agent
     /// Nil for the current computer.
     var computer: String?
+    /// Its agent has closed, and the row stands only until the list moves (`ListHold`).
+    var isClosed = false
     /// Who gets VoiceOver once this row has left.
     var next: () -> String? = { nil }
     @ViewBuilder let card: (RowTouch) -> Card
@@ -89,9 +91,11 @@ struct SwipeRow<Card: View>: View {
     @State private var swipe = RowSwipe()
     @State private var width: CGFloat = 0
     @State private var choosesTime = false
+    /// The button's word stands in the lower half of the list.
+    @State private var isLow = false
 
     private var key: String { RowMoves.key(agent.paneID, computer) }
-    private var move: RowMove? { model.rowMove(agent, computer: computer) }
+    private var move: RowMove? { isClosed ? nil : model.rowMove(agent, computer: computer) }
     private var animation: Animation { Theme.ease(reduceMotion: reduceMotion) }
 
     var body: some View {
@@ -188,16 +192,20 @@ struct SwipeRow<Card: View>: View {
             }
             .foregroundStyle(Theme.ink)
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            // Under the word, or over it low on the screen: beside the button a phone has no room.
+            .popover(isPresented: $choosesTime, arrowEdge: isLow ? .bottom : .top) {
+                LaterTimesList(name: agent.displayName) { putOff($0) }
+                    .presentationCompactAdaptation(dynamicTypeSize.isAccessibilitySize ? .sheet : .popover)
+            }
+            .onGeometryChange(for: Bool.self) { word in
+                word.bounds(of: .scrollView).map { word.size.height / 2 > $0.midY } ?? false
+            } action: { isLow = $0 }
             .frame(width: RowSwipe.button)
             .frame(maxHeight: .infinity)
             .background(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).fill(Theme.bubble))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .popover(isPresented: $choosesTime, arrowEdge: .trailing) {
-            LaterTimesList(name: agent.displayName) { putOff($0) }
-                .presentationCompactAdaptation(dynamicTypeSize.isAccessibilitySize ? .sheet : .popover)
-        }
         .accessibilityLabel("\(move.title), \(agent.displayName)")
         .accessibilityIdentifier("flock.agent.\(agent.alias).swipe")
     }
@@ -291,11 +299,12 @@ struct LaterTimeButtons: View {
     }
 }
 
-/// The times beside the button of a swipe; a sheet at the largest text.
+/// The times at the button of a swipe; a sheet at the largest text.
 struct LaterTimesList: View {
     let name: String
     let pick: (Date) -> Void
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @ScaledMetric(relativeTo: .body) private var width: CGFloat = 300
 
     var body: some View {
         ScrollView {
@@ -318,7 +327,7 @@ struct LaterTimesList: View {
             }
         }
         .scrollBounceBehavior(.basedOnSize)
-        .frame(minWidth: dynamicTypeSize.isAccessibilitySize ? nil : 290)
+        .frame(width: dynamicTypeSize.isAccessibilitySize ? nil : min(340, width))
         .presentationBackground(Theme.card)
     }
 

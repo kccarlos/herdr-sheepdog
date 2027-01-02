@@ -90,9 +90,14 @@ public final class ComputerModel {
     /// listed (`term`, agent actions), learned per computer.
     @ObservationIgnored public var hello: Hello?
     @ObservationIgnored public var features: [String]?
+    /// What the page Usage read last.
+    @ObservationIgnored public let usage = PlanUsageBoard()
     /// Every `/api/state` reply of the current epoch, after the model's own
     /// copy is updated.
     @ObservationIgnored public var onState: ((DaemonState) -> Void)?
+    /// The same two for what the phone keeps of every computer, current or not (`OfflineKeeper`).
+    @ObservationIgnored public var onAnswered: ((DaemonState) -> Void)?
+    @ObservationIgnored public var onReach: ((ComputerLink) -> Void)?
     /// Takes the `/events` stream's output instead of the model's own
     /// refresh on each event (the current computer folds it into the
     /// conversation).
@@ -407,6 +412,7 @@ public final class ComputerModel {
         lastState = nil
         hello = nil
         features = nil
+        usage.forget()
         if addresses != link.addresses { runtime.send(.addressesChanged(addresses)) }
         runtime.send(.credentialsChanged(.newPairing(certExpires: certExpires)))
         set(\.agents, [])
@@ -435,6 +441,7 @@ public final class ComputerModel {
         set(\.reachability, Reachability(next))
         set(\.canTalkTo, Self.canTalkTo(next))
         onLinkChange?(next)
+        onReach?(next)
         if !wasOnline, case .online = next.state { onOnline?() }
     }
 
@@ -582,6 +589,7 @@ public final class ComputerModel {
         }
         onQuestionsChanged?(nil)
         onState?(state)
+        onAnswered?(state)
         if offersPlans { Task { await refreshPlans() } }
     }
 

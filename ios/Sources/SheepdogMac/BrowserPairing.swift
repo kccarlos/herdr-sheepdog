@@ -65,7 +65,7 @@ public enum BrowserPairingError: Error, Equatable, Sendable {
         case let DaemonError.rejected(s, m): return s == 429 ? .rateLimited : s == 401 ? .notEnrolled : .serverError(status: s, message: m)
         case let DaemonError.http(s, host): return s == 429 ? .rateLimited : s == 401 ? .notEnrolled : .serverError(status: s, message: "\(host) answered \(s).")
         case let err as DaemonError: return .serverError(status: 0, message: err.message)
-        default: return .serverError(status: 0, message: error.localizedDescription)
+        default: return .serverError(status: 0, message: error.plainWords)
         }
     }
 

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -64,12 +65,12 @@ func TestUsageRunsClaudeAsideAndLogsNoNumber(t *testing.T) {
 	bin, log := fakeBinPath(t), &recLog{}
 	r := newTestRunner(t, Config{ClaudeBin: bin, Log: log}, Detection{Claude: true})
 	t.Setenv("FAKE_STDOUT", usageOutput(""))
-	if got := r.Usage(t.Context(), Claude); len(got) != 3 {
-		t.Errorf("usage = %+v", got)
+	if got, err := r.Usage(t.Context(), Claude); len(got) != 3 || err != nil {
+		t.Errorf("usage = %+v, %v", got, err)
 	}
 	t.Setenv("FAKE_EXIT", "1")
-	if got := r.Usage(t.Context(), Claude); got != nil {
-		t.Errorf("a failed run gave %+v", got)
+	if got, err := r.Usage(t.Context(), Claude); got != nil || !errors.Is(err, ErrUsage) {
+		t.Errorf("a failed run gave %+v, %v", got, err)
 	}
 	runs := log.ofType("cli.usage")
 	if len(runs) != 2 {
@@ -91,7 +92,7 @@ func TestUsageRunsClaudeAsideAndLogsNoNumber(t *testing.T) {
 	}
 	out := filepath.Join(dir, "out")
 	t.Setenv("OUT", out)
-	newTestRunner(t, Config{ClaudeBin: script}, Detection{Claude: true}).Usage(t.Context(), Claude)
+	_, _ = newTestRunner(t, Config{ClaudeBin: script}, Detection{Claude: true}).Usage(t.Context(), Claude)
 	ran, _ := os.ReadFile(out)
 	cwd, args, _ := strings.Cut(string(ran), "\n")
 	if temp, _ := filepath.EvalSymlinks(os.TempDir()); cwd != temp {

@@ -115,13 +115,13 @@ public struct ExpandAll: Equatable, Sendable {
 
 extension ComputerSnapshot {
     /// All agents' subtitle: the current computer's counts plus those of
-    /// every other computer that is online.
-    public static func allAgentsSummary(current: FactoryAgentsList, others: [ComputerSnapshot]) -> String {
+    /// every other computer that is online. Nothing waits on a current one that is `away`.
+    public static func allAgentsSummary(current: FactoryAgentsList, away: Bool = false, others: [ComputerSnapshot]) -> String {
         let lists = [current] + others.filter(\.reachability.isOnline).map(\.factoryList)
         return summaryLine(
             agents: lists.reduce(0) { $0 + $1.agents.running.count },
             projects: lists.reduce(0) { $0 + $1.items.count },
-            waiting: lists.reduce(0) { $0 + $1.waitingCount }
+            waiting: lists.dropFirst(away ? 1 : 0).reduce(0) { $0 + $1.waitingCount }
         )
     }
 }

@@ -663,6 +663,50 @@ final class NotificationRoutingTests: XCTestCase {
         await settle(5)
         XCTAssertEqual(delivered.map(\.id), ["n-home-done", "n-removed"])
     }
+
+    /// A silent push takes only its own computer's settled questions off and sets
+    /// that computer's number; with the switch off it does nothing.
+    func testASilentPushRemovesTheAnsweredQuestion() async throws {
+        let model = makeModel()
+        defer { model.fleet.set([]) }
+        pairTwo(model)
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let numbers = NeedsYouStore(folder: folder.appendingPathComponent("numbers", isDirectory: true))
+        let questions = SettledQuestions(folder: folder.appendingPathComponent("settled", isDirectory: true))
+        var removed: [String] = []
+        let push = PushCoordinator(
+            defaults: defaults,
+            store: model.settings.computers,
+            makeSettings: { model.settings },
+            makeKeyStore: { _ in PushContentKeyStore(service: "sheepdog.tests.notif.\(UUID().uuidString)", account: "key", accessGroup: nil) },
+            namesSuite: "\(suite).names.\(UUID().uuidString)",
+            numbers: numbers,
+            makeClient: { DaemonClient(endpoint: $0) },
+            removeDeliveredHandler: { removed += $0 }
+        )
+        push.deliveredProvider = {
+            [
+                ("work", PushPayload(kind: "approval", paneID: "%1", pendingID: "q1", computer: "work-id")),
+                ("work-open", PushPayload(kind: "approval", paneID: "%2", pendingID: "q2", computer: "work-id")),
+                ("home", PushPayload(kind: "approval", paneID: "%1", pendingID: "q1", computer: "home-id")),
+            ]
+        }
+        func silent(_ computer: String) -> [AnyHashable: Any] {
+            ["aps": ["content-available": 1], "sheepdog": ["kind": "settled", "pending_ids": ["q1"], "needs_you": 1, "at": 1_800_000_000_000, "computer": computer] as [String: Any]]
+        }
+        let off = await push.settle(silent("work-id"), isOn: false, questions: questions)
+        let stranger = await push.settle(silent("not-paired"), isOn: true, questions: questions)
+        XCTAssertFalse(off)
+        XCTAssertFalse(stranger)
+        XCTAssertEqual(removed, [])
+        let done = await push.settle(silent("work-id"), isOn: true, questions: questions)
+        XCTAssertTrue(done)
+        XCTAssertEqual(removed, ["work"])
+        XCTAssertEqual(numbers.entry("work-id")?.count, 1)
+        XCTAssertNil(numbers.entry("not-paired"))
+        XCTAssertTrue(questions.contains(pendingID: "q1", computer: "work-id"))
+    }
 }
 
 private final class ActionRaceStub: URLProtocol {

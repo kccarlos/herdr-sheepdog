@@ -187,7 +187,7 @@ public struct AgentScreenModel: Equatable, Sendable {
         if let daemon = error as? DaemonError {
             self.error = daemon.message
         } else {
-            self.error = error.localizedDescription
+            self.error = error.plainWords
         }
     }
 
@@ -213,7 +213,7 @@ public struct AgentScreenModel: Equatable, Sendable {
         if let daemon = error as? DaemonError {
             inputError = daemon.message
         } else {
-            inputError = error.localizedDescription
+            inputError = error.plainWords
         }
     }
 
@@ -382,8 +382,11 @@ extension DaemonClient {
     }
 
     /// `POST /api/agents/{pane_id}/input {"text", "submit": true}` — a prompt.
-    public func agentInput(paneID: String, text: String) async throws -> AgentInputReply {
-        let body = try JSONSerialization.data(withJSONObject: ["text": text, "submit": true] as [String: Any])
+    /// `firstSeen`: only for this agent, for words that waited. Another one in its pane gets nothing (409).
+    public func agentInput(paneID: String, text: String, firstSeen: Date? = nil) async throws -> AgentInputReply {
+        var fields: [String: Any] = ["text": text, "submit": true]
+        if let firstSeen { fields["first_seen"] = RFC3339Date.string(from: firstSeen) }
+        let body = try JSONSerialization.data(withJSONObject: fields)
         return try await postAgentInput(paneID: paneID, body: body)
     }
 
