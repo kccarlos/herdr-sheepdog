@@ -2708,16 +2708,18 @@ send it back:
 
 - `parents`, only without `parent` in the query, are the places to offer, the best first: where most folders of projects
   (archived ones too) and spaces are, then the project roots; never outside the roots, in a git repository, or where the
-  daemon may not write. `[]`: do not offer a new folder. Any other folder that `GET /api/folders` lists may be the `parent` too, but for one in a git repository (`409 in_repository`).
+  daemon may not write. `[]` comes with `why`, a few words without a full stop: show New folder, off, with them. Any other folder that `GET /api/folders` lists may be the `parent` too, but for one in a git repository (`409 in_repository`).
 - `name` of the answer is the project's name made fit: `/`, `\` and `:` become `-`, and `.`, `-`, `~` and spaces go from its
-  start, `.`, `-` and spaces from its end. A name that is taken gets a number ("garden 2"); an empty folder without an open project is not taken.
+  start, `.`, `-` and spaces from its end. A name that is taken gets a number ("garden 2"); an empty folder without an open project is not taken, and
+  the answer has `"exists": true`: say that it is used, not made. Joiners (U+200C, U+200D) stay inside emoji and scripts that need them.
   Without `name` in the query, `name`, `path` and `display` are left out. Nothing left of the name is `400 bad_name`.
   A client never makes a name itself: `POST` refuses one that is not fit.
 - `new_folder` stands instead of `folder`. The daemon makes exactly that folder, or uses it when it is there, empty and
   without an open project, and then makes the project. Refusals are those of a project: `folder` (409) for a place or a
-  name that cannot be, `folder_exists` (409) when something else is there.
+  name that cannot be, `folder_exists` (409) when something else got the name meanwhile; its `fix` names the one to propose next, so ask again.
 - When the project is refused, the folder is removed if this request made it (that very folder, not one that took its name), it is empty,
   no other request makes a project in it, and no agent was to start in it (`start_failed`). A refusal with `"folder"` names a folder that is there all the same: after `start_failed` send that as `folder`.
+- No answer: the same request again, with the same key. Ask for no other name before an answer came, also when the form was left: the folder may be there.
 - The same request after a restart of the daemon is `folder_taken` with the project's `folder`, not a second project.
 - No `git init`: without a commit a thread that writes could not begin a branch, and would be refused. Without git it works in the folder.
 

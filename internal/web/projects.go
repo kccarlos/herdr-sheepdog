@@ -145,7 +145,7 @@ func (s *Server) handleProjectCreate(w http.ResponseWriter, r *http.Request, api
 	var made projectFolder
 	if in.NewFolder != nil {
 		var err error
-		if made, err = s.makeProjectFolder(*in.NewFolder); err != nil {
+		if made, err = s.makeProjectFolder(*in.NewFolder, in.Name); err != nil {
 			s.projectDone(w, dev, "", "create", 0, nil, err)
 			return
 		}

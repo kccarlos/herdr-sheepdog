@@ -123,6 +123,8 @@ test('only a free folder is proposed: the one with the typed name, else the one 
 test('a new folder is offered where one can be made, and its line says what comes', () => {
   assert.doesNotMatch(v.folderOptions([]), /value="\+"/);
   assert.match(v.folderOptions([{ path: '/g/a', why: '' }], true), /^<option value="">[^<]*<\/option><option value="\+">New folder<\/option><option value="\/g\/a">/);
+  assert.match(v.folderOptions([], 'No <project> folder'), /<option value="\+" disabled>New folder \(No &lt;project&gt; folder\)<\/option>/);
+  assert.equal(v.newFolderWords('Garden', { path: '/g/Garden', display: '~/g/Garden', exists: true }), 'Sheepdog uses the folder ~/g/Garden, which is empty.');
   assert.match(v.newFolderWords('', null), /^Give the project a name\./);
   assert.equal(v.newFolderWords('Garden', { path: '/g/Garden 2', display: '~/g/Garden 2' }), 'Sheepdog makes the folder ~/g/Garden 2.');
   assert.equal(v.newFolderWords('..', { error: 'a folder cannot be called that' }), 'A folder cannot be called that.');

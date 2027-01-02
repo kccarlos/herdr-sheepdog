@@ -55,8 +55,8 @@
       "status": 409,
       "body": {
         "code": "folder_exists",
-        "error": "There is already something at ~/code/garden.",
-        "fix": "Use that folder, or give the project another name."
+        "error": "The name garden is taken now in ~/code.",
+        "fix": "Sheepdog proposes garden 2 instead."
       }
     },
     {

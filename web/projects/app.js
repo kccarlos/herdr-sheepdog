@@ -736,9 +736,9 @@ async function openForm() {
   if (!state.listRead || !state.appState) await Promise.all([readState(), readList()]).catch(() => {}); // which folders are taken
   const was = $('folder').value, all = html.foldersOf(got, state.heads, state.appState?.factory);
   const parents = fresh?.parents || [], wasIn = $('folder-in').value;
-  places = (got || parents.length) ? { ...got, all, parents } : null;
+  places = (got || parents.length) ? { ...got, all, parents, fresh: parents.length > 0 || fresh?.why || false } : null;
   spot = null;
-  $('folder').innerHTML = html.folderOptions(all, parents.length > 0);
+  $('folder').innerHTML = html.folderOptions(all, places?.fresh);
   $('folder-in').innerHTML = parents.map((p) => `<option value="${esc(p.path)}">${esc(p.display)}</option>`).join('');
   $('folder-in').value = (parents.find((p) => p.path === wasIn) || parents[0])?.path || '';
   chosen = chosen && (was === '/' || was === '+' && parents.length > 0 || all.some((f) => f.path === was && !f.why));
@@ -777,7 +777,7 @@ async function findSpot() {
   if (unsure?.name === name && unsure.parent === parent) { spot = unsure; return paint(); }
   const r = await read('/api/folders/new?' + new URLSearchParams({ parent, name })).catch(() => null), got = await r?.json().catch(() => null);
   if (n !== asked) return; // something newer was asked
-  spot = r?.ok && got?.path ? { name, parent, folder: got.name, path: got.path, display: got.display } : { name, parent, error: got?.error || `${host()} does not answer.` };
+  spot = r?.ok && got?.path ? { name, parent, folder: got.name, path: got.path, display: got.display, exists: got.exists } : { name, parent, error: got?.error || `${host()} does not answer.` };
   paint();
 }
 const folder = () => ($('folder').value === '/' ? $('folder-path').value.trim() : !isNew() ? $('folder').value : spotFits() ? spot.path || '' : '');
@@ -848,7 +848,7 @@ function afterNew(r) {
   spot = null;
   if (r.code !== 'start_failed' || !r.folder) return findSpot();
   places.all.push({ path: r.folder, why: '' });
-  $('folder').innerHTML = html.folderOptions(places.all, places.parents.length > 0);
+  $('folder').innerHTML = html.folderOptions(places.all, places.fresh);
   $('folder').value = r.folder;
   chosen = true;
 }

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -37,6 +38,32 @@ var (
 	errInRepo = &folderError{http.StatusConflict, "in_repository", "that place is inside a git repository"}
 )
 
+// joins: a joiner beside r shapes the word or the sign, as in Persian or in an
+// emoji of two people. Beside other letters nobody would see it.
+func joins(r rune) bool {
+	return r > unicode.MaxASCII && (unicode.IsSymbol(r) || unicode.IsMark(r) || unicode.IsLetter(r) && !unicode.In(r, unicode.Latin, unicode.Greek, unicode.Cyrillic))
+}
+
+// folderText is flow.CleanText, but keeps the joiners that a name needs.
+func folderText(raw string) string {
+	in := []rune(raw)
+	out := slices.Clone(in)
+	for i, r := range in {
+		if (r == '\u200c' || r == '\u200d') && i > 0 && i+1 < len(in) && joins(in[i-1]) && joins(in[i+1]) {
+			continue
+		}
+		if unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || r == '\u2028' || r == '\u2029' {
+			out[i] = ' '
+		}
+	}
+	return strings.Join(strings.Fields(string(out)), " ")
+}
+
+// fitFolderName is the name that a folder gets for a project called name.
+func fitFolderName(name string) string {
+	return cleanFolderName(flow.CapRunes(folderText(name), projects.MaxName))
+}
+
 // cleanFolderName makes a project's name one that a folder can have, in any
 // script: one component, and no first character that hides it or that a command
 // takes for an option or for home. "" when nothing is left.
@@ -46,7 +73,7 @@ func cleanFolderName(name string) string {
 			return '-'
 		}
 		return r
-	}, flow.CleanText(name))
+	}, folderText(name))
 	name = strings.TrimRight(strings.TrimLeft(name, ".-~ "), ".- ")
 	if !strings.ContainsFunc(name, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsNumber(r) || unicode.IsSymbol(r) }) {
 		return ""
@@ -158,6 +185,23 @@ func (s *Server) folderPlaces(ctx context.Context, roots []string) []folderPlace
 	return out
 }
 
+// whyNoPlace says in a few words why folderPlaces has none.
+func (s *Server) whyNoPlace(roots []string) string {
+	there := slices.DeleteFunc(slices.Clone(roots), func(r string) bool { return r == "" || !isDir(r) })
+	switch {
+	case len(there) == 0:
+		return "No project folder is set"
+	case !slices.ContainsFunc(there, func(r string) bool { return !inRepository(r) }):
+		return "Your project folders are in a Git repository"
+	}
+	return "Sheepdog cannot write in your project folders"
+}
+
+func isDir(path string) bool {
+	fi, err := os.Stat(path)
+	return err == nil && fi.IsDir()
+}
+
 // handleFolderNew is GET /api/folders/new?name=&parent=: what a new folder for a
 // project of that name would be. It makes nothing.
 func (s *Server) handleFolderNew(w http.ResponseWriter, r *http.Request) {
@@ -167,6 +211,7 @@ func (s *Server) handleFolderNew(w http.ResponseWriter, r *http.Request) {
 		places := s.folderPlaces(r.Context(), roots)
 		answer["parents"] = places
 		if len(places) == 0 {
+			answer["why"] = s.whyNoPlace(roots)
 			writeJSON(w, http.StatusOK, answer)
 			return
 		}
@@ -186,8 +231,8 @@ func (s *Server) handleFolderNew(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	answer["parent"], answer["parent_display"] = of.real, displayPath(of.real)
-	if name := flow.CapRunes(flow.CleanText(q.Get("name")), projects.MaxName); name != "" {
-		if name = cleanFolderName(name); name == "" {
+	if name := q.Get("name"); folderText(name) != "" {
+		if name = fitFolderName(name); name == "" {
 			s.refuseFolder(w, errNoName)
 			return
 		}
@@ -197,6 +242,9 @@ func (s *Server) handleFolderNew(w http.ResponseWriter, r *http.Request) {
 		}
 		path := filepath.Join(of.real, name)
 		answer["name"], answer["path"], answer["display"] = name, path, displayPath(path)
+		if _, err := os.Lstat(path); err == nil {
+			answer["exists"] = true // empty, and without a project: it is used
+		}
 	}
 	writeJSON(w, http.StatusOK, answer)
 }
@@ -245,29 +293,32 @@ func (u *foldersInUse) done(path string) {
 }
 
 // makeProjectFolder makes the folder that the person was shown, or refuses. It
-// never takes another name by itself. Without an error the folder counts as in
+// never takes another name by itself: when the name is taken by now, the refusal
+// names the one that is proposed next for a project called project. Without an error the folder counts as in
 // use, and freeProjectFolder ends that.
-func (s *Server) makeProjectFolder(in newFolder) (projectFolder, error) {
+func (s *Server) makeProjectFolder(in newFolder, project string) (projectFolder, error) {
 	if in.Name == "" || cleanFolderName(in.Name) != in.Name {
-		return projectFolder{}, folderRefusal(errBadName, "")
+		return projectFolder{}, folderRefusal(errBadName)
 	}
 	s.projectFolders.mu.Lock()
 	defer s.projectFolders.mu.Unlock()
 	of, err := s.makeFolder(in.Parent, in.Name, true)
 	if of == nil {
-		return projectFolder{}, folderRefusal(err, "")
+		return projectFolder{}, folderRefusal(err)
 	}
 	out := projectFolder{path: filepath.Join(of.real, in.Name), root: of.root}
 	// It is there: left by a start that was cut off, or the project is there
 	// already and this is a second try. The engine says so then.
 	if errors.Is(err, errExists) {
-		if taken := s.openProjectFolders(); taken[out.path] || unusedFolder(out.path, taken) {
+		taken := s.openProjectFolders()
+		if taken[out.path] || unusedFolder(out.path, taken) {
 			s.projectFolders.addLocked(out.path)
 			return out, nil
 		}
+		return projectFolder{}, &folderLeft{out.path, nameTaken(of.real, in.Name, freeFolderName(of.real, cmp.Or(fitFolderName(project), in.Name), taken))}
 	}
 	if err != nil {
-		return projectFolder{}, folderRefusal(err, out.path)
+		return projectFolder{}, folderRefusal(err)
 	}
 	// Held open, so that its number on the disk is given to no other folder.
 	// Without it the folder is never removed.
@@ -285,11 +336,18 @@ func (s *Server) freeProjectFolder(f projectFolder) {
 	s.projectFolders.done(f.path)
 }
 
-// folderRefusal is a refusal of the picker as one of a project.
-func folderRefusal(err error, path string) error {
-	if errors.Is(err, errExists) {
-		return &folderLeft{path, &factory.Refusal{Code: projects.CodeFolderExists, Why: "There is already something at " + displayPath(path) + ".", Fix: "Use that folder, or give the project another name."}}
+// nameTaken: something got the name after the person was shown it. next: the
+// name that is free now.
+func nameTaken(parent, name, next string) error {
+	out := &factory.Refusal{Code: projects.CodeFolderExists, Why: fmt.Sprintf("The name %s is taken now in %s.", name, displayPath(parent)), Fix: "Give the project another name."}
+	if next != "" {
+		out.Fix = fmt.Sprintf("Sheepdog proposes %s instead.", next)
 	}
+	return out
+}
+
+// folderRefusal is a refusal of the picker as one of a project.
+func folderRefusal(err error) error {
 	why := "the folder could not be made"
 	var fe *folderError
 	if errors.As(err, &fe) {
