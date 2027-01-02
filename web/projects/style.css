@@ -63,6 +63,7 @@ svg.g-right, svg.g-down { width: 13px; height: 13px; stroke-width: 2.4; color: v
 #heads > .sec { padding: 6px 4px 8px; text-transform: uppercase; letter-spacing: .2px; }
 #heads .ask { margin-bottom: 16px; box-shadow: none; border-radius: var(--radius); }
 #heads > .rows { overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); }
+.prow:focus-visible { outline-offset: -3px; box-shadow: none; } /* the rows cut what is outside */
 .prow { display: flex; align-items: flex-start; gap: 12px; min-height: 52px; padding: 12px 14px; }
 .prow + .prow { box-shadow: inset 0 1px 0 var(--line); }
 .prow > .sign { margin-top: 2px; }
