@@ -269,4 +269,15 @@ final class B8PicsUITests: UITestCase {
         _ = see(any("project.row.leave"), "started", 20)
         shot("started")
     }
+
+    // ui-only: pictures.
+    func testHChecks() throws {
+        let daemon = try computer(.none, "Work Mac")
+        daemon.stub.checkHandler = { _ in (200, #"{"results":[{"name":"start codex","status":"fail","detail":"codex is not signed in","fix":"run: codex login"},{"name":"start agy","status":"fail","detail":"agy is not signed in","fix":"run agy without arguments and sign in"}]}"#) }
+        try launch()
+        open("new.factoryProject", "factoryNewProject.sheet")
+        tap(scrollToVisible(app, button("pricing")), "pricing")
+        typeWhenFocused(scrollToVisible(app, any("factoryNewProject.goal")), "Pay with a saved card")
+        shot("factory-checks", wait: 4)
+    }
 }

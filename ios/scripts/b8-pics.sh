@@ -8,8 +8,11 @@ pics_job() { # <device>-<look>_<look>[/test,test]
   [ -n "$udid" ] || fault "no simulator"
   echo "$name $udid"
   boot "$udid" > "$RESULTS/boot.txt" 2>&1 || fault "no boot"
-  defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
-  xcrun simctl spawn "$udid" defaults write com.apple.keyboard.preferences AutomaticMinimizationEnabled -bool false
+  case $what in *large*) large=true ;; *) large=false ;; esac
+  defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool $large
+  xcrun simctl spawn "$udid" defaults write com.apple.keyboard.preferences AutomaticMinimizationEnabled -bool $large
+  xcrun simctl shutdown "$udid"
+  boot "$udid" >> "$RESULTS/boot.txt" 2>&1 || fault "no second boot"
   xcrun simctl status_bar "$udid" override --time 14:36 --batteryState discharging --batteryLevel 100 --cellularBars 4 --wifiBars 3
   cd ios || stop "no ios"
   xcodegen generate --spec project.yml > "$RESULTS/xcodegen.log" 2>&1 || stop "xcodegen failed"
