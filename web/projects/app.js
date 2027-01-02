@@ -32,6 +32,7 @@ const READ_MS = 15_000, ACT_MS = 60_000, START_MS = 100_000;
 const LOOK_MS = 10_000, HIDDEN_MS = 30_000, AGAIN_MS = 3000; // between two looks at a computer that is quiet, or does not answer
 const MOVE_MS = 200, STILL_MS = 500; // a card comes in, then it stands still before it takes a tap
 const FADE_MS = 150, GO_MS = 500; // the detail comes; a step back in the history has not come
+const FIND_MS = 20_000; // so long the page looks what came of a start without an answer
 const SLOW_MS = 1000, UNDO_MS = 5000, TOLD_MS = 8000;
 const two = matchMedia('(min-width: 860px)'), wide = matchMedia('(min-width: 1100px)'), three = matchMedia('(min-width: 1140px)'); // conversation and detail; the list too; all three
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -142,7 +143,7 @@ const refresh = coalesce(async () => {
     await Promise.all([readState(), route.id && readView(route.id)]);
     if (state.heads.map((h) => h.id).join() !== was || !state.listRead) await readList();
     if (state.offline) { state.offline = false; listen(); look(); }
-    for (const [key, was] of starts) if (was.lost && key.startsWith(route.id + '/') && !gone.has(route.id)) starts.delete(key); // what came of it is on the card
+    if (!gone.has(route.id)) foundStarts();
   } catch (_) {
     state.offline = true;
   }
@@ -398,7 +399,7 @@ const cardOf = (n) => view()?.suggestions?.find((c) => c.n === Number(n));
 
 /** One tap, one request: without an answer the page looks what came of it, and never sends it again. */
 async function startThreads(card, ids) {
-  const id = route.id, key = cardKey(card), items = suggest.inOrder(card, ids);
+  const id = route.id, key = cardKey(card), items = suggest.inOrder(card, ids), before = new Map(card.items.map((i) => [i.id, i.failed?.at]));
   if (!items.length || starts.get(key)?.items || state.offline) return false;
   starts.set(key, { items });
   paint();
@@ -406,7 +407,7 @@ async function startThreads(card, ids) {
   starts.delete(key);
   if (r.got) took(id, r.got);
   else if (r.lost) {
-    starts.set(key, { items, says: suggest.NO_ANSWER, lost: true });
+    starts.set(key, { items, says: suggest.NO_ANSWER, lost: { before, until: Date.now() + FIND_MS } });
     tell(suggest.NO_ANSWER);
     refresh();
   } else if (r.needsPairing) $('pair-code').focus();
@@ -418,6 +419,18 @@ async function startThreads(card, ids) {
   paint();
   return Boolean(r.got);
 }
+/** What came of a start without an answer: it stays locked until each row has its
+ * thread or a new reason why not, or for so long. */
+function foundStarts() {
+  for (const [key, { items, lost }] of starts) {
+    const [id, n] = key.split('/');
+    if (!lost || id !== route.id || !view()) continue;
+    const card = cardOf(n), known = (i) => i.run || (i.failed && i.failed.at !== lost.before.get(i.id));
+    if (!card || card.old || card.items.filter((i) => items.includes(i.id)).every(known)) starts.delete(key);
+    else if (Date.now() > lost.until) { starts.set(key, { says: suggest.STILL_NONE }); tell(suggest.STILL_NONE); }
+  }
+}
+const looking = () => [...starts].some(([key, { lost }]) => lost && key.startsWith(route.id + '/'));
 /** The words about a suggestion go into the field, over the page of it. */
 function begin(words) {
   const away = Boolean(route.part) && !(inDetail() && two.matches); // beside the field it can stay open
@@ -1281,7 +1294,7 @@ setInterval(() => {
   bar.tick();
   chat.tick(shown && !state.offline && route.page === 'project' && !$('page').hidden && Boolean(view()));
   const rest = document.hidden ? HIDDEN_MS : state.offline ? AGAIN_MS : LOOK_MS;
-  if (!gate && Date.now() - drawnAt > rest) refresh();
+  if (!gate && (Date.now() - drawnAt > rest || (shown && !state.offline && looking()))) refresh();
   if (shown && $('cards').querySelector('.ok, .gone')) paint(); // a card that was answered makes room
   approvals.prune(state.appState); // of every project: another one being open ends no question
 }, 300);

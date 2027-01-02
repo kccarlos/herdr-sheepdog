@@ -8,6 +8,7 @@ import { AGENT, glyph, isNew, isOpen, runSays, runSign, sentence, short, sign, t
 
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 export const NO_ANSWER = 'No answer. Looking again…';
+export const STILL_NONE = 'Still no answer. You can press Start again: nothing starts twice.';
 
 // ---------------------------------------------------------------- ticks
 

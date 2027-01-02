@@ -421,17 +421,27 @@ test('one tap is one request, and without an answer the page only looks', async 
   await page.settle();
   await page.tick();
   assert.match(page.chat(), /Starting/);
-  let read;
-  net.hold = new Promise((r) => { read = r; });
   lose(new Error('gone'));
   await page.settle();
+  // It is read at once, and the start may still be at work there: the button stays locked.
+  for (let n = 0; n < 3; n++) {
+    await page.news();
+    await page.tick();
+    assert.match(page.chat(), /data-act="start-ticked"[^>]* disabled>Start 2[^]*No answer\. Looking again…/);
+  }
+  page.press({ act: 'start-ticked', card: '2' });
+  const half = offer(), rows = half.suggestions.find((c) => c.n === 2).items;
+  rows[0].run = half.runs[0].id;
+  net.views = [half];
+  await page.news();
   await page.tick();
-  assert.match(page.chat(), /No answer\. Looking again…/);
-  net.hold = null;
-  read();
+  assert.match(page.chat(), /No answer/, 'one of two is not all');
+  rows[1].failed = { at: '2027-01-02T10:50:00Z', code: 'start_failed', why: 'The terminal did not open.' };
+  net.views = [structuredClone(half)];
   await page.news();
   await page.tick();
   assert.doesNotMatch(page.chat(), /No answer/);
+  assert.match(page.chat(), /Did not start\. The terminal did not open\./);
   assert.deepEqual(net.posts.filter(([to]) => !to.endsWith('/opened')), [['/api/projects/pa/suggestions/2/start', { items: ['s4', 's5'] }]]);
 });
 
@@ -672,4 +682,19 @@ test('a card whose button changed under the finger takes no start, but one you t
   await page.tick();
   await press();
   assert.equal(starts(), 2);
+});
+
+test('a start without an answer is given up after a while, and the page says so', async (t) => {
+  const net = { views: [offer()], answer: () => Promise.reject(new Error('gone')) }, page = await boot(t, net, '#pa'), real = Date.now;
+  await page.tick();
+  page.press({ act: 'start-ticked', card: '2' });
+  await page.settle();
+  await page.news();
+  await page.tick();
+  assert.match(page.chat(), /Looking again…/);
+  t.mock.method(Date, 'now', () => real() + 21_000);
+  await page.news();
+  await page.tick();
+  assert.match(page.chat(), /data-act="start-ticked"[^>]*>Start 2<[^]*Still no answer\./);
+  assert.doesNotMatch(page.chat(), /data-act="start-ticked"[^>]* disabled/);
 });
