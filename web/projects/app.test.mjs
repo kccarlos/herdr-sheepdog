@@ -635,3 +635,41 @@ test('an older computer has no field at a thread', async (t) => {
   const other = await boot(t, { views: [closed()], features: ['projects'] }, '#pa/t1', { width: 900 });
   assert.equal(other.els['detail-say'].hidden, true);
 });
+
+// Catches: an impatient second tap that hits Stop where "Start this one" was, or Stop where Send was.
+test('what has just taken the place of a button takes no press', async (t) => {
+  const begun = { ...JSON.parse(readFileSync(new URL('../../internal/projects/testdata/view-suggested-started.json', import.meta.url), 'utf8')), id: 'pa' };
+  const net = { views: [offer()], answer: (path) => { if (path.endsWith('/start')) net.views = [begun]; return [200, net.views[0]]; } }, page = await boot(t, net, '#pa/s4', { width: 900 });
+  const inFoot = (dataset, timeStamp) => { const b = { dataset, tagName: 'BUTTON', closest: (s) => s.includes('#detail-foot') || null, matches: () => false }; document.on.click({ timeStamp, preventDefault() {}, target: { closest: (s) => (s === 'button, a' ? b : null) } }); return page.settle(); };
+  const stops = () => net.posts.filter(([to]) => to.endsWith('/stop')).length;
+  await inFoot({ act: 'start-one', card: '2', item: 's4' }, performance.now() + 1000);
+  assert.match(page.els['detail-foot'].innerHTML, /data-act="thread-stop"/);
+  const run = /data-run="(\w+)"/.exec(page.els['detail-foot'].innerHTML)[1];
+  await inFoot({ act: 'thread-stop', run }, performance.now());
+  assert.equal(stops(), 0);
+  await inFoot({ act: 'thread-stop', run }, performance.now() + 1000);
+  assert.equal(stops(), 1);
+});
+
+// Catches: a second tap on "Start 2" that starts what has just failed, as it is "Start 1" then.
+test('a card whose button changed under the finger takes no start, but one you ticked yourself does', async (t) => {
+  const partly = offer(), item = partly.suggestions.find((c) => c.n === 2).items[1];
+  item.failed = { at: '2027-01-02T10:50:00Z', code: 'start_failed', why: 'The terminal did not open.' };
+  partly.suggestions.find((c) => c.n === 2).items[0].run = partly.runs[0].id;
+  const net = { views: [offer()], answer: () => { net.views = [partly]; return [200, partly]; } }, page = await boot(t, net, '#pa'), starts = () => net.posts.filter(([to]) => to.endsWith('/start')).length;
+  const press = async () => { page.press({ act: 'start-ticked', card: '2' }, { timeStamp: performance.now() }); await page.settle(); await page.tick(); };
+  const real = performance.now.bind(performance);
+  let ahead = 0;
+  t.mock.method(performance, 'now', () => real() + ahead);
+  await page.tick();
+  ahead = 1000; // the card has stood still
+  await press();
+  assert.match(page.chat(), /Start 1/);
+  await press();
+  assert.equal(starts(), 1);
+  ahead = 2000;
+  page.press({ act: 'tick', card: '2', item: 's6' });
+  await page.tick();
+  await press();
+  assert.equal(starts(), 2);
+});

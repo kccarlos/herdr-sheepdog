@@ -386,11 +386,12 @@ const chat = createChat({
 // ---------------------------------------------------------------- the threads the lead suggests
 
 const cardKey = (card) => route.id + '/' + card.n;
-const came = new Map(); // by card: when it came onto the page that is open
+const came = new Map(); // by card: since when its button means what it means, on the page that is open
+const meaning = (card, key) => JSON.stringify([starts.get(key)?.items || suggest.ticksOf(card, ticked.get(key)), Boolean(starts.get(key)?.items)]);
 /** What a card shows of this page: the ticks, and a start from here. */
 function cardHow(card) {
-  const now = starts.get(cardKey(card));
-  if (!came.has(cardKey(card))) came.set(cardKey(card), { cameAt: performance.now() });
+  const now = starts.get(cardKey(card)), means = meaning(card, cardKey(card));
+  if (came.get(cardKey(card))?.means !== means) came.set(cardKey(card), { means, cameAt: performance.now() }); // also "Start 1" where "Start 2" was
   return { kept: ticked.get(cardKey(card)), busy: now?.items, says: now?.says, shut: state.offline || paired === false };
 }
 const cardOf = (n) => view()?.suggestions?.find((c) => c.n === Number(n));
@@ -801,7 +802,7 @@ function paintThread() {
 const words = createSay({ newId: newIdempotencyKey, host, changed: () => paint(), slowly: SLOW_MS, store: (name, value) => store('session', name, value),
   send: (key, body) => { const [id, run] = key.split('/'); return act(`/api/projects/${enc(id)}/threads/${enc(run)}/say`, body); } }); // act makes a new Idempotency-Key for each press
 const sayKey = (run) => route.id + '/' + run.id;
-let foot = { field: false, send: false }, footLine = '';
+let foot = { field: false, send: false }, footLine = '', pressable = { key: '', at: -1e9 }; // pressable: since when the foot means what it means
 
 function paintSay(v, run, is) {
   const box = $('thread-words'), here = document.activeElement === box, offered = run && sayOffered(state.features);
@@ -826,6 +827,8 @@ function paintSay(v, run, is) {
   const line = is + ' ' + foot.line;
   if (foot.red && line !== footLine) tell(foot.line);
   footLine = line;
+  const means = [is, field, $('detail-foot').shown].join('\n');
+  if (pressable.key !== means) pressable = { key: means, at: performance.now() };
 }
 const threadReady = () => foot.field && foot.send && !state.offline && Boolean($('thread-words').value.trim());
 function paintThreadSend() {
@@ -1015,6 +1018,7 @@ const DOES = {
     if (!card) return;
     ticked.set(cardKey(card), suggest.tick(card, ticked.get(cardKey(card)), b.dataset.item));
     if (starts.get(cardKey(card))?.says) starts.delete(cardKey(card));
+    if (came.has(cardKey(card))) came.get(cardKey(card)).means = meaning(card, cardKey(card)); // you changed it yourself
     paint();
   },
   'start-ticked'(b) { const card = cardOf(b.dataset.card); if (card) startThreads(card, suggest.ticksOf(card, ticked.get(cardKey(card)))); },
@@ -1088,6 +1092,7 @@ document.addEventListener('click', (e) => {
   if (!b || b.disabled) return;
   const card = b.closest('#cards, #heads, #edit-full-answers, #detail-ask');
   if (card && b.matches('[data-decide], [data-pending-id], [data-act="dismiss"]') && tooSoon(card, e)) return e.preventDefault();
+  if (b.closest('#detail-foot, #detail-say') && e.timeStamp - pressable.at < STILL_MS) return e.preventDefault(); // an impatient second tap was for what stood there before
   const d = b.dataset;
   if (d.act === 'start-ticked' && tooSoon(came.get(route.id + '/' + d.card) || {}, e)) return e.preventDefault(); // it comes with its rows ticked
   const part = !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && partOf(b.getAttribute?.('href'), route.id);
