@@ -83,11 +83,59 @@ final class ProjectPageModel {
     /// The suggestions this device started: their page becomes the thread's.
     private(set) var startedHere: Set<String> = []
     private var wasRead = false
+    /// What each window has open beside the conversation, or in its place. Two windows share this model.
+    @ObservationIgnored private var places: [UUID?: ProjectDetailPlace] = [:]
 
     init(_ route: ProjectRoute, _ session: SessionViewModel) {
         self.route = route
         self.session = session
         chat.isProject = true
+    }
+
+    // MARK: - What is open beside it on iPad
+
+    func place(_ scene: UUID?) -> ProjectDetailPlace {
+        if let place = places[scene] { return place }
+        let place = ProjectDetailPlace()
+        places[scene] = place
+        return place
+    }
+
+    /// The thread it is about: of a suggestion that was started, its thread.
+    private func thread(of item: ProjectDetailPlace.Item) -> String? {
+        switch item {
+        case let .thread(id): id
+        case let .suggestion(id): ProjectBrief.find(id, in: detail).flatMap { found in detail?.thread(found.item.run)?.id }
+        }
+    }
+
+    /// The row of a started suggestion and the name of its thread lead to the same page.
+    func isSame(_ one: ProjectDetailPlace.Item, _ other: ProjectDetailPlace.Item) -> Bool {
+        if one == other { return true }
+        guard let run = thread(of: one) else { return false }
+        return run == thread(of: other)
+    }
+
+    /// A suggestion that was started from here has become its thread.
+    func shown(_ item: ProjectDetailPlace.Item) -> ProjectDetailPlace.Item {
+        guard case let .suggestion(id) = item, startedHere.contains(id), let run = thread(of: item) else { return item }
+        return .thread(run)
+    }
+
+    /// The question of a thread.
+    private func question(of run: String) -> ProjectAsk? {
+        queue.first { if case let .permission(_, asker, _) = $0 { asker == run } else { false } }
+    }
+
+    /// Puts the question of a thread over the field, if it asks one.
+    func bringForward(_ run: String) {
+        if let ask = question(of: run) { front = ask.id }
+    }
+
+    /// Something in this project needs the owner that is not on the page of this thread.
+    func asksBesides(_ item: ProjectDetailPlace.Item) -> Bool {
+        let own = thread(of: item).flatMap(question)?.id
+        return queue.contains { $0.id != own }
     }
 
     // MARK: - What the page shows

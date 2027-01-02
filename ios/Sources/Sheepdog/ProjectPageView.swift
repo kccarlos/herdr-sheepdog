@@ -18,9 +18,6 @@ struct ProjectPageView: View {
         var leave: () -> Void
     }
 
-    /// From this width of the detail on, the threads and notes stand beside the conversation.
-    static let wide: CGFloat = 960
-
     enum Sheet: Identifiable, Hashable {
         case thread(String), suggestion(String), notes, settings
 
@@ -40,6 +37,8 @@ struct ProjectPageView: View {
     @Environment(\.dismiss) private var dismiss
     /// The reader wants the side column, where there is room for it.
     @AppStorage("project.sideColumn") private var wantsColumn = true
+    /// What this window had open on the last project.
+    @SceneStorage("project.detail") private var remembered = ""
     @State private var threadsOpen = false
     @State private var sheet: Sheet?
     /// Runs when the sheet has closed: a push under a closing sheet is lost.
@@ -52,10 +51,18 @@ struct ProjectPageView: View {
     @State private var askHeight: CGFloat = 0
     @State private var threadsHeight: CGFloat = 0
     @FocusState private var focused: Bool
+    @AccessibilityFocusState private var titleFocused: Bool
+    @AccessibilityFocusState private var cardFocused: Bool
 
     private var page: ProjectPageModel { model.projectPages.page(route, model) }
     private var inText: Bool { textSize.isAccessibilitySize }
-    private var showsColumn: Bool { detail != nil && !page.isEmpty && size.width >= Self.wide && wantsColumn && !inText }
+    /// What this window has open: iPad only, on iPhone it is a sheet.
+    private var place: ProjectDetailPlace { page.place(sceneID) }
+    private var columns: ProjectColumns {
+        // Before its width is known nothing stands beside it.
+        guard detail != nil, size.width > 0 else { return .conversation }
+        return .of(width: size.width, isLarge: inText, isOpen: place.item != nil, wantsAside: wantsColumn && !page.isEmpty)
+    }
     private var name: String { page.head?.name ?? "Project" }
 
     var body: some View {
@@ -63,16 +70,23 @@ struct ProjectPageView: View {
             if page.isGone {
                 gone
             } else if let detail {
-                VStack(spacing: 0) {
-                    header(detail)
-                    HStack(spacing: 0) {
-                        conversation
-                        if showsColumn {
-                            Rectangle().fill(Theme.line).frame(width: 1)
-                            ProjectSideColumn(page: page, openThread: { sheet = .thread($0) }, openNotes: { sheet = .notes })
-                                .frame(width: 320)
+                let columns = columns
+                ZStack(alignment: .topTrailing) {
+                    // Always the same view, only narrower or covered: it keeps its place, its words and the keyboard.
+                    VStack(spacing: 0) {
+                        header(detail)
+                        HStack(spacing: 0) {
+                            conversation
+                            if columns == .aside {
+                                Rectangle().fill(Theme.line).frame(width: 1)
+                                ProjectSideColumn(page: page, openThread: { show(.thread($0)) }, openNotes: { sheet = .notes })
+                                    .frame(width: ProjectColumns.asideWidth)
+                            }
                         }
                     }
+                    .padding(.trailing, columns.detailWidth ?? 0)
+                    .modifier(ProjectCovered(isOn: columns == .detail))
+                    if size.width > 0, let item = place.item { opened(item, detail) }
                 }
             } else {
                 conversation
@@ -87,6 +101,9 @@ struct ProjectPageView: View {
         .modifier(CallPageReport(pane: page.head?.lead.paneID ?? "", computer: model.other(than: route.computerID), asker: page.asker, hosts: !page.isGone))
         .modifier(ProjectPageLife(page: page, route: route, inText: inText, isInFront: scenePhase == .active))
         .onChange(of: inText, initial: true) { page.chat.projectActions = rowActions }
+        .onChange(of: route, initial: true) { remember() }
+        .onChange(of: place.item) { if detail != nil { remembered = ProjectDetailMemory(route, place.item).text } }
+        .onChange(of: columns == .detail) { if columns == .detail { focused = false } }
         .onChange(of: model.voice.wantsConnection) { if !model.voice.wantsConnection { voiceBar = false } }
         .sheet(item: $sheet, onDismiss: { afterSheet?(); afterSheet = nil }) { sheet in
             presented(sheet).presentationSizing(.form)
@@ -101,10 +118,105 @@ struct ProjectPageView: View {
         .accessibilityIdentifier("project.page.\(route.id)")
     }
 
+    // MARK: - What is open on iPad
+
+    /// A thread or a suggestion: a sheet on iPhone, on iPad beside the conversation or in its place.
+    private func show(_ item: ProjectDetailPlace.Item) {
+        guard detail != nil else {
+            sheet = switch item {
+            case let .thread(id): .thread(id)
+            case let .suggestion(id): .suggestion(id)
+            }
+            return
+        }
+        threadsOpen = false
+        place.open(item)
+        // Its question is the one over the field then, but not in the middle of an answer.
+        if case let .thread(id) = page.shown(item), page.writesTo == nil { page.bringForward(id) }
+    }
+
+    /// Turning the iPad makes this view anew, the app can have been closed, and another project can have been open.
+    private func remember() {
+        guard detail != nil else { return }
+        let last = ProjectDetailMemory(remembered)
+        if last?.route != route {
+            place.restore(nil)
+            remembered = ProjectDetailMemory(route, nil).text
+        } else if place.item == nil, !DebugLaunch.resetState {
+            place.restore(last?.item)
+        }
+    }
+
+    private func opened(_ item: ProjectDetailPlace.Item, _ detail: Detail) -> some View {
+        let width = columns.detailWidth, shown = page.shown(item)
+        let fade = AnyTransition.opacity.animation(reduceMotion ? nil : .easeOut(duration: 0.15))
+        return VStack(spacing: 0) {
+            if width == nil {
+                ProjectBackBar(name: name, leading: detail.leading, needsYou: page.asksBesides(item)) { place.close() }
+                if model.notices.banner != nil { SessionBanners().padding(.vertical, 8) }
+                offlineBar
+            }
+            ZStack {
+                itemPage(shown, width == nil ? .alone(place) : .beside(place)).id(shown).transition(fade)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            if width == nil { CallPageBar(besides: shownAsks).padding(.horizontal, 12).padding(.bottom, 6) }
+        }
+        .background(Theme.surface)
+        .overlay(alignment: .leading) { if width != nil { Rectangle().fill(Theme.line).frame(width: 1) } }
+        .overlay { ProjectEscape(act: escape) }
+        .frame(width: width)
+        .gesture(ProjectEdgePan(isOn: width == nil) { place.close() })
+        .transition(fade)
+    }
+
+    /// The nearest thing first.
+    private func escape() {
+        if columns.detailWidth != nil, page.writesTo != nil { page.stopWriting() } else { place.close() }
+    }
+
+    /// Its page, in a sheet or in the place on iPad.
+    @ViewBuilder private func itemPage(_ item: ProjectDetailPlace.Item, _ look: ProjectPageLook) -> some View {
+        switch item {
+        case let .thread(id):
+            ProjectThreadPage(page: page, threadID: id, look: look, open: { mode in leavePage { open(id, mode) } }, close: closePage) {
+                page.stopWriting()
+                page.bringForward(id)
+                cardFocused = true
+            }
+        case let .suggestion(id):
+            ProjectBriefPage(page: page, itemID: id, look: look, write: { words in
+                // Beside the conversation it can stay.
+                if columns.detailWidth != nil { begin(words) } else { leavePage(closing: true) { begin(words) } }
+            }, openThread: { show(.thread($0)) })
+        }
+    }
+
+    private func closePage() {
+        if detail == nil { sheet = nil } else { place.close() }
+    }
+
+    /// Does this where the page is out of the way: a push or the keyboard under a closing sheet is lost.
+    private func leavePage(closing: Bool = false, _ act: @escaping () -> Void) {
+        if detail == nil {
+            afterSheet = act
+            sheet = nil
+        } else if closing {
+            place.close()
+            Task {
+                // The field takes no keyboard while it is covered.
+                try? await Task.sleep(for: .milliseconds(100))
+                act()
+            }
+        } else {
+            act()
+        }
+    }
+
     // MARK: - The header on iPad
 
     private func header(_ detail: Detail) -> some View {
-        let lineInHeader = showsColumn
+        let lineInHeader = columns.hasLineInHeader
         return HStack(spacing: 12) {
             if let leading = detail.leading { leading }
             Text(name)
@@ -112,13 +224,15 @@ struct ProjectPageView: View {
                 .foregroundStyle(Theme.ink)
                 .lineLimit(1)
                 .accessibilityAddTraits(.isHeader)
+                .accessibilityFocused($titleFocused)
+                .onChange(of: place.returnsTo) { if place.returnsTo == ProjectDetailPlace.title { titleFocused = true } }
             if lineInHeader, let head = page.head {
                 ProjectLineWords(head: head, isNew: page.isFresh, stopping: page.stoppingLine)
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("project.status")
             }
             Spacer(minLength: 8)
-            if size.width >= Self.wide, !inText, !page.isEmpty {
+            if size.width >= ProjectColumns.withAside, !inText, !page.isEmpty, place.item == nil {
                 Button {
                     withAnimation(reduceMotion ? nil : Theme.ease) { wantsColumn.toggle() }
                     threadsOpen = false
@@ -148,10 +262,9 @@ struct ProjectPageView: View {
     private var conversation: some View {
         VStack(spacing: 0) {
             if model.notices.banner != nil { SessionBanners().padding(.top, 8) }
-            if !page.isEmpty, let offline = model.offlineLine(route.computerID) {
-                OfflineBar(line: offline, asOf: model.offline.flock(route.computerID)?.asOf,
-                           open: route.computerID == model.currentComputerID ? { model.presentation.present(.connection) } : nil) { model.perform($0, on: route.computerID) }
-            } else if !inText, !showsColumn, !page.isEmpty {
+            if !page.isEmpty, model.offlineLine(route.computerID) != nil {
+                offlineBar
+            } else if !inText, !columns.hasLineInHeader, !page.isEmpty {
                 line
             }
             ZStack(alignment: .top) {
@@ -163,7 +276,7 @@ struct ProjectPageView: View {
                     }
                 }
                 .accessibilityHidden(threadsOpen)
-                .environment(\.chatIsCovered, threadsOpen)
+                .environment(\.chatIsCovered, threadsOpen || columns == .detail)
                 if threadsOpen { threads }
             }
             .frame(maxHeight: .infinity)
@@ -179,6 +292,13 @@ struct ProjectPageView: View {
             .padding(.top, 8)
         }
         .frame(maxWidth: .infinity)
+    }
+
+    @ViewBuilder private var offlineBar: some View {
+        if let offline = model.offlineLine(route.computerID) {
+            OfflineBar(line: offline, asOf: model.offline.flock(route.computerID)?.asOf,
+                       open: route.computerID == model.currentComputerID ? { model.presentation.present(.connection) } : nil) { model.perform($0, on: route.computerID) }
+        }
     }
 
     /// What of a call's list stands on this page: one at a time, the rest behind "1 of 2".
@@ -251,10 +371,13 @@ struct ProjectPageView: View {
 
     /// Once: what it needs is read when a row is tapped or drawn, never kept.
     private var rowActions: ProjectRowActions {
-        let page = page
+        let page = page, place = place
         return ProjectRowActions(
-            openThread: { sheet = .thread($0) },
-            openSuggestion: { sheet = .suggestion($0) },
+            openThread: { show(.thread($0)) },
+            openSuggestion: { show(.suggestion($0)) },
+            isOpen: { item in place.item.map { page.isSame($0, item) } ?? false },
+            comesFrom: { place.tapped = $0 },
+            returnsTo: { place.returnsTo },
             tick: { page.tick($0, $1) },
             start: { page.start($0) },
             openTerminal: { openTerminal(of: $0) },
@@ -321,7 +444,7 @@ struct ProjectPageView: View {
                 VStack(spacing: 0) {
                     ProjectThreadRows(page: page) { id in
                         showThreads(false)
-                        sheet = .thread(id)
+                        show(.thread(id))
                     }
                     Button {
                         showThreads(false)
@@ -412,13 +535,14 @@ struct ProjectPageView: View {
                     ApprovalCardView(
                         card: card, idPrefix: "project.permission", meta: place ?? question.createdAt.map { Agent.duration(Date().timeIntervalSince($0)) },
                         questionLines: inText ? nil : QuestionPresentation.questionLines, computer: model.other(than: route.computerID),
-                        openAsker: run.map { run in { sheet = .thread(run) } }, askerLabel: title.map { "Open the thread \($0)" }, showNext: showNext,
+                        openAsker: run.map { run in { show(.thread(run)) } }, askerLabel: title.map { "Open the thread \($0)" }, showNext: showNext,
                         answer: { model.answer(question: card.pending.id, options: $0, on: current) }
                     )
                 }
             }
             .modifier(StandsStill(mark: SettleMark(id: ask.id)))
             .id(ask.id)
+            .accessibilityFocused($cardFocused)
             .transition(reduceMotion ? .opacity : .offset(y: 16).combined(with: .opacity))
             .onAppear { announce(ask) }
         case let .notice(notice):
@@ -551,30 +675,17 @@ struct ProjectPageView: View {
 
     @ViewBuilder private func presented(_ sheet: Sheet) -> some View {
         switch sheet {
-        case let .thread(id):
-            threadSheet(id)
-        case let .suggestion(id):
-            // Started from here, its page becomes the thread's.
-            if page.startedHere.contains(id), let run = ProjectBrief.find(id, in: page.detail)?.item.run, page.detail?.thread(run) != nil {
-                threadSheet(run)
-            } else {
-                ProjectBriefSheet(page: page, itemID: id, write: { words in
-                    afterSheet = { begin(words) }
-                    self.sheet = nil
-                }, openThread: { self.sheet = .thread($0) })
-            }
+        case let .thread(id): itemPage(page.shown(.thread(id)), .sheet)
+        // Started from here, its page becomes the thread's.
+        case let .suggestion(id): itemPage(page.shown(.suggestion(id)), .sheet)
         case .notes:
-            ProjectNotesSheet(page: page) { self.sheet = .thread($0) }
+            ProjectNotesSheet(page: page) { id in
+                if detail != nil { self.sheet = nil }
+                show(.thread(id))
+            }
         case .settings:
             ProjectSettingsSheet(page: page)
         }
-    }
-
-    private func threadSheet(_ id: String) -> some View {
-        ProjectThreadSheet(page: page, threadID: id, open: { mode in
-            afterSheet = { open(id, mode) }
-            sheet = nil
-        }, close: { sheet = nil })
     }
 
     /// A message about a suggestion: the words before what is in the field already.

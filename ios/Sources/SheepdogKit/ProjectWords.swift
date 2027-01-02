@@ -224,6 +224,71 @@ extension ProjectThread {
     }
 }
 
+/// A pull request among the links of a result. An agent wrote the address, so it is parsed, and a host
+/// nobody expects is said. The cases are in `internal/projects/testdata/links.json`.
+public struct ProjectPull: Equatable, Identifiable, Sendable {
+    public let number: String
+    /// "garden/site", with all its groups.
+    public let repo: String
+    /// With its port, if it has one.
+    public let host: String
+    public let address: URL
+
+    public var id: String { "\(host) \(repo) \(number)" }
+    private var place: String { ["github.com", "gitlab.com"].contains(host) ? "" : " · \(host)" }
+    /// "PR #42", "PR #42 · git.example.com".
+    public var words: String { "PR #\(number)\(place)" }
+    /// Where it stands among others: "PR #8 in garden/forms".
+    public var wordsInList: String { "PR #\(number) in \(repo)\(place)" }
+    /// The host also where the words do not say it.
+    public var spoken: String { "PR #\(number), \(repo), \(host)" }
+
+    public init?(_ link: String) {
+        guard let parts = URLComponents(string: link, encodingInvalidCharacters: false), let url = parts.url,
+              parts.scheme?.lowercased() == "https", parts.user == nil, parts.password == nil,
+              let name = parts.host?.lowercased(), !name.isEmpty else { return nil }
+        let path = parts.percentEncodedPath.dropFirst().split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        guard let at = path.indices.first(where: { $0 > 1 && ["pull", "merge_requests"].contains(path[$0]) && Self.isNumber($0 + 1 < path.count ? path[$0 + 1] : "") })
+        else { return nil }
+        let isPull = path[at] == "pull"
+        let names = path[..<(!isPull && path[at - 1] == "-" ? at - 1 : at)]
+        guard names.count >= 2, !isPull || names.count == 2, names.allSatisfy(Self.isName) else { return nil }
+        number = path[at + 1]
+        repo = names.joined(separator: "/")
+        host = name + (parts.port.map { $0 == 443 ? "" : ":\($0)" } ?? "")
+        address = url
+    }
+
+    private static func isNumber(_ text: String) -> Bool { !text.isEmpty && text.utf8.allSatisfy { (48 ... 57).contains($0) } }
+
+    private static func isName(_ text: String) -> Bool {
+        !["", ".", ".."].contains(text) && text.unicodeScalars.allSatisfy { $0.isASCII && ($0.properties.isAlphabetic || (48 ... 57).contains($0.value) || "_.-".unicodeScalars.contains($0)) }
+    }
+
+    /// The pull requests among these links, each once, and the links that are none.
+    public static func among(_ links: [String]) -> (pulls: [ProjectPull], rest: [String]) {
+        var pulls: [ProjectPull] = [], rest: [String] = []
+        for link in links {
+            guard let pull = ProjectPull(link) else {
+                rest.append(link)
+                continue
+            }
+            if !pulls.contains(where: { $0.id == pull.id }) { pulls.append(pull) }
+        }
+        return (pulls, rest)
+    }
+}
+
+extension ProjectResult {
+    /// Its files, each once.
+    public var files: [String] {
+        var seen = Set<String>()
+        return paths.filter { seen.insert($0).inserted }
+    }
+
+    public var filesWords: String { files.count == 1 ? "1 file" : "\(files.count) files" }
+}
+
 /// One thing that waits for the owner.
 public enum ProjectAsk: Equatable, Identifiable, Sendable {
     /// A question on an agent's screen: the approval card and its route answer it. `title` is the thread's,

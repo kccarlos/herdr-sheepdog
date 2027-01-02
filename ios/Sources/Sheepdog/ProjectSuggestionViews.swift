@@ -31,7 +31,7 @@ struct ProjectSuggestionCard: View {
             }
             ForEach(card.items) { item in
                 if item.id != card.items.first?.id { divider }
-                line(item)
+                line(item).background(actions.isOpen(.suggestion(item.id)) ? Theme.fill : .clear)
             }
             if let start = row.start {
                 divider
@@ -86,7 +86,12 @@ struct ProjectSuggestionCard: View {
         let failed = notes ? item.failedWords : nil
         let blocked = notes ? item.blocked.trimmedOrNil : nil
         let chevron = Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.chevron).opacity(open == nil ? 0 : 1)
-        return Button { open?() } label: {
+        let isOpen = open != nil && actions.isOpen(.suggestion(item.id)), key = "card.\(item.id)"
+        let muted = isOpen ? Theme.mutedOnFill : Theme.muted
+        return Button {
+            actions.comesFrom(key)
+            open?()
+        } label: {
             HStack(alignment: notes || sign == nil ? .top : .center, spacing: 12) {
                 if let sign, !isLarge { ProjectSignView(sign: sign).frame(minWidth: 22) }
                 VStack(alignment: .leading, spacing: 2) {
@@ -102,9 +107,9 @@ struct ProjectSuggestionCard: View {
                     if !under.isEmpty {
                         Text(under)
                             .font(sign == nil || hidesSign ? .subheadline : .footnote.weight(needsYou ? .semibold : .regular))
-                            .foregroundStyle(needsYou ? Theme.blockedText : Theme.muted)
+                            .foregroundStyle(needsYou ? Theme.blockedText : muted)
                     }
-                    if let blocked { Text(blocked).font(.footnote).foregroundStyle(Theme.muted) }
+                    if let blocked { Text(blocked).font(.footnote).foregroundStyle(muted) }
                     if blocked == nil, let failed { Text(failed).font(.footnote).foregroundStyle(Theme.danger) }
                 }
                 .multilineTextAlignment(.leading)
@@ -123,8 +128,9 @@ struct ProjectSuggestionCard: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([item.title, under, blocked ?? failed].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: ". "))
         .accessibilityHint(open == nil ? "" : row.threads.contains { $0.id == item.run } ? "Opens the thread" : "Opens what the lead wrote")
-        .accessibilityAddTraits(open == nil ? [] : .isButton)
+        .accessibilityAddTraits(open == nil ? [] : isOpen ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier("project.suggestion.\(item.id)")
+        .modifier(ProjectOpener(key: key, actions: actions))
     }
 
     // MARK: - Start
@@ -189,7 +195,9 @@ private struct ProjectTickBox: View {
 /// The threads the lead started, under its words: where each of them is, now.
 struct ProjectLiveRows: View {
     let live: ProjectLive
-    let open: (String) -> Void
+    /// Of its row in the conversation.
+    let key: String
+    let actions: ProjectRowActions
     let toggle: () -> Void
     @Environment(\.dynamicTypeSize) private var textSize
 
@@ -222,10 +230,14 @@ struct ProjectLiveRows: View {
     }
 
     private func row(_ thread: ProjectThread) -> some View {
-        let needsYou = thread.status == .waiting
-        let state = Text(thread.shortLine).font(.footnote.weight(needsYou ? .semibold : .regular)).foregroundStyle(needsYou ? Theme.blockedText : Theme.muted)
+        let needsYou = thread.status == .waiting, isOpen = actions.isOpen(.thread(thread.id)), key = "\(key).\(thread.id)"
+        let state = Text(thread.shortLine).font(.footnote.weight(needsYou ? .semibold : .regular))
+            .foregroundStyle(needsYou ? Theme.blockedText : isOpen ? Theme.mutedOnFill : Theme.muted)
         let chevron = Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.chevron)
-        return Button { open(thread.id) } label: {
+        return Button {
+            actions.comesFrom(key)
+            actions.openThread(thread.id)
+        } label: {
             Group {
                 if isLarge {
                     VStack(alignment: .leading, spacing: 4) {
@@ -246,113 +258,17 @@ struct ProjectLiveRows: View {
             }
             .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            // Wider than the words, which stay in line with the text around them.
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(isOpen ? Theme.line : .clear).padding(.horizontal, -10))
             .contentShape(Rectangle())
         }
         .buttonStyle(UndimmedButtonStyle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("The thread \(thread.title)")
         .accessibilityValue(thread.line)
-        .accessibilityAddTraits(.isButton)
+        .accessibilityAddTraits(isOpen ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier("project.live.\(thread.id)")
-    }
-}
-
-// MARK: - The page of one suggestion
-
-/// What the lead would ask of a thread, before it is one.
-struct ProjectBriefSheet: View {
-    let page: ProjectPageModel
-    let itemID: String
-    /// Closes the sheet and begins a message with these words.
-    let write: (String) -> Void
-    let openThread: (String) -> Void
-    @Environment(\.dynamicTypeSize) private var textSize
-
-    var body: some View {
-        let found = ProjectBrief.find(itemID, in: page.detail)
-        ProjectSheetFrame(title: found?.item.title ?? "Suggested thread", id: "project.brief.\(itemID)") {
-            if let (card, item) = found {
-                text(card, item)
-            } else {
-                Text("This suggestion is not here any more.").font(.subheadline).foregroundStyle(Theme.muted)
-            }
-        } foot: {
-            if let (card, item) = found { foot(card, item) }
-        }
-    }
-
-    @ViewBuilder private func text(_ card: ProjectSuggestions, _ item: ProjectSuggestion) -> some View {
-        let program = [ProjectHead.program(item.kind), item.model.trimmedOrNil].compactMap { $0 }.joined(separator: " · ")
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            ProjectSignView(sign: .idle).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 }
-            (Text(ProjectBrief.suggested(card.at)).fontWeight(.medium).foregroundStyle(Theme.ink) + Text(" · \(program)").foregroundStyle(Theme.muted))
-                .font(.subheadline)
-        }
-        .padding(.top, -18)
-        .accessibilityElement(children: .combine)
-        ProjectSection(title: "What the lead asks for") {
-            VStack(alignment: .leading, spacing: 10) {
-                ForEach(Array(item.brief.split(separator: "\n").enumerated()), id: \.offset) { Text($0.element).font(.body).foregroundStyle(Theme.ink) }
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .textSelection(.enabled)
-            .accessibilityIdentifier("project.brief.text")
-        }
-        if !item.points.isEmpty { ProjectSection(title: "Keep in mind") { ProjectPoints(points: item.points) } }
-        if !item.files.isEmpty {
-            ProjectSection(title: item.filesTitle) {
-                ForEach(item.files, id: \.self) { file in
-                    Label(file, systemImage: "doc").font(.footnote.monospaced()).foregroundStyle(Theme.ink)
-                }
-                if item.write, item.copy { copyNote }
-            }
-        } else if item.write, item.copy {
-            copyNote
-        }
-    }
-
-    private var copyNote: some View {
-        Text(ProjectBrief.copyWords).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
-    }
-
-    private func foot(_ card: ProjectSuggestions, _ item: ProjectSuggestion) -> some View {
-        let state = page.cards[card.n] ?? .init()
-        let isBusy = !state.going.isEmpty
-        let closed: String? = if case let .closed(words) = page.field { words } else { nil }
-        let note = item.run.isEmpty
-            ? page.isShut ? "\(page.computer?.name ?? "The computer") can't be reached now." : ProjectBrief.note(card, item, says: state.says) ?? closed
-            : item.by == "lead" ? "The lead started it a moment ago." : "It was started on another device a moment ago."
-        let isLarge = textSize.isAccessibilitySize
-        let layout = isLarge ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
-        return ProjectSheetFoot(note: note) {
-            if !item.run.isEmpty {
-                Button("Open the thread") { openThread(item.run) }
-                    .buttonStyle(ProjectStartStyle())
-                    .accessibilityIdentifier("project.brief.thread")
-            } else if card.isOld || page.head?.archived == true {
-                Button("Ask for it again") { write(item.againWords) }
-                    .buttonStyle(ProjectPillStyle())
-                    .disabled(closed != nil)
-                    .accessibilityIdentifier("project.brief.again")
-            } else {
-                layout {
-                    // In one column the button the page is about is on top.
-                    if isLarge { start(card, item, isBusy) }
-                    Button("Ask for a change") { write(item.aboutWords) }
-                        .buttonStyle(ProjectPillStyle())
-                        .disabled(closed != nil)
-                        .accessibilityIdentifier("project.brief.change")
-                    if !isLarge { start(card, item, isBusy) }
-                }
-            }
-        }
-    }
-
-    private func start(_ card: ProjectSuggestions, _ item: ProjectSuggestion, _ isBusy: Bool) -> some View {
-        Button(isBusy ? "Starting…" : "Start this one") { page.start(card, [item.id]) }
-            .buttonStyle(ProjectStartStyle())
-            .disabled(isBusy || page.isShut || !ProjectBrief.canStart(card, item))
-            .accessibilityIdentifier("project.brief.start")
+        .modifier(ProjectOpener(key: key, actions: actions))
     }
 }
 

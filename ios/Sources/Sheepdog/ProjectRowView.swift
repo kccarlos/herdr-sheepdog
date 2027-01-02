@@ -9,6 +9,12 @@ struct ProjectRowActions {
     var openThread: (String) -> Void = { _ in }
     /// What the lead wrote about a thread it suggests, by the suggestion's id.
     var openSuggestion: (String) -> Void = { _ in }
+    /// It is open beside the conversation.
+    var isOpen: (ProjectDetailPlace.Item) -> Bool = { _ in false }
+    /// Said before one is opened: the key of the row (`ProjectOpener`).
+    var comesFrom: (String) -> Void = { _ in }
+    /// The row VoiceOver goes back to after closing.
+    var returnsTo: () -> String? = { nil }
     var tick: (ProjectSuggestions, String) -> Void = { _, _ in }
     /// The ticked rows of a card.
     var start: (ProjectSuggestions) -> Void = { _ in }
@@ -56,7 +62,7 @@ struct ProjectRowView: View {
     @ViewBuilder private var content: some View {
         switch row {
         case let .live(_, live):
-            ProjectLiveRows(live: live, open: actions.openThread, toggle: toggle)
+            ProjectLiveRows(live: live, key: row.id, actions: actions, toggle: toggle)
         case let .suggested(card):
             if card.isFolded {
                 VStack(spacing: 8) {
@@ -69,7 +75,11 @@ struct ProjectRowView: View {
                 ProjectSuggestionCard(row: card, actions: actions)
             }
         case let .result(_, thread):
-            ProjectResultCard(thread: thread) { actions.openThread(thread.id) }
+            ProjectResultCard(thread: thread, isOpen: actions.isOpen(.thread(thread.id))) {
+                actions.comesFrom(row.id)
+                actions.openThread(thread.id)
+            }
+            .modifier(ProjectOpener(key: row.id, actions: actions))
         case let .asked(_, _, question, answer, _, isOpen):
             opening(row.words, inside: question, answer: answer, isOpen: isOpen)
         case let .stuck(_, _, why, isOpen):
@@ -298,6 +308,8 @@ struct ProjectQuietLine<Sign: View>: View {
 /// What a thread brought back: its name, two lines of its words, and what the lead says of it.
 struct ProjectResultCard: View {
     let thread: ProjectThread
+    /// Its page is open beside the conversation.
+    var isOpen = false
     let open: () -> Void
     @Environment(\.dynamicTypeSize) private var textSize
 
@@ -310,24 +322,25 @@ struct ProjectResultCard: View {
                         Text(thread.title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         if let at = thread.result?.at {
-                            Text(at.appFormatted(date: .omitted, time: .shortened)).font(.caption).foregroundStyle(Theme.muted)
+                            Text(at.appFormatted(date: .omitted, time: .shortened)).font(.caption).foregroundStyle(isOpen ? Theme.mutedOnFill : Theme.muted)
                         }
                     }
                     Text(thread.result?.text ?? "")
                         .font(.subheadline)
                         .foregroundStyle(Theme.ink)
                         .lineLimit(textSize.isAccessibilitySize ? nil : 2)
-                    Text(thread.resultFoot).font(.footnote).foregroundStyle(Theme.muted)
+                    Text(thread.resultFoot).font(.footnote).foregroundStyle(isOpen ? Theme.mutedOnFill : Theme.muted)
                 }
                 .multilineTextAlignment(.leading)
             }
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+            .background(isOpen ? Theme.line : Theme.card, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.line))
             .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
         }
         .buttonStyle(UndimmedButtonStyle())
         .accessibilityHint("Opens the result")
+        .accessibilityAddTraits(isOpen ? .isSelected : [])
     }
 }
