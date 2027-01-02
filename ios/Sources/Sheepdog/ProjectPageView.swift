@@ -74,7 +74,7 @@ struct ProjectPageView: View {
                 ZStack(alignment: .topTrailing) {
                     // Always the same view, only narrower or covered: it keeps its place, its words and the keyboard.
                     VStack(spacing: 0) {
-                        header(detail)
+                        header(detail).modifier(ProjectGoneUnder(isOn: columns == .detail))
                         HStack(spacing: 0) {
                             conversation
                             if columns == .aside {
@@ -99,7 +99,7 @@ struct ProjectPageView: View {
         .background(Theme.surface)
         .onGeometryChange(for: CGSize.self) { $0.size } action: { size = $0 }
         .modifier(CallPageReport(pane: page.head?.lead.paneID ?? "", computer: model.other(than: route.computerID), asker: page.asker, hosts: !page.isGone))
-        .modifier(ProjectPageLife(page: page, route: route, inText: inText, isInFront: scenePhase == .active))
+        .modifier(ProjectPageLife(page: page, route: route, inText: inText, hasColumn: columns == .aside, isInFront: scenePhase == .active))
         .onChange(of: inText, initial: true) { page.chat.projectActions = rowActions }
         .onChange(of: route, initial: true) { remember() }
         .onChange(of: place.item) { if detail != nil { remembered = ProjectDetailMemory(route, place.item).text } }
@@ -163,8 +163,8 @@ struct ProjectPageView: View {
             if width == nil { CallPageBar(besides: shownAsks).padding(.horizontal, 12).padding(.bottom, 6) }
         }
         .background(Theme.surface)
+        .background { ProjectEscape(act: escape) }
         .overlay(alignment: .leading) { if width != nil { Rectangle().fill(Theme.line).frame(width: 1) } }
-        .overlay { ProjectEscape(act: escape) }
         .frame(width: width)
         .gesture(ProjectEdgePan(isOn: width == nil) { place.close() })
         .transition(fade)
@@ -226,8 +226,9 @@ struct ProjectPageView: View {
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityFocused($titleFocused)
                 .onChange(of: place.returnsTo) { if place.returnsTo == ProjectDetailPlace.title { titleFocused = true } }
-            if lineInHeader, let head = page.head {
-                ProjectLineWords(head: head, isNew: page.isFresh, stopping: page.stoppingLine)
+            // Offline the line over the conversation says more than what was true last.
+            if lineInHeader, model.offlineLine(route.computerID) == nil, let head = page.head {
+                ProjectLineWords(head: head, stopping: page.stoppingLine)
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("project.status")
             }
@@ -264,7 +265,7 @@ struct ProjectPageView: View {
             if model.notices.banner != nil { SessionBanners().padding(.top, 8) }
             if !page.isEmpty, model.offlineLine(route.computerID) != nil {
                 offlineBar
-            } else if !inText, !columns.hasLineInHeader, !page.isEmpty {
+            } else if !columns.hasLineInHeader, !page.isEmpty {
                 line
             }
             ZStack(alignment: .top) {
@@ -290,6 +291,7 @@ struct ProjectPageView: View {
             .frame(maxWidth: 708)
             .frame(maxWidth: .infinity)
             .padding(.top, 8)
+            .modifier(ProjectGoneUnder(isOn: columns == .detail))
         }
         .frame(maxWidth: .infinity)
     }
@@ -391,7 +393,6 @@ struct ProjectPageView: View {
             tryAgain: { page.tryAgain($0) },
             promise: { PushCoordinator.shared.promise },
             turnOn: { Task { await PushCoordinator.shared.turnOn() } },
-            line: { AnyView(line.padding(.horizontal, -16).environmentObject(model)) },
             ask: {
                 AnyView(waiting
                     .modifier(CallCardSays())
@@ -408,7 +409,7 @@ struct ProjectPageView: View {
     private var line: some View {
         Button { showThreads(!threadsOpen) } label: {
             HStack(spacing: 10) {
-                if let head = page.head { ProjectLineWords(head: head, isNew: page.isFresh, stopping: page.stoppingLine) }
+                if let head = page.head { ProjectLineWords(head: head, stopping: page.stoppingLine) }
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.down")
                     .font(.footnote.weight(.semibold))
@@ -423,7 +424,7 @@ struct ProjectPageView: View {
         .overlay(alignment: .bottom) { Rectangle().fill(Theme.line).frame(height: 1) }
         .accessibilityElement(children: .combine)
         .accessibilityValue(threadsOpen ? "Open" : "Closed")
-        .accessibilityHint("Shows the threads")
+        .accessibilityHint(threadsOpen ? "Hides the threads" : "Shows the threads")
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("project.status")
     }
@@ -472,6 +473,8 @@ struct ProjectPageView: View {
             .scrollBounceBehavior(.basedOnSize)
             .frame(height: min(max(threadsHeight, 60), max(200, size.height * 0.62)))
             .background(Theme.surface.shadow(.drop(color: .black.opacity(0.14), radius: 12, y: 6)))
+            // In the dark nobody sees the shadow.
+            .overlay(alignment: .bottom) { Rectangle().fill(Theme.line).frame(height: 1) }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("project.threads")
         }
@@ -515,7 +518,10 @@ struct ProjectPageView: View {
             }
         case let .ask(ask, place):
             let showNext: (() -> Void)? = queue.count > 1
-                ? { withAnimation(Theme.ease(reduceMotion: reduceMotion)) { page.showNext(queue) } }
+                ? {
+                    withAnimation(Theme.ease(reduceMotion: reduceMotion)) { page.showNext(queue) }
+                    if inText { page.chat.show(.question) }
+                }
                 : nil
             capped {
                 switch ask {
@@ -763,8 +769,9 @@ private struct ProjectPageLife: ViewModifier {
     let page: ProjectPageModel
     let route: ProjectRoute
     let inText: Bool
+    let hasColumn: Bool
     let isInFront: Bool
-    @EnvironmentObject private var model: SessionViewModel
+    @State private var id = UUID()
 
     func body(content: Content) -> some View {
         content
@@ -775,34 +782,30 @@ private struct ProjectPageLife: ViewModifier {
                 await page.store?.follow(route.id)
             }
             .onChange(of: page.detail, initial: true) {
-                page.tellChat(inText: inText)
+                page.tellChat(inText: inText, hasColumn: hasColumn)
                 page.checkAnswer()
                 page.takeDraft()
             }
-            .onChange(of: page.story) { page.tellChat(inText: inText) }
-            .onChange(of: inText) { page.tellChat(inText: inText) }
+            .onChange(of: page.story) { page.tellChat(inText: inText, hasColumn: hasColumn) }
+            .onChange(of: [inText, hasColumn]) { page.tellChat(inText: inText, hasColumn: hasColumn) }
             .onChange(of: isInFront, initial: true) {
-                model.projectPages.shows(route, isInFront)
+                page.view(id, isInFront: isInFront)
                 if !isInFront { page.keepUnsent() }
             }
             .onAppear {
-                page.opened()
-                model.projectPages.shows(route, isInFront)
+                if !page.isShown(besides: id) { page.opened(inText: inText) }
+                page.view(id, isInFront: isInFront)
             }
-            .onChange(of: page.head == nil) { page.opened() }
+            .onChange(of: page.head == nil) { page.opened(inText: inText) }
             .onChange(of: page.head?.isReady == true) { if isInFront { page.seen() } }
             .onChange(of: isInFront ? page.head?.readyAt : nil, initial: true) { if isInFront { page.tellOpened() } }
-            .onDisappear {
-                model.projectPages.shows(route, false)
-                page.closed()
-            }
+            .onDisappear { page.view(id, isInFront: nil) }
     }
 }
 
-/// The sign and the words of the line, the important part in bold.
+/// The sign and the words of the line, the important part in bold. A page that is open is not new any more.
 struct ProjectLineWords: View {
     let head: ProjectHead
-    var isNew: Bool
     /// While Stop all runs.
     var stopping: String?
     @Environment(\.dynamicTypeSize) private var textSize
@@ -811,7 +814,7 @@ struct ProjectLineWords: View {
     var body: some View {
         let parts = stopping.map { (strong: "", rest: $0) } ?? head.lineParts
         HStack(spacing: 10) {
-            ProjectSignView(sign: stopping == nil ? ProjectSign(head, isNew: isNew) : .stopped)
+            ProjectSignView(sign: stopping == nil ? ProjectSign(head, isNew: false) : .stopped)
             (Text(parts.strong).fontWeight(.semibold).foregroundStyle(Theme.ink)
                 + Text(parts.rest).foregroundStyle(parts.strong.isEmpty ? Theme.ink : Theme.muted))
                 .font(.subheadline)

@@ -19,6 +19,8 @@ struct ProjectThreadPage: View {
     @State private var file: ChatFile?
     /// Its computer can show files.
     @State private var hasFiles = false
+    /// It can take the place of its suggestion, with Stop where "Start this one" was.
+    @State private var settling = Settling()
     /// Which list under the title is open on a sheet; an iPad's place keeps its own.
     @State private var sheetList: ProjectDetailPlace.List?
 
@@ -191,13 +193,6 @@ struct ProjectThreadPage: View {
             ProjectSection(title: "Checked by the lead") { text(checked.text.isEmpty ? "Yes" : checked.text) }
         }
         links(result)
-        if let git = result.git {
-            ProjectSection(title: "In its copy") {
-                text(git.commits == 1 ? "1 commit" : "\(git.commits) commits")
-                if git.uncommitted { text("Some changes are not committed.") }
-                if !git.outside.isEmpty { text("Also changed: \(git.outside.joined(separator: ", "))") }
-            }
-        }
     }
 
     /// What is no pull request. An agent wrote them: each says its whole address, and only web pages open.
@@ -217,12 +212,20 @@ struct ProjectThreadPage: View {
     }
 
     @ViewBuilder private func copy(_ thread: ProjectThread) -> some View {
-        if !thread.branch.isEmpty {
-            ProjectSection(title: "Works on its own copy") {
-                Label(thread.branch, systemImage: "arrow.triangle.branch")
-                    .font(.footnote.monospaced())
-                    .foregroundStyle(Theme.muted)
-                    .textSelection(.enabled)
+        let git = thread.result?.git
+        if !thread.branch.isEmpty || git != nil {
+            ProjectSection(title: thread.status.isOpen ? "Works on its own copy" : "Its own copy") {
+                if !thread.branch.isEmpty {
+                    Label(thread.branch, systemImage: "arrow.triangle.branch")
+                        .font(.footnote.monospaced())
+                        .foregroundStyle(Theme.muted)
+                        .textSelection(.enabled)
+                }
+                if let git {
+                    text(git.commits == 1 ? "1 commit" : "\(git.commits) commits")
+                    if git.uncommitted { text("Some changes are not committed.") }
+                    if !git.outside.isEmpty { text("Also changed: \(git.outside.joined(separator: ", "))") }
+                }
             }
         }
     }
@@ -250,7 +253,8 @@ struct ProjectThreadPage: View {
     private func isClosed(_ thread: ProjectThread) -> Bool { agent == nil && !thread.status.isOpen && !page.isShut }
 
     private func buttons(_ thread: ProjectThread) -> some View {
-        ProjectSheetFoot(note: thread.endNote) {
+        let mark = SettleMark(id: thread.id)
+        return ProjectSheetFoot(note: thread.endNote) {
             if !isClosed(thread) {
                 // Each in one line: beside each other, or where that is too wide below each other.
                 ViewThatFits(in: .horizontal) {
@@ -260,6 +264,8 @@ struct ProjectThreadPage: View {
                 .buttonStyle(ProjectPillStyle(isTight: true))
             }
         }
+        .allowsHitTesting(!settling.waits(for: mark))
+        .settles(mark, $settling)
     }
 
     private func pills(_ thread: ProjectThread) -> some View {

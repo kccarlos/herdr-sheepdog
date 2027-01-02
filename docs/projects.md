@@ -46,10 +46,11 @@ A card says why a thread cannot start now, such as three that run already. It ca
 until the lead suggests something newer, for one day at most; after that it is one line,
 and **Ask for it again** puts the words into the message field. If your computer does
 not answer a **Start**, the app does not send it again: it looks until the computer says
-whether the threads run.
+whether the threads run. If it says nothing of them for about 20 seconds, the card tells
+you so, and you can start them again.
 
-In the lists, what needs you stands first, then what is ready and you have not seen, then
-what works, then the rest.
+In the lists, what waits for you stands first, then what works, then the rest, with the
+latest on top.
 
 - **The line under the title** says how the project stands. Tap it for the
   threads. A thread's page has what it was asked, its steps, its **Chat** and

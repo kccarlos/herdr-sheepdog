@@ -289,19 +289,22 @@ struct ProjectCovered: ViewModifier {
     }
 }
 
+/// `accessibilityHidden` does not reach a field or a menu of UIKit: what is not drawn is not found either.
+struct ProjectGoneUnder: ViewModifier {
+    let isOn: Bool
+
+    func body(content: Content) -> some View { content.opacity(isOn ? 0 : 1) }
+}
+
 /// Escape and ⌘. close one thing at a time.
 struct ProjectEscape: View {
     let act: () -> Void
 
     var body: some View {
-        ZStack {
-            Button("Close", action: act).keyboardShortcut(.cancelAction)
-            Button("Close", action: act).keyboardShortcut(".", modifiers: .command)
-        }
-        .opacity(0)
-        .frame(width: 0, height: 0)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+        Button("Close", action: act)
+            .keyboardShortcut(.cancelAction)
+            .opacity(0)
+            .accessibilityHidden(true)
     }
 }
 

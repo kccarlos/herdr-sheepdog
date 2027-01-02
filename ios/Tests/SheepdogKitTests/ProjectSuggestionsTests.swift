@@ -94,9 +94,38 @@ final class ProjectSuggestionsTests: XCTestCase {
         XCTAssertEqual(away.start?.isOn, false)
         XCTAssertEqual(lines(away).first, .box(isOn: true, isFaint: false, canTap: false))
         let stopped = try row { $0.suggestions[1].blocked = "Continue first." }
+        XCTAssertEqual(stopped.start?.title, "Start 2", "the ticks stay to be seen")
         XCTAssertEqual(stopped.start?.isOn, false)
         XCTAssertEqual(stopped.note, "Continue first.")
-        XCTAssertEqual(lines(stopped).first, .box(isOn: false, isFaint: true, canTap: false))
+        XCTAssertEqual(lines(stopped), [.box(isOn: true, isFaint: false, canTap: false), .box(isOn: true, isFaint: false, canTap: false), .box(isOn: false, isFaint: true, canTap: false)])
+        XCTAssertEqual(stopped.card.ticks(nil), [], "and none of them starts")
+    }
+
+    /// Catches a reason that stands twice, on the card and in the notice over the field, and one that stands nowhere.
+    func testTheNoticeOverTheFieldSaysWhyTheLeadIsGone() throws {
+        func gone(needsYou: Int = 0) throws -> ProjectCardRow {
+            try row { detail in
+                detail.head.lead.state = .gone
+                detail.head.needsYou = needsYou
+                detail.suggestions[1].blocked = "The lead is not running."
+            }
+        }
+        XCTAssertEqual(try gone().note, "")
+        XCTAssertEqual(try gone(needsYou: 1).note, "The lead is not running.", "a question stands in the notice's place")
+        XCTAssertEqual(try gone().ticks, ["s4", "s5"])
+    }
+
+    /// Catches a Start that takes the second tap of a double one: it comes back, or stands elsewhere, when a start
+    /// has ended. A tick does not hold it up.
+    func testStartWaitsAfterTheRowsChanged() throws {
+        let card = try ProjectSamples.detail("view-suggested").suggestions[1], after = try ProjectSamples.detail("view-suggested-started").suggestions[1]
+        XCTAssertEqual(card.mark(.init()), card.mark(.init(kept: ["s6"])))
+        XCTAssertNotEqual(card.mark(.init()), card.mark(.init(going: ["s4"])))
+        XCTAssertNotEqual(card.mark(.init(going: ["s4"])), card.mark(.init(says: "Not now.")))
+        XCTAssertNotEqual(card.mark(.init()), after.mark(.init()))
+        var moved = after
+        moved.items[1].failed = nil
+        XCTAssertNotEqual(moved.mark(.init()), after.mark(.init()), "a reason went, and Start moved up")
     }
 
     func testSomeStarted() throws {
@@ -163,8 +192,8 @@ final class ProjectSuggestionsTests: XCTestCase {
         let story = ProjectStory(detail: detail, cards: [2: .init(kept: [])])
         let page = story.page(ProjectSamples.log(AgentChatPage(rev: "r", items: [])))
         let rows = page.rows.compactMap { if case let .project(row) = $0 { row } else { nil } }
-        XCTAssertEqual(rows.map(\.id), ["2", "3", "card1", "card1.live", "7", "card2"])
-        guard case let .live(_, live) = rows[3], case let .suggested(card) = rows[5] else { return XCTFail("a live row, then the card") }
+        XCTAssertEqual(rows.map(\.id), ["3", "card1", "card1.live", "7", "card2"])
+        guard case let .live(_, live) = rows[2], case let .suggested(card) = rows[4] else { return XCTFail("a live row, then the card") }
         XCTAssertEqual(live.threads.map(\.id), ["t3"])
         XCTAssertEqual(card.ticks, [], "what was ticked here")
         XCTAssertEqual(page.toggled("project.card1", open: []), ["project.card1"])

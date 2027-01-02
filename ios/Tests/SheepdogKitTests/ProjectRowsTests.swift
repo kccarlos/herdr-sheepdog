@@ -63,7 +63,7 @@ final class ProjectRowsTests: XCTestCase {
         XCTAssertEqual(page.rows.first, .user(AgentChatItem(id: "goal", line: 0, kind: .user, text: story.detail.goal), text: story.detail.goal, isOpen: nil))
         XCTAssertFalse(page.rows.contains { if case .notice = $0 { true } else { false } }, "what Sheepdog tells the lead is an event already")
         XCTAssertEqual(projectRows(page.rows).map(\.words), [
-            "Build the new theme: Done", "Build the new theme", "Check the links: Returned, New header: Needs you", "Check the links", "1 result went with it",
+            "Build the new theme", "New header: Needs you", "Check the links", "1 result went with it",
             "A fresh lead from here", "Check the pictures: 1 of 2, Try the contact form: Waits for the lead", "You added a note.", "Try the contact form asked the lead", "The lead is working",
         ])
     }
@@ -83,6 +83,21 @@ final class ProjectRowsTests: XCTestCase {
         let known = [ProjectThread(id: "t1", title: "T1"), ProjectThread(id: "t3", title: "T3")]
         XCTAssertEqual(projectRows(rows([], starts, threads: known)),
                        [.live(id: "1", ProjectLive(threads: [known[0]])), .aside(n: 2, say: "T2 started."), .live(id: "3", ProjectLive(threads: [known[1]]))])
+    }
+
+    /// Catches a name that stands twice: in the row of its start and on the card of its result. One that works
+    /// again after a result has both.
+    func testAThreadWithAResultCardHasNoRow() {
+        func made(_ status: ProjectThread.Status) -> [String] {
+            let threads = [ProjectThread(id: "t1", title: "T1", status: status, result: ProjectResult(text: "Done.")), ProjectThread(id: "t2", title: "T2")]
+            let events = [ProjectEvent(n: 1, at: at(1), kind: .started, run: "t1"), ProjectEvent(n: 2, at: at(1), kind: .started, run: "t2"),
+                          ProjectEvent(n: 3, at: at(2), kind: .returned, run: "t1")]
+            return projectRows(rows([said(1, "Two.", 0)], events, threads: threads)).map { row in
+                if case let .live(_, live) = row { live.threads.map(\.id).joined(separator: " ") } else { row.id }
+            }
+        }
+        XCTAssertEqual(made(.returned), ["t2", "3"])
+        XCTAssertEqual(made(.working), ["t1 t2", "3"])
     }
 
     /// Catches rows of old work that fill the page after the owner went on, and a line that hides what still runs.
@@ -201,19 +216,25 @@ final class ProjectRowsTests: XCTestCase {
         XCTAssertEqual(ProjectStory(detail: try ProjectSamples.detail()).page(AgentChatLog()).rows, [])
     }
 
-    func testAReadyProjectOpensAtTheLastMessage() {
+    /// Catches an answer whose question is scrolled away, and a page that opens far above what was said last.
+    func testAReadyProjectOpensAtTheQuestionOfTheLastMessage() {
         let story = ProjectStory(detail: ProjectDetail(head: ProjectHead(id: "p", name: "P", lead: .init(state: .idle), lineKind: .ready, results: 4),
                                                        notes: [ProjectNote(n: 1, text: "N"), ProjectNote(n: 2, text: "M")]))
         let page = story.page(ProjectSamples.log(AgentChatPage(rev: "r", items: [said(1, "Working.", 1), said(2, "And?", 2, by: .user), said(3, "It is ready.", 3)])))
-        XCTAssertEqual(page.lastMessage, "prose.3.0")
+        XCTAssertEqual(page.opening, "item.2")
+        let later = story.page(ProjectSamples.log(AgentChatPage(rev: "r", items: [said(1, "And?", 1, by: .user), said(2, "Working.", 2), said(3, "It is ready.", 3)])))
+        XCTAssertEqual(later.opening, "prose.3.0", "the question is far above")
         XCTAssertEqual(page.rows.last, .project(.foot(results: 4, notes: 2)))
         XCTAssertEqual(projectRows(page.rows).last?.words, "4 results, 2 notes")
+        var beside = story
+        beside.hasColumn = true
+        XCTAssertEqual(projectRows(beside.page(AgentChatLog()).rows), projectRows(page.rows).filter { $0.id != "foot" }, "they stand beside the conversation")
     }
 
-    /// Catches a question that cannot be reached with the largest text, where the page opens at the last message.
-    func testWithTheLargestTextTheLineAndTheQuestionAreRows() {
+    /// Catches a question that cannot be reached with the largest text, and a row between a question and its answer.
+    func testWithTheLargestTextWhatWaitsIsTheLastRow() {
         let made = rows([said(1, "Working.", 1), said(2, "And?", 2, by: .user), said(3, "Keep the blog?", 3)]) { $0.hasAllInText = true }
-        XCTAssertEqual(made.map(\.id), ["prose.1.0", "item.2", "project.line", "prose.3.0", "project.ask"])
+        XCTAssertEqual(made.map(\.id), ["prose.1.0", "item.2", "prose.3.0", "project.ask"])
     }
 
     func testMoreSpaceWhereAnotherOneSpeaks() {

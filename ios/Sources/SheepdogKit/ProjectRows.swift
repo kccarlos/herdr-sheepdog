@@ -41,9 +41,9 @@ public enum ProjectRow: Equatable, Identifiable, Sendable {
     case leadWorks
     /// The end of a project that is ready.
     case foot(results: Int, notes: Int)
-    /// With the largest text, the line under the title and what waits for the owner scroll with the
-    /// conversation: every answer can be reached.
-    case line, ask
+    /// With the largest text, what waits for the owner scrolls with the conversation: every answer can be
+    /// reached.
+    case ask
 
     public var id: String {
         switch self {
@@ -56,7 +56,6 @@ public enum ProjectRow: Equatable, Identifiable, Sendable {
         case .youCanLeave: "leave"
         case .leadWorks: "works"
         case .foot: "foot"
-        case .line: "line"
         case .ask: "ask"
         }
     }
@@ -64,7 +63,7 @@ public enum ProjectRow: Equatable, Identifiable, Sendable {
     /// Something happened, not a label around it.
     var isContent: Bool {
         switch self {
-        case .youCanLeave, .leadWorks, .foot, .held, .line, .ask: false
+        case .youCanLeave, .leadWorks, .foot, .held, .ask: false
         default: true
         }
     }
@@ -93,7 +92,7 @@ public enum ProjectRow: Equatable, Identifiable, Sendable {
         case .youCanLeave: "You can leave."
         case .leadWorks: "The lead is working"
         case let .foot(results, notes): Self.footWords(results: results, notes: notes)
-        case .line, .ask: ""
+        case .ask: ""
         }
     }
 
@@ -120,18 +119,21 @@ public struct ProjectStory: Equatable, Sendable {
     public var detail: ProjectDetail
     public var held: HeldMessage?
     public var unsent: [ProjectUnsent]
-    /// The largest text: the line and the question are rows.
+    /// The largest text: the question is a row.
     public var hasAllInText: Bool
+    /// The results and notes stand beside the conversation: no way to them at its end.
+    public var hasColumn: Bool
     /// What this device did with the cards, by their number.
     public var cards: [Int64: ProjectCardState]
     /// Nothing can be sent from here now: the cards start nothing.
     public var isShut: Bool
 
-    public init(detail: ProjectDetail, held: HeldMessage? = nil, unsent: [ProjectUnsent] = [], hasAllInText: Bool = false,
+    public init(detail: ProjectDetail, held: HeldMessage? = nil, unsent: [ProjectUnsent] = [], hasAllInText: Bool = false, hasColumn: Bool = false,
                 cards: [Int64: ProjectCardState] = [:], isShut: Bool = false) {
         self.cards = cards
         self.isShut = isShut
         self.hasAllInText = hasAllInText
+        self.hasColumn = hasColumn
         self.detail = detail
         self.held = held
         self.unsent = unsent
@@ -253,10 +255,19 @@ public struct ProjectStory: Equatable, Sendable {
             return open
         }
 
-        /// The first row of the lead's last message: a project that is ready opens there.
-        public var lastMessage: String? {
-            guard case let .prose(_, item, _, _, _)? = rows.last(where: { if case .prose = $0 { true } else { false } }) else { return nil }
-            return rows.first { if case let .prose(_, other, _, _, _) = $0 { other.id == item.id } else { false } }?.id
+        /// Where a project that is ready opens: the owner's words that the lead's last message answers, or
+        /// that message, when it is not the first one after them.
+        public var opening: String? {
+            guard case let .prose(_, item, _, _, _)? = rows.last(where: { if case .prose = $0 { true } else { false } }),
+                  let answer = rows.firstIndex(where: { if case let .prose(_, other, _, _, _) = $0 { other.id == item.id } else { false } }) else { return nil }
+            let before = rows[..<answer].last { row in
+                switch row {
+                case .user, .prose: true
+                default: false
+                }
+            }
+            if case .user? = before { return before?.id }
+            return rows[answer].id
         }
     }
 
@@ -347,14 +358,12 @@ public struct ProjectStory: Equatable, Sendable {
         if let held { page.rows.append(.project(.held(held))) }
         if isFirstMinute, head.hold == .none, head.lead.state != .gone { page.rows.append(.project(.youCanLeave)) }
         if head.lead.state == .working, head.hold == .none, log.isLoaded, !isFirstMinute { page.rows.append(.project(.leadWorks)) }
-        if head.isReady, head.results > 0 || !detail.notes.isEmpty {
+        // Beside a card with its own button it would be a second one.
+        let isCardOpen = page.rows.contains { if case let .project(.suggested(row)) = $0 { row.start != nil } else { false } }
+        if head.isReady, !hasColumn, !isCardOpen, head.results > 0 || !detail.notes.isEmpty {
             page.rows.append(.project(.foot(results: head.results, notes: detail.notes.count)))
         }
-        if hasAllInText {
-            // Right over the last message, where the page opens.
-            page.rows.insert(.project(.line), at: page.lastMessage.flatMap { id in page.rows.firstIndex { $0.id == id } } ?? page.rows.endIndex)
-            page.rows.append(.project(.ask))
-        }
+        if hasAllInText { page.rows.append(.project(.ask)) }
         page.measure()
         return page
     }
@@ -441,6 +450,8 @@ private struct EventRows {
                 rows.append(.aside(n: event.n, say: event.say))
                 continue
             }
+            // Its result is a card below, with the same name.
+            if thread.result != nil, !thread.status.isOpen, lastReturn[event.run] != nil { continue }
             if case .live(let id, var live)? = rows.last {
                 live.threads.append(thread)
                 rows[rows.count - 1] = .live(id: id, live)

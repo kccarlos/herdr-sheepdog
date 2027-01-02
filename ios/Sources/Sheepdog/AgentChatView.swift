@@ -58,8 +58,9 @@ struct AgentChatView: View {
                     nothing
                 } else {
                     AgentChatList(rows: chat.rows, chat: chat, agent: agent, top: offlineHeight) { viewed = $0 }
+                    if isProject { fade }
                     // While something is looked for it would cover the place.
-                    if chat.offersLatest, !chat.find.isOpen { latest }
+                    if chat.offersLatest, !chat.find.isOpen { if isProject { arrow } else { latest } }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -149,12 +150,41 @@ struct AgentChatView: View {
 
     // MARK: - Over and under the rows
 
+    /// The rows end softly over the field.
+    private var fade: some View {
+        LinearGradient(colors: [Theme.surface.opacity(0), Theme.surface], startPoint: .top, endPoint: .bottom)
+            .frame(height: 16)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
+    /// To the newest words of a project: one round sign, which covers less than words would.
+    private var arrow: some View {
+        Button {
+            chat.closed()
+            chat.toLatest()
+        } label: {
+            Image(systemName: "arrow.down")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(Theme.ink)
+                .frame(width: 44, height: 44)
+                .background(Theme.card, in: Circle())
+                .overlay(Circle().strokeBorder(Theme.outline))
+                .overlay(alignment: .topTrailing) { if chat.hasNews { Circle().fill(Color.accentColor).frame(width: 10, height: 10) } }
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .padding(12)
+        .accessibilityLabel(chat.hasNews ? "Latest, new messages" : "Latest")
+        .accessibilityIdentifier("agentChat.latest")
+    }
+
     /// The terminal's own Latest, with a dot when something came meanwhile.
     private var latest: some View {
         Button { chat.toLatest() } label: {
             HStack(spacing: 6) {
                 if chat.hasNews { Circle().fill(Color.accentColor).frame(width: 8, height: 8) }
-                Label(isProject ? "Jump to latest" : "Latest", systemImage: "arrow.down")
+                Label("Latest", systemImage: "arrow.down")
             }
             .font(.footnote.weight(.semibold))
             .padding(.horizontal, 12)
