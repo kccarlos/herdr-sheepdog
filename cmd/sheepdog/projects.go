@@ -29,11 +29,13 @@ func printProjectsUsage(w io.Writer) {
 
 Says which of your projects needs you, and where each stands. With a name, or a
 part of it (sheepdog projects garden), it shows one: its open question, its
-threads and its folder. open shows its page in your browser, where you can answer.
+threads, the threads its lead suggests and its folder. It starts none. open
+shows its page in your browser, where you can answer.
 
 --plain prints one line for each, as in a pipe, with tabs between: the kind
 (needs_you, gone, failed, stopped, held, working, ready), the name, the line,
-and the question or the sentence. --json prints the whole record.
+and the question or the sentence; under one project also "suggested", a title
+and its line. --json prints the whole record.
 Exit status: 0 shown, 3 sheepdog is not running, 1 error.`)
 }
 
@@ -427,8 +429,38 @@ func (v projectsView) which(words string, found, all []projects.Head) {
 	}
 }
 
-// one shows a project: its questions, or its line and where it stands. called is
-// its name in a command.
+// suggested are the threads the owner can still start, which are on the one
+// card that is not old: for each its title and what it is for, or why its last
+// start did not go.
+func suggested(p projects.View) [][2]string {
+	var rows [][2]string
+	for _, card := range p.Suggestions {
+		for _, it := range card.Items {
+			if card.Old || it.Run != "" {
+				continue
+			}
+			line := it.Line
+			if it.Failed != nil {
+				line = "Did not start. " + it.Failed.Why // as on the card
+			}
+			rows = append(rows, [2]string{it.Title, line})
+		}
+	}
+	return rows
+}
+
+// offer draws the suggested threads, with no line between them.
+func (v projectsView) offer(rows [][2]string) {
+	for _, r := range rows { // one by one: Rows parts rows that have two lines
+		v.o.Rows([]style.Row{{Sign: style.Skip, Name: r[0], More: r[1], Strong: true}})
+	}
+	if len(rows) > 0 {
+		v.o.Gap()
+	}
+}
+
+// one shows a project: its questions, or its line and where it stands, and the
+// threads it suggests. called is its name in a command.
 func (v projectsView) one(p projects.View, called string) {
 	need := p.LineKind == projects.LineNeedsYou
 	var open []projects.OpenDecision
@@ -452,6 +484,7 @@ func (v projectsView) one(p projects.View, called string) {
 	} else if p.Unreadable {
 		facts = nil
 	}
+	offered := suggested(p)
 	if !v.o.Styled {
 		v.row(p.Head)
 		for _, d := range open {
@@ -466,6 +499,9 @@ func (v projectsView) one(p projects.View, called string) {
 		for _, f := range facts {
 			v.tabs(f[0], f[1])
 		}
+		for _, r := range offered {
+			v.tabs("suggested", r[0], r[1])
+		}
 		return
 	}
 	v.o.Column = 14
@@ -473,6 +509,7 @@ func (v projectsView) one(p projects.View, called string) {
 		v.o.Title(p.Name)
 		v.o.Rows([]style.Row{{Sign: projectSign(p.Head, v.now), Name: p.Line, More: projectSentence(p.Head)}})
 		v.o.Gap()
+		v.offer(offered)
 		v.o.Pairs(facts)
 		if p.Archived || p.Unreadable {
 			return
@@ -480,7 +517,7 @@ func (v projectsView) one(p projects.View, called string) {
 		v.o.Gap()
 		if p.NotStarted {
 			v.o.Say("Nothing runs yet. Your first message on its page starts the lead:")
-		} else if p.Suggested > 0 {
+		} else if len(offered) > 0 || p.Suggested > 0 { // an older daemon has only the number
 			v.o.Say("Read and start them on its page:")
 		}
 		v.o.Next("sheepdog projects open " + called + v.flags)
@@ -511,10 +548,16 @@ func (v projectsView) one(p projects.View, called string) {
 			v.o.Gap()
 		}
 	}
+	v.offer(offered)
 	v.o.Pairs(facts)
 	v.o.Gap()
 	v.o.Say("Answer on its page, on your phone or " + where + ":")
 	v.o.Next("sheepdog projects open " + called + v.flags)
+	if len(offered) > 0 {
+		v.o.Gap()
+		v.o.Say("Read and start them on its page:")
+		v.o.Next("sheepdog projects open " + called + v.flags)
+	}
 }
 
 // open shows a page in the browser as `sheepdog open` does. The address stands

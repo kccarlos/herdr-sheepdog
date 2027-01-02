@@ -166,6 +166,161 @@ func TestProjectsOne(t *testing.T) {
   ✓  Ready · 3 threads suggested
      Theme is in.
 
+  -  Redirect the old addresses
+     Links from other sites go on working after the move.
+  -  Repair the two dead links
+     The old shop and the old map lead nowhere now.
+  -  Make the pictures smaller
+     The home page opens in half the time.
+
+  folder      /Users/me/garden
+
+  Read and start them on its page:
+  → sheepdog projects open garden
+`
+	if got := drawn(80, true, func(v projectsView) { v.one(p, "garden") }); got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+}
+
+// suggesting is a project with an old card and the card of now.
+func suggesting() projects.View {
+	p := projects.View{Head: projectHead("p5", "Garden site", projects.LineReady, "Ready · 3 threads suggested", "All 11 pages use the new theme.")}
+	p.Folder, p.Suggested, p.LastAt = "/Users/me/garden", 3, today
+	p.Suggestions = []projects.CardView{
+		{N: 1, Old: true, Items: []projects.SuggestionView{{ID: "s1", Title: "Check the links", Line: "Lists dead links."}}},
+		{N: 2, Items: []projects.SuggestionView{
+			{ID: "s4", Title: "Redirect the old addresses", Line: "14 blog addresses changed."},
+			{ID: "s5", Title: "Repair the two dead links", Line: "Two links are dead.",
+				Failed: &projects.StartFailed{Why: "The folder has no commit yet."}},
+			{ID: "s6", Title: "Make the pictures smaller", Line: "The start page loads 9 MB."},
+		}},
+	}
+	return p
+}
+
+// The open suggestions must be named, with why one did not start, and none of
+// an old card, whose rows can no longer be started.
+func TestProjectsSuggestions(t *testing.T) {
+	p := suggesting()
+	want := `▐•▾•▌ Garden site
+
+  ✓  Ready · 3 threads suggested
+     All 11 pages use the new theme.
+
+  -  Redirect the old addresses
+     14 blog addresses changed.
+  -  Repair the two dead links
+     Did not start. The folder has no commit yet.
+  -  Make the pictures smaller
+     The start page loads 9 MB.
+
+  folder      /Users/me/garden
+
+  Read and start them on its page:
+  → sheepdog projects open garden
+`
+	if got := drawn(80, true, func(v projectsView) { v.one(p, "garden") }); got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+	plain := "ready\tGarden site\tReady · 3 threads suggested\tAll 11 pages use the new theme.\n" +
+		"folder\t/Users/me/garden\n" +
+		"suggested\tRedirect the old addresses\t14 blog addresses changed.\n" +
+		"suggested\tRepair the two dead links\tDid not start. The folder has no commit yet.\n" +
+		"suggested\tMake the pictures smaller\tThe start page loads 9 MB.\n"
+	var b bytes.Buffer
+	projectsView{out: &b, now: today}.one(p, "garden")
+	if got := b.String(); got != plain {
+		t.Errorf("plain:\n%q\nwant\n%q", got, plain)
+	}
+	// Without colours no code is sent; without UTF-8 the signs are ASCII.
+	if got := drawn(80, false, func(v projectsView) { v.one(p, "garden") }); strings.Contains(got, "\x1b") ||
+		!strings.Contains(got, "  -   Redirect the old addresses\n      14 blog addresses changed.\n") {
+		t.Errorf("without colours and UTF-8:\n%q", got)
+	}
+	// An old card alone offers nothing.
+	p.Suggestions, p.Suggested = p.Suggestions[:1], 0
+	if got := drawn(80, true, func(v projectsView) { v.one(p, "garden") }); strings.Contains(got, "Check the links") || strings.Contains(got, "Read and start") {
+		t.Errorf("an old card:\n%s", got)
+	}
+}
+
+// While two of three work, the project counts no suggestion, yet the third can
+// still be started.
+func TestProjectsSuggestionsPartlyStarted(t *testing.T) {
+	p := suggesting()
+	p.Suggested, p.LineKind, p.Line = 0, projects.LineWorking, "2 working · 1 returned"
+	p.Suggestions[1].Items[0].Run, p.Suggestions[1].Items[1].Run = "t3", "t4"
+	got := drawn(80, true, func(v projectsView) { v.one(p, "garden") })
+	if !strings.Contains(got, "\n\n  -  Make the pictures smaller\n     The start page loads 9 MB.\n\n  folder") ||
+		strings.Contains(got, "Redirect") || strings.Contains(got, "Repair") ||
+		!strings.HasSuffix(got, "  Read and start them on its page:\n  → sheepdog projects open garden\n") {
+		t.Errorf("two of three started:\n%s", got)
+	}
+}
+
+// A question must not hide what can be started.
+func TestProjectsSuggestionsBelowAQuestion(t *testing.T) {
+	p := suggesting()
+	p.Head = asking("p5", "Garden site", "Keep the old blog, or drop it?")
+	p.Folder = "/Users/me/garden"
+	p.Decisions = []projects.OpenDecision{{N: 1, Text: p.OpenDecision.Text, Options: []string{"Keep it"}}}
+	got := drawn(80, true, func(v projectsView) { v.one(p, "garden") })
+	const end = `  answers     Keep it
+
+  -  Redirect the old addresses
+     14 blog addresses changed.
+  -  Repair the two dead links
+     Did not start. The folder has no commit yet.
+  -  Make the pictures smaller
+     The start page loads 9 MB.
+
+  threads     none
+  folder      /Users/me/garden
+
+  Answer on its page, on your phone or in the lead’s terminal:
+  → sheepdog projects open garden
+
+  Read and start them on its page:
+  → sheepdog projects open garden
+`
+	if !strings.HasSuffix(got, end) {
+		t.Errorf("got\n%s\nwant it to end\n%s", got, end)
+	}
+	var b bytes.Buffer
+	projectsView{out: &b, now: today}.one(p, "garden")
+	if got := b.String(); !strings.Contains(got, "folder\t/Users/me/garden\nsuggested\tRedirect") {
+		t.Errorf("plain:\n%q", got)
+	}
+}
+
+// Wide characters take two columns: a title must wrap by columns, not letters,
+// and go on below its own start.
+func TestProjectsSuggestionsWideTitles(t *testing.T) {
+	p := suggesting()
+	long := strings.TrimSpace(strings.Repeat("整理家庭相册 ", 8)) // 55 letters, 103 columns
+	p.Suggestions[1].Items = []projects.SuggestionView{{ID: "s4", Title: long, Line: long}}
+	got := drawn(80, true, func(v projectsView) { v.one(p, "garden") })
+	const a, b = "整理家庭相册 整理家庭相册 整理家庭相册 整理家庭相册 整理家庭相册", "整理家庭相册 整理家庭相册 整理家庭相册"
+	if want := "  -  " + a + "\n     " + b + "\n     " + a + "\n     " + b + "\n"; !strings.Contains(got, want) {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+	for _, line := range strings.Split(got, "\n") {
+		if style.Cells(line) > 80 {
+			t.Errorf("wider than the window: %q", line)
+		}
+	}
+}
+
+// An older daemon sends the number only: what was printed then stays.
+func TestProjectsSuggestionsOlderDaemon(t *testing.T) {
+	p := suggesting()
+	p.Suggestions = nil
+	want := `▐•▾•▌ Garden site
+
+  ✓  Ready · 3 threads suggested
+     All 11 pages use the new theme.
+
   folder      /Users/me/garden
 
   Read and start them on its page:
@@ -205,16 +360,21 @@ func TestProjectsCleanWhatAgentsWrote(t *testing.T) {
 	h.Line = evil
 	p := projects.View{Head: h, Decisions: []projects.OpenDecision{{Text: evil, Reason: evil, Options: []string{evil}}}}
 	p.Folder = evil
+	p.Suggestions = []projects.CardView{{Items: []projects.SuggestionView{
+		{Title: "T" + evil + "\u202e", Line: evil},
+		{Title: "F" + evil, Failed: &projects.StartFailed{Why: "W" + evil}},
+	}}}
 	l := projects.List{Projects: []projects.Head{h}}
 	show := func(v projectsView) { v.list(l); v.one(p, "p1"); v.which(evil, nil, l.Projects); v.failed(evil, "") }
 	var b, e bytes.Buffer
 	show(projectsView{o: style.On(&b, 80, false, true), e: style.On(&e, 80, false, true), out: &b, errw: &e})
-	if got := b.String() + e.String(); strings.ContainsAny(got, "\x1b\x07\t") || !strings.Contains(got, "家庭a[2J b c") {
+	if got := b.String() + e.String(); strings.ContainsAny(got, "\x1b\x07\t\u202e") || !strings.Contains(got, "家庭a[2J b c") ||
+		!strings.Contains(got, "-  Ta[2J b c\n") || !strings.Contains(got, "Did not start. Wa[2J b c\n") {
 		t.Errorf("styled: %q", got)
 	}
 	b.Reset()
 	show(projectsView{out: &b, errw: &b})
-	if got := b.String(); strings.ContainsAny(got, "\x1b\x07") || !strings.HasPrefix(got, "needs_you\t家庭a[2J b c\ta[2J b c\ta[2J b c\nneeds_you\t") {
+	if got := b.String(); strings.ContainsAny(got, "\x1b\x07\u202e") || !strings.Contains(got, "\nsuggested\tTa[2J b c\ta[2J b c\n") || !strings.HasPrefix(got, "needs_you\t家庭a[2J b c\ta[2J b c\ta[2J b c\nneeds_you\t") {
 		t.Errorf("plain: %q", got)
 	}
 }
@@ -271,7 +431,7 @@ func TestProjectsCommand(t *testing.T) {
 		}
 	}
 	mux.HandleFunc("GET /api/projects", func(w http.ResponseWriter, r *http.Request) { answer(list)(w, r) })
-	mux.HandleFunc("GET /api/projects/p3k9", answer(view))
+	mux.HandleFunc("GET /api/projects/p3k9", func(w http.ResponseWriter, r *http.Request) { answer(view)(w, r) })
 	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", port))
 	if err != nil {
 		t.Fatal(err)
@@ -324,7 +484,9 @@ func TestProjectsCommand(t *testing.T) {
 		t.Errorf("--json: exit %d\n%s", code, out)
 	}
 	var one projects.View
-	if code, out, _ := runCLI("projects", "site", "--json", "--config", cfg); code != 0 || json.Unmarshal([]byte(out), &one) != nil || one.Goal != view.Goal {
+	view = projectSample[projects.View](t, "view-suggested.json") // with suggestions
+	sent, _ := json.MarshalIndent(view, "", "  ")
+	if code, out, _ := runCLI("projects", "site", "--json", "--config", cfg); code != 0 || out != string(sent)+"\n" || json.Unmarshal([]byte(out), &one) != nil || one.Goal != view.Goal {
 		t.Errorf("one --json: exit %d\n%s", code, out)
 	}
 
