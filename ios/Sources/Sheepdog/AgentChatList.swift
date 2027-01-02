@@ -136,7 +136,10 @@ final class AgentChatListController: UIViewController, UICollectionViewDelegate 
     private var rows: [String: AgentChatRow] = [:]
 
     /// The list stays at its end as the chat grows. Only the reader changes it.
-    private(set) var follows = true
+    private(set) var follows = true {
+        // The reader moved: from now on the end is the end.
+        didSet { if !follows { chat.closed() } }
+    }
     private var saidAtEnd = true
     /// The offset is being moved here, not by the reader.
     private var isAdjusting = false
@@ -293,14 +296,10 @@ final class AgentChatListController: UIViewController, UICollectionViewDelegate 
     private var isMoving: Bool { list.isTracking || list.isDragging || list.isDecelerating }
     private var endOffset: CGFloat { max(0, list.contentSize.height + list.contentInset.bottom - list.bounds.height) }
 
-    /// Room under the last rows while `topRow` is to stand at the top and too little follows it. It goes
-    /// as more comes.
-    private func makeRoom() {
-        var room: CGFloat = 0
-        if let top = chat.topRow, let path = source.indexPath(for: top), let row = list.layoutAttributesForItem(at: path)?.frame {
-            room = max(0, list.bounds.height - (list.contentSize.height - row.minY))
-        }
-        if abs(room - list.contentInset.bottom) > 0.5 { list.contentInset.bottom = room }
+    /// Where the list stands while it follows: at its end, but never past `topRow`.
+    private var restOffset: CGFloat {
+        guard let top = chat.topRow, let path = source.indexPath(for: top), let row = list.layoutAttributesForItem(at: path)?.frame else { return endOffset }
+        return min(endOffset, max(0, row.minY - 4))
     }
     private var distanceToEnd: CGFloat { endOffset - list.contentOffset.y }
 
@@ -335,14 +334,13 @@ final class AgentChatListController: UIViewController, UICollectionViewDelegate 
         }
     }
 
-    /// To the end, and still there once the rows that came into view have their real heights.
+    /// To the end, or to `topRow`, and still there once the rows that came into view have their real heights.
     private func goToEnd() {
         adjusting {
             for _ in 0 ..< 8 {
-                makeRoom()
-                list.setContentOffset(CGPoint(x: 0, y: endOffset), animated: false)
+                list.setContentOffset(CGPoint(x: 0, y: restOffset), animated: false)
                 list.layoutIfNeeded()
-                if abs(distanceToEnd) <= 0.5 { return }
+                if abs(restOffset - list.contentOffset.y) <= 0.5 { return }
             }
         }
     }
@@ -360,10 +358,7 @@ final class AgentChatListController: UIViewController, UICollectionViewDelegate 
     private func laidOut() {
         guard !isAdjusting, !ids.isEmpty, list.bounds.height > 0 else { return }
         if follows {
-            if !isMoving {
-                adjusting { makeRoom() }
-                if abs(distanceToEnd) > 0.5 { goToEnd() }
-            }
+            if !isMoving, abs(restOffset - list.contentOffset.y) > 0.5 { goToEnd() }
         } else if let place = placeBeforeNewWidth {
             restore(place)
         } else if found != nil, glide == nil, standsAnew || abs(settled.bounds - list.bounds.height) > 0.5 {

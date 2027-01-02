@@ -57,12 +57,11 @@ struct ProjectSheetFrame<Content: View, Foot: View>: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.trailing, textSize.isAccessibilitySize ? 0 : 44)
-                    .padding(.top, textSize.isAccessibilitySize ? 40 : 0)
                     .accessibilityAddTraits(.isHeader)
                 content()
             }
             .padding(.horizontal, 20)
-            .padding(.top, 24)
+            .padding(.top, textSize.isAccessibilitySize ? 8 : 24)
             .padding(.bottom, 24)
             .frame(maxWidth: .infinity, alignment: .leading)
             if textSize.isAccessibilitySize { foot() }
@@ -73,33 +72,42 @@ struct ProjectSheetFrame<Content: View, Foot: View>: View {
             // With large text it would cover half of the sheet: there it is the end of the text.
             if !textSize.isAccessibilitySize { foot() }
         }
-        .overlay(alignment: .topTrailing) {
-            Button { dismiss() } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(Theme.ink)
-                    .frame(width: 30, height: 30)
-                    .background(Theme.fill, in: Circle())
-                    .frame(width: 44, height: 44)
-                    .contentShape(Circle())
+        // Large words would run under the ✕ and the handle: they end at a strip of its own.
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if textSize.isAccessibilitySize {
+                close.padding(.top, 8).frame(maxWidth: .infinity, minHeight: 56, alignment: .trailing).background(Theme.surface)
             }
-            .buttonStyle(.plain)
-            .keyboardShortcut(.cancelAction)
-            .padding(.top, 16)
-            .padding(.trailing, 10)
-            .accessibilityLabel("Close this view")
-            .accessibilityIdentifier("project.sheet.close")
         }
+        .overlay(alignment: .topTrailing) { if !textSize.isAccessibilitySize { close.padding(.top, 16) } }
         .tint(Theme.primaryText)
         .presentationDragIndicator(.visible)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(id)
+    }
+
+    private var close: some View {
+        Button { dismiss() } label: {
+            Image(systemName: "xmark")
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(Theme.ink)
+                .frame(width: 30, height: 30)
+                .background(Theme.fill, in: Circle())
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .keyboardShortcut(.cancelAction)
+        .padding(.trailing, 10)
+        .accessibilityLabel("Close this view")
+        .accessibilityIdentifier("project.sheet.close")
     }
 }
 
 /// The buttons of a project's sheet, and the sentence over them that says why.
 struct ProjectSheetFoot<Buttons: View>: View {
     var note: String?
+    /// It says that something failed.
+    var isBad = false
     @ViewBuilder let buttons: () -> Buttons
 
     var body: some View {
@@ -107,7 +115,7 @@ struct ProjectSheetFoot<Buttons: View>: View {
             if let note {
                 Text(note)
                     .font(.subheadline)
-                    .foregroundStyle(Theme.muted)
+                    .foregroundStyle(isBad ? Theme.danger : Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("project.sheet.note")
             }
@@ -138,6 +146,9 @@ struct ProjectThreadSheet: View {
     @State private var file: ChatFile?
     /// Its computer can show files.
     @State private var hasFiles = false
+    /// It can take the place of its suggestion, with Stop where "Start this one" was.
+    @State private var settling = Settling()
+    @Environment(\.dynamicTypeSize) private var textSize
 
     private var thread: ProjectThread? { page.detail?.thread(threadID) }
 
@@ -296,12 +307,16 @@ struct ProjectThreadSheet: View {
                 ForEach(result.paths, id: \.self) { path in
                     let isMissing = result.isMissing(path)
                     Button { file = ChatFile(path: path) } label: {
+                        let missing = Text("not found").font(.footnote).foregroundStyle(Theme.danger)
                         HStack(spacing: 10) {
                             Image(systemName: "doc").font(.subheadline)
-                            Text(path).font(.subheadline).multilineTextAlignment(.leading)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(path).font(.subheadline).multilineTextAlignment(.leading)
+                                if isMissing, textSize.isAccessibilitySize { missing }
+                            }
                             Spacer(minLength: 8)
                             if isMissing {
-                                Text("not found").font(.footnote).foregroundStyle(Theme.danger)
+                                if !textSize.isAccessibilitySize { missing }
                             } else if canOpenFiles {
                                 Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.chevron)
                             }
@@ -314,13 +329,6 @@ struct ProjectThreadSheet: View {
                     .disabled(isMissing || !canOpenFiles)
                     .accessibilityElement(children: .combine)
                 }
-            }
-        }
-        if let git = result.git {
-            ProjectSection(title: "In its copy") {
-                text(git.commits == 1 ? "1 commit" : "\(git.commits) commits")
-                if git.uncommitted { text("Some changes are not committed.") }
-                if !git.outside.isEmpty { text("Also changed: \(git.outside.joined(separator: ", "))") }
             }
         }
     }
@@ -338,12 +346,20 @@ struct ProjectThreadSheet: View {
     }
 
     @ViewBuilder private func copy(_ thread: ProjectThread) -> some View {
-        if !thread.branch.isEmpty {
-            ProjectSection(title: "Works on its own copy") {
-                Label(thread.branch, systemImage: "arrow.triangle.branch")
-                    .font(.footnote.monospaced())
-                    .foregroundStyle(Theme.muted)
-                    .textSelection(.enabled)
+        let git = thread.result?.git
+        if !thread.branch.isEmpty || git != nil {
+            ProjectSection(title: thread.status.isOpen ? "Works on its own copy" : "Its own copy") {
+                if !thread.branch.isEmpty {
+                    Label(thread.branch, systemImage: "arrow.triangle.branch")
+                        .font(.footnote.monospaced())
+                        .foregroundStyle(Theme.muted)
+                        .textSelection(.enabled)
+                }
+                if let git {
+                    text(git.commits == 1 ? "1 commit" : "\(git.commits) commits")
+                    if git.uncommitted { text("Some changes are not committed.") }
+                    if !git.outside.isEmpty { text("Also changed: \(git.outside.joined(separator: ", "))") }
+                }
             }
         }
     }
@@ -365,14 +381,21 @@ struct ProjectThreadSheet: View {
     // MARK: - Buttons
 
     private func buttons(_ thread: ProjectThread) -> some View {
-        ProjectSheetFoot(note: thread.endNote) {
-            // Each in one line: beside each other, or where that is too wide below each other.
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) { pills(thread) }
-                VStack(spacing: 8) { pills(thread) }
+        // Ended, and its agent is gone: there is nothing to open any more.
+        let isClosed = !thread.status.isOpen && agent == nil && !page.isShut
+        let mark = SettleMark(id: thread.id)
+        return ProjectSheetFoot(note: [thread.endNote, isClosed ? "Its terminal is closed." : nil].compactMap { $0 }.joined(separator: " ").trimmedOrNil) {
+            if !isClosed {
+                // Each in one line: beside each other, or where that is too wide below each other.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { pills(thread) }
+                    VStack(spacing: 8) { pills(thread) }
+                }
+                .buttonStyle(ProjectPillStyle(isTight: true))
             }
-            .buttonStyle(ProjectPillStyle(isTight: true))
         }
+        .allowsHitTesting(!settling.waits(for: mark))
+        .settles(mark, $settling)
     }
 
     private func pills(_ thread: ProjectThread) -> some View {

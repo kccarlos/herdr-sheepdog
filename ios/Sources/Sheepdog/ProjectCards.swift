@@ -181,17 +181,31 @@ struct ProjectDecisionCard: View {
     }
 
     private var ways: some View {
-        HStack {
-            if let writeOwn {
-                ProjectTextButton(call == nil ? "Say something else" : "Write something else", action: writeOwn).accessibilityIdentifier("project.decision.\(decision.n).else")
+        ViewThatFits(in: .horizontal) {
+            HStack {
+                elseButton
+                Spacer(minLength: 12)
+                dismissButton
             }
-            Spacer(minLength: 12)
-            if let dismiss {
-                ProjectTextButton("Dismiss", color: Theme.muted, action: dismiss).accessibilityIdentifier("project.decision.\(decision.n).dismiss")
+            VStack(alignment: .leading, spacing: 0) {
+                elseButton
+                dismissButton
             }
         }
         .padding(.bottom, -8)
         .disabled(mine != nil || answersWait)
+    }
+
+    @ViewBuilder private var elseButton: some View {
+        if let writeOwn {
+            ProjectTextButton(call == nil ? "Say something else" : "Write something else", action: writeOwn).accessibilityIdentifier("project.decision.\(decision.n).else")
+        }
+    }
+
+    @ViewBuilder private var dismissButton: some View {
+        if let dismiss {
+            ProjectTextButton("Dismiss", color: Theme.muted, action: dismiss).accessibilityIdentifier("project.decision.\(decision.n).dismiss")
+        }
     }
 }
 

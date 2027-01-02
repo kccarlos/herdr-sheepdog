@@ -92,9 +92,10 @@ final class AgentChatController {
     }
     /// What the rows of a project do (`ProjectRowView`).
     @ObservationIgnored var projectActions: ProjectRowActions?
-    /// A project that is ready opens at the lead's last message, at the top of the screen.
-    @ObservationIgnored var opensAtLastMessage = false
-    /// That message's first row, once it is known.
+    /// A project's page can open higher than its end.
+    enum OpeningPlace { case answer, question }
+    @ObservationIgnored private var opening: OpeningPlace?
+    /// The row there, once it is known: the list follows its end only as far as this row is in sight.
     @ObservationIgnored private(set) var topRow: String?
 
     /// Find in this chat (`AgentChatController+Find.swift`).
@@ -317,7 +318,7 @@ final class AgentChatController {
 
     func redraw() {
         if isProject { page = story?.page(log, words: words, open: open) ?? .init() }
-        if opensAtLastMessage, log.isLoaded, topRow == nil { topRow = story?.hasAllInText == true ? "project.line" : page.lastMessage }
+        if let opening, log.isLoaded, topRow == nil { topRow = row(opening) }
         let next = if let away {
             AgentChatRow.rows(away.log, words: words, open: open)
         } else {
@@ -359,9 +360,27 @@ final class AgentChatController {
     /// The space over a row of a project; nil in an agent's chat, whose rows have their own.
     func gap(over row: String) -> CGFloat? { !isProject ? nil : page.gap(over: row).map { CGFloat($0) } }
 
-    /// The page is left: the next time it opens at its end, as every chat.
+    private func row(_ place: OpeningPlace) -> String? {
+        switch place {
+        case .answer: page.opening
+        case .question: page.rows.last { $0.id == "project.ask" }?.id
+        }
+    }
+
+    func opens(at place: OpeningPlace) { opening = place }
+
+    /// To this place, on a page that is open.
+    func show(_ place: OpeningPlace) {
+        guard let row = row(place) else { return }
+        closed()
+        toLatest()
+        topRow = row
+        list?.scrollToEnd()
+    }
+
+    /// The list stands at its end again: the reader moved, or wrote, or left the page.
     func closed() {
-        opensAtLastMessage = false
+        opening = nil
         topRow = nil
     }
 
@@ -371,6 +390,7 @@ final class AgentChatController {
     /// The words go out now; `sent` says how it went.
     func willSend(_ text: String) -> Int {
         let id = log.send(text, working: isWorking)
+        closed()
         redraw()
         toLatest()
         return id

@@ -23,7 +23,6 @@ struct ProjectRowActions {
     var promise: () -> PushCoordinator.Promise = { .cannot }
     var turnOn: () -> Void = {}
     /// With the largest text.
-    var line: () -> AnyView = { AnyView(EmptyView()) }
     var ask: () -> AnyView = { AnyView(EmptyView()) }
 }
 
@@ -36,6 +35,8 @@ struct ProjectRowView: View {
     let toggle: () -> Void
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// From the line of small text up to the middle of its letters.
+    @ScaledMetric(relativeTo: .footnote) private var middle: CGFloat = 4.5
 
     var body: some View {
         if hasButtons {
@@ -48,7 +49,7 @@ struct ProjectRowView: View {
 
     private var hasButtons: Bool {
         switch row {
-        case .asked, .stuck, .failed, .quiet, .held, .unsent, .youCanLeave, .line, .ask, .live, .suggested: true
+        case .asked, .stuck, .failed, .quiet, .held, .unsent, .youCanLeave, .ask, .live, .suggested: true
         default: false
         }
     }
@@ -70,10 +71,10 @@ struct ProjectRowView: View {
             }
         case let .result(_, thread):
             ProjectResultCard(thread: thread) { actions.openThread(thread.id) }
-        case let .asked(_, _, question, answer, _, isOpen):
-            opening(row.words, inside: question, answer: answer, isOpen: isOpen)
-        case let .stuck(_, _, why, isOpen):
-            opening(row.words, inside: why, isOpen: isOpen)
+        case let .asked(_, title, question, answer, _, isOpen):
+            opening(row.words, name: title, inside: question, answer: answer, isOpen: isOpen)
+        case let .stuck(_, title, why, isOpen):
+            opening(row.words, name: title, inside: why, isOpen: isOpen)
         case let .failed(_, _, why, run):
             ended(.failed, why: why, run: run)
         case let .quiet(_, _, run):
@@ -83,14 +84,14 @@ struct ProjectRowView: View {
         case .freshLead:
             HStack(spacing: 10) {
                 Rectangle().fill(Theme.line).frame(height: 1)
-                small.fixedSize(horizontal: textSize < .accessibility1, vertical: true)
+                small.multilineTextAlignment(.center).fixedSize(horizontal: textSize < .accessibility1, vertical: true)
                 Rectangle().fill(Theme.line).frame(height: 1)
             }
             .accessibilityElement(children: .combine)
         case .included:
-            small.frame(maxWidth: .infinity, alignment: .trailing).padding(.trailing, 6)
+            small.frame(maxWidth: .infinity, alignment: .trailing)
         case .aside:
-            small.frame(maxWidth: .infinity)
+            small.multilineTextAlignment(.center).frame(maxWidth: .infinity)
         case let .held(message):
             held(message)
         case let .unsent(words):
@@ -98,9 +99,9 @@ struct ProjectRowView: View {
         case .youCanLeave:
             youCanLeave
         case .leadWorks:
-            HStack(spacing: 8) {
-                Circle().fill(Theme.working).frame(width: 7, height: 7)
-                small
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Circle().fill(Theme.working).frame(width: 7, height: 7).alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + middle }
+                small.multilineTextAlignment(.leading)
             }
             .accessibilityElement(children: .combine)
         case .foot:
@@ -108,8 +109,6 @@ struct ProjectRowView: View {
                 .buttonStyle(ProjectPillStyle())
                 .fixedSize(horizontal: textSize < .accessibility1, vertical: false)
                 .accessibilityHint("Opens results and notes")
-        case .line:
-            actions.line()
         case .ask:
             actions.ask()
         }
@@ -119,13 +118,12 @@ struct ProjectRowView: View {
         Text(row.words)
             .font(.footnote)
             .foregroundStyle(Theme.muted)
-            .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    private func opening(_ words: String, inside: String, answer: String = "", isOpen: Bool) -> some View {
+    private func opening(_ words: String, name: String, inside: String, answer: String = "", isOpen: Bool) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            ProjectQuietLine(words: words, under: isOpen ? "" : answer, isOpen: isOpen, action: toggle) { Image(systemName: "bubble.left") }
+            ProjectQuietLine(words: words, name: name, under: isOpen ? "" : answer, isOpen: isOpen, action: toggle) { Image(systemName: "bubble.left") }
             if isOpen {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(inside.isEmpty ? "The words are in its chat." : inside).foregroundStyle(answer.isEmpty ? Theme.ink : Theme.muted)
@@ -261,6 +259,8 @@ struct ProjectRowView: View {
 /// A line that opens something, 44 high. `under` has at most two lines: the rest comes when it opens.
 struct ProjectQuietLine<Sign: View>: View {
     let words: String
+    /// What the words begin with, if it is a thread's: else its title and the rest read as one sentence.
+    var name = ""
     var under = ""
     var isOpen: Bool?
     let action: () -> Void
@@ -272,7 +272,11 @@ struct ProjectQuietLine<Sign: View>: View {
             HStack(alignment: under.isEmpty ? .center : .firstTextBaseline, spacing: 10) {
                 sign().font(.footnote.weight(.medium)).foregroundStyle(Theme.muted).frame(minWidth: 18)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(words).foregroundStyle(Theme.muted)
+                    if !name.isEmpty, words.hasPrefix(name) {
+                        Text(name).fontWeight(.medium).foregroundStyle(Theme.ink) + Text(words.dropFirst(name.count)).foregroundStyle(Theme.muted)
+                    } else {
+                        Text(words).foregroundStyle(Theme.muted)
+                    }
                     if !under.isEmpty {
                         Text(under).foregroundStyle(Theme.ink).lineLimit(textSize.isAccessibilitySize ? nil : 2)
                     }
@@ -306,11 +310,12 @@ struct ProjectResultCard: View {
             HStack(alignment: .top, spacing: 10) {
                 ProjectSignView(sign: thread.checked == nil ? .returned : .checked).padding(.top, 1)
                 VStack(alignment: .leading, spacing: 6) {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+                    layout {
                         Text(thread.title).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         if let at = thread.result?.at {
-                            Text(at.appFormatted(date: .omitted, time: .shortened)).font(.caption).foregroundStyle(Theme.muted)
+                            Text(at.appFormatted(date: .omitted, time: .shortened)).font(.caption).foregroundStyle(Theme.muted).fixedSize()
                         }
                     }
                     Text(thread.result?.text ?? "")

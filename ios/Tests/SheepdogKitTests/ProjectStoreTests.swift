@@ -271,6 +271,105 @@ final class ProjectStoreTests: XCTestCase {
         XCTAssertEqual(daemon.count("suggested.2"), 1)
     }
 
+    // MARK: - Starts of suggested threads
+
+    private func suggested(_ change: (inout ProjectSuggestions) -> Void = { _ in }) -> ProjectDetail {
+        var card = ProjectSuggestions(n: 2, at: Date(timeIntervalSince1970: 0), items: [
+            ProjectSuggestion(id: "s4", title: "A", begin: true), ProjectSuggestion(id: "s5", title: "B", begin: true),
+        ])
+        change(&card)
+        var detail = daemon.detail
+        detail.suggestions = [card]
+        return detail
+    }
+
+    private func starts(_ events: @escaping (ProjectStarts.Event) -> Void = { _ in }) -> ProjectStarts {
+        let model = model!
+        let made = ProjectStarts(project: "p", pause: .milliseconds(1), store: { model.projects }, tell: events)
+        made.shows(true)
+        return made
+    }
+
+    /// Catches a refused start that says nothing, takes the ticks away, or leaves the card locked.
+    func testARefusedStartSaysWhyAndCanBeTappedAgain() async throws {
+        await online()
+        daemon.detail = suggested()
+        let card = daemon.detail.suggestions[0]
+        var events: [ProjectStarts.Event] = []
+        let starts = starts { events.append($0) }
+        starts.tick(card, "s5")
+        daemon.failure = ProjectRefusal(status: 409, code: "not_started", message: "That did not start.")
+        starts.start(card)
+        starts.start(card)
+        starts.tick(card, "s5")
+        XCTAssertEqual(starts.cards[2], .init(kept: ["s4"], going: ["s4"]), "locked until the answer")
+        XCTAssertEqual(starts.here, ["s4"])
+        await eventually("the refusal stands on the card") { starts.cards[2]?.going == [] }
+        XCTAssertEqual(starts.cards[2]?.kept, ["s4"])
+        XCTAssertEqual(starts.cards[2]?.says, "That did not start.")
+        XCTAssertEqual(ProjectCardRow(card, state: starts.cards[2]!, in: daemon.detail).start?.isOn, true)
+        XCTAssertEqual(starts.here, [], "its page stays the suggestion's")
+        XCTAssertEqual(events, [.ticked, .sent, .refused("That did not start.")])
+        XCTAssertEqual(daemon.count("suggested.2"), 1)
+    }
+
+    /// Catches a card that can start again while the computer is still at the first start: both would run.
+    func testAStartWithoutAnAnswerStaysLockedUntilTheProjectSaysIt() async throws {
+        await online()
+        // An old failure is no answer to this start.
+        daemon.detail = suggested { $0.items[1].failed = .init(at: Date(timeIntervalSince1970: 1), why: "no room") }
+        let card = daemon.detail.suggestions[0]
+        let starts = starts()
+        daemon.failure = DaemonError.timedOut(endpoint: "home")
+        starts.start(card)
+        await eventually("the computer is asked, and is away") { daemon.count("read p") > ProjectStarts.mostReads }
+        XCTAssertEqual(starts.cards[2], .init(kept: ["s4", "s5"], going: ["s4", "s5"], says: ProjectCardState.noAnswer))
+        daemon.detail = suggested { $0.items[0].run = "t4" }
+        daemon.detail.suggestions[0].items[1].failed = .init(at: Date(timeIntervalSince1970: 9), why: "no room")
+        daemon.failure = nil
+        await eventually("the project said both") { starts.cards[2]?.going == [] }
+        XCTAssertEqual(starts.cards[2]?.says, "")
+        XCTAssertEqual(starts.here, ["s4"])
+        XCTAssertEqual(daemon.count("suggested.2"), 1)
+    }
+
+    /// Catches a card that opens without a word after a lost start, and one that stays locked for ever.
+    func testAStartNobodyKnowsOfIsSaidAfterSomeReads() async throws {
+        await online()
+        daemon.detail = suggested()
+        let starts = starts()
+        daemon.failure = DaemonError.timedOut(endpoint: "home")
+        starts.start(daemon.detail.suggestions[0])
+        await eventually("no answer") { starts.cards[2]?.says == ProjectCardState.noAnswer }
+        let before = daemon.count("read p")
+        daemon.failure = nil
+        await eventually("it is said") { starts.cards[2]?.going == [] }
+        XCTAssertEqual(starts.cards[2]?.says, "They did not start, as far as Home Mac says.")
+        XCTAssertGreaterThanOrEqual(daemon.count("read p") - before, ProjectStarts.mostReads)
+        XCTAssertEqual(ProjectCardState.notStarted(1, of: 1, computer: "Home Mac"), "It did not start, as far as Home Mac says.")
+        XCTAssertEqual(ProjectCardState.notStarted(1, of: 2, computer: "Home Mac"), "Not all of them started, as far as Home Mac says.")
+    }
+
+    /// Catches a page that was left and asks a computer that is away for ever, and one that never asks again.
+    func testALostStartIsLookedForOnlyWhileThePageIsShown() async throws {
+        await online()
+        daemon.detail = suggested()
+        let starts = starts()
+        daemon.failure = DaemonError.timedOut(endpoint: "home")
+        starts.start(daemon.detail.suggestions[0])
+        await eventually("no answer") { starts.cards[2]?.says == ProjectCardState.noAnswer }
+        starts.shows(false)
+        await settle(30)
+        let asked = daemon.count("read p")
+        await settle(30)
+        XCTAssertEqual(daemon.count("read p"), asked)
+        XCTAssertEqual(starts.cards[2]?.going, ["s4", "s5"], "nobody knows yet")
+        daemon.detail = suggested { $0.items[0].run = "t4"; $0.items[1].run = "t5" }
+        daemon.failure = nil
+        starts.shows(true)
+        await eventually("the page is back, and says it") { starts.cards[2]?.going == [] }
+    }
+
     func testAProjectThatWentAwayIsSaidToBeGone() async {
         await online()
         daemon.failure = ProjectRefusal(status: 404, code: "unknown_project", message: "That project is not here any more.")

@@ -120,7 +120,7 @@ struct ProjectsGroup: View {
         .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.line))
     }
 
-    private var divider: some View { Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 42) }
+    private var divider: some View { Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, textSize.isAccessibilitySize ? 14 : 42) }
 
     private func start() { model.startProject(from: sceneID) }
 }

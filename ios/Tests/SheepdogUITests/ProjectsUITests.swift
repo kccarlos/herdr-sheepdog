@@ -16,7 +16,7 @@ final class ProjectDaemon {
     /// So many first messages start no lead.
     private var failedStarts = 0
     /// What becomes of a start of suggested threads: the lost ones run, and the phone does not hear of it.
-    enum SuggestedStart { case arrives, isLost, isRefused }
+    enum SuggestedStart { case arrives, isLost }
     private var suggestedStart = SuggestedStart.arrives
     /// So many reads of the project are not answered after a lost start.
     private var lostReads = 0
@@ -73,9 +73,6 @@ final class ProjectDaemon {
 
     /// One of the two that were asked for did not start, as in the sample.
     private func startSuggested() -> (Int, String) {
-        if suggestedStart == .isRefused {
-            return (409, #"{"code":"not_started","error":"That did not start.","fix":"Continue the project first."}"#)
-        }
         if let next = try? Self.sample("view-suggested-started", [String: Any].self) { view = next }
         return suggestedStart == .isLost ? (502, "bad gateway") : (200, Self.json(view))
     }
@@ -330,8 +327,8 @@ final class SuggestedThreadsUITests: UITestCase {
         return app
     }
 
-    /// Catches a box whose tap opens the page of the row, two starts of one double tap, and a card that keeps its
-    /// boxes when the threads run.
+    /// Catches a box whose tap opens the page of the row, two starts of one double tap, a second tap that lands on
+    /// the row that moved under it, and a card that keeps its boxes when the threads run.
     // ui-only: boxes inside a row that is a button itself, drawn in the conversation's cells, and a real double tap.
     func testWhatIsTickedStartsOnce() throws {
         let daemon = try ProjectDaemon(.suggested)
@@ -348,6 +345,9 @@ final class SuggestedThreadsUITests: UITestCase {
         point.tap()
         XCTAssertFalse(start.isEnabled, "nothing starts while the first is on its way")
         XCTAssertTrue(app.buttons["project.tick.s4"].waitForNonExistence(timeout: 15), "it is a thread now, not a box")
+        // The row says "Starting" before the computer does; this note comes only with the thread.
+        XCTAssertTrue(wait(app.staticTexts["project.card.note"].firstMatch, label: "Only 1 more can run now."), "the project did not say that it runs")
+        XCTAssertFalse(app.buttons["project.sheet.close"].exists, "the second tap opened a page")
         XCTAssertEqual(daemon.posted("/suggestions/2/start").map { $0.filter { $0 != " " } }, [#"{"items":["s4"]}"#])
         tapWhenTappable(app.buttons["project.suggestion.s4"].firstMatch, "the row of the thread")
         XCTAssertTrue(any(app, "project.threadSheet.t4").waitForExistence(timeout: 10), "its row opens the thread")
