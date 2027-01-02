@@ -36,109 +36,6 @@ struct AgentScreenView: View {
     }
 }
 
-/// An agent window as an iPad pane (canvas "AgentPane"): its header is
-/// drawn in the pane, not in a navigation bar, so two panes each have one.
-struct PaneChrome {
-    /// Before the title: Show sidebar, when the sidebar is hidden.
-    var leading: AnyView?
-    /// The pane's ✕ (only when there are two).
-    var onClose: (() -> Void)?
-    /// "Show another agent beside this one": the agents it offers.
-    var splitCandidates: [Agent] = []
-    var onSplit: ((String) -> Void)?
-    /// The focused pane of two: a 3 pt ink line on top.
-    var focused = false
-    /// The window ended (closed, gone): what Back does.
-    var onGone: () -> Void
-    /// ⋯ ▸ Switch agent shows it in this pane.
-    var onSwitch: ((String) -> Void)?
-    /// The ⋯ menu's first item (Open in New Window, Close Window).
-    var extraMenu: AgentWindowMenu.Extra?
-    /// A tap or a key in this pane focuses it.
-    var onInteract: (() -> Void)?
-    /// Which of two panes (the closures act on it).
-    var index = 0
-
-    /// Everything the pane's chrome shows or acts on, without the
-    /// closures: the window re-renders only when this changes.
-    struct Key: Equatable {
-        var index: Int
-        var focused: Bool
-        var closable: Bool
-        var splitCandidates: [AgentWindowMenu.Other]
-        var hasLeading: Bool
-        var hasExtraMenu: Bool
-        var interactive: Bool
-    }
-
-    var key: Key {
-        Key(
-            index: index,
-            focused: focused,
-            closable: onClose != nil,
-            splitCandidates: onSplit == nil ? [] : splitCandidates.inNameOrder.map { .init(paneID: $0.paneID, name: $0.alias, blocked: $0.state == .blocked) },
-            hasLeading: leading != nil,
-            hasExtraMenu: extraMenu != nil,
-            interactive: onInteract != nil
-        )
-    }
-}
-
-/// What an agent window shows from the session, as values: the window's
-/// content re-renders only when one of these changes, never because the
-/// session changed something else (`AgentWindowView`).
-struct AgentWindowInputs: Equatable {
-    /// The agent as the app lists it now.
-    var live: Agent
-    var approval: ApprovalFlow.Card?
-    /// Its place among all open questions, and the next of them; nil while it is the only one.
-    var queue: QuestionQueue?
-    /// Its question has just been answered here; the agent goes on in a moment.
-    var justAnswered = false
-    /// The question the voice is on.
-    var voiceQuestionID: String?
-    /// "Work Mac · webapp" under the name, several computers only.
-    var computerLine: String?
-    var shellShown: Bool
-    var actionsAvailable: Bool
-    /// ⋯ ▸ Files.
-    var filesAvailable: Bool
-    /// ⋯ ▸ Switch agent.
-    var others: [AgentWindowMenu.Other]
-    var handshake: ProtocolHandshake.State
-    var pane: PaneChrome.Key?
-    var coordinator: FactoryCoordinatorWindow?
-    /// ⋯ ▸ Show screen: the Mac the agent runs on, nil for no item.
-    var showScreen: String?
-    /// ⋯ ▸ View as chat / View terminal.
-    var chatOffered = false
-    /// ⋯ ▸ Model and Effort.
-    var picks: [AgentCommand] = []
-    /// "Send when done" beside Send, while the agent works.
-    var holdOffered = false
-    /// "Talk to it" in the empty field; nil for none.
-    var call: VoiceCallOffer?
-    /// The agent's own computer, by its name.
-    var computerName = ""
-    /// Its computer cannot be used now.
-    var offline: OfflineLine?
-    /// When its list was last live.
-    var listAsOf: Date?
-    /// Nothing came from its computer yet: the agent is as it was last seen.
-    var isKept = false
-    /// The first seconds of an outage.
-    var isReconnecting = false
-    /// Keys, Stop and answers can go out.
-    var isReachable: Bool { offline == nil && !isReconnecting && !isKept }
-    /// Words that are sent wait for the connection, or behind those that wait already.
-    var waits = false
-    /// The messages that wait for it.
-    var outbox = AgentOutbox()
-
-    /// A fresh answer of the computer does not know the agent any more.
-    var isClosed: Bool { outbox.situation.link == .online && !outbox.situation.isHere }
-}
-
 /// The session's side of an agent window: it observes the session and
 /// passes values to `AgentWindowContent`, which observes only its own
 /// controller. A session change that leaves those values equal re-renders
@@ -356,6 +253,8 @@ private struct AgentWindowContent: View, Equatable {
         if let pane { pane.onGone() } else if let coordinatorPage { coordinatorPage.onBoard?() } else { dismiss() }
     }
 
+    /// Find in the chat has the field's place.
+    private var finds: Bool { showsChat && window.chat.find.isOpen }
     /// The chat covers the terminal. Never where it is not offered, whatever was chosen elsewhere.
     private var showsChat: Bool { choice.mode == .chat && (inputs.chatOffered || live.isViewOnly) }
 
@@ -422,8 +321,9 @@ private struct AgentWindowContent: View, Equatable {
                 }
             RowUndoBar().padding(.horizontal, 12).padding(.top, 8).takes("undo", $taken)
             if let approval {
-                AgentPageQuestion(card: approval, inputs: inputs, place: answerPlace, area: questionArea, taken: taken.values.reduce(offlineHeight, +), computer: computer,
-                                  model: model, openTerminal: { show(.terminal, remembered: false) }, willOpen: { pane?.onInteract?() })
+                AgentPageQuestion(card: approval, inputs: inputs, place: answerPlace, area: questionArea, taken: taken.values.reduce(offlineHeight, +), finds: finds,
+                                  computer: computer, model: model, openTerminal: { show(.terminal, remembered: false) }, willOpen: { pane?.onInteract?() })
+                    .simultaneousGesture(TapGesture().onEnded { window.chat.find.cardTapped() })
             }
             if inputs.justAnswered {
                 NextLine(place: answerPlace, words: window.typing ? "typing" : prompt) { pane?.onInteract?() }
@@ -431,13 +331,24 @@ private struct AgentWindowContent: View, Equatable {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
             }
-            if live.isViewOnly {
-                callBar.padding(.horizontal, 12).padding(.vertical, 8)
-                viewOnlyNote
-            } else {
-                controls.takes("controls", $taken)
+            VStack(spacing: 0) {
+                if finds {
+                    callBar.padding(.horizontal, 12)
+                    ChatFindBar(find: window.chat.find).transition(.opacity)
+                } else if live.isViewOnly {
+                    callBar.padding(.horizontal, 12).padding(.vertical, 8)
+                    viewOnlyNote
+                } else {
+                    controls.onAppear {
+                        // Find has gone: the field has the keyboard again, if it had it.
+                        if window.chat.find.returnsToField(), showsChat { promptFocused = true }
+                    }
+                }
             }
+            // One part, whichever stands there: as one goes and the next comes, both would count for a moment.
+            .takes("controls", $taken)
         }
+        .onChange(of: promptFocused) { window.chat.find.fieldFocused(promptFocused) }
         .allowsHitTesting(!arrives)
         .task {
             guard arrives else { return }
@@ -516,7 +427,7 @@ private struct AgentWindowContent: View, Equatable {
         }
         // The keyboard must not type into a terminal nobody sees.
         .onChange(of: showsChat) { _, chat in
-            if chat { window.setTyping(false) }
+            if chat { window.setTyping(false) } else { window.chat.find.close() }
         }
         .confirmationDialog(
             "Take control of \(name) from the other device? It can only watch until it takes control back.",
@@ -555,6 +466,7 @@ private struct AgentWindowContent: View, Equatable {
             working: live.state == .working,
             showScreen: inputs.showScreen != nil,
             showsChat: inputs.chatOffered ? showsChat : nil,
+            canFind: showsChat && !window.chat.isEmpty,
             viewOnly: live.isViewOnly,
             terminal: live.terminal,
             others: inputs.others,
@@ -594,6 +506,7 @@ private struct AgentWindowContent: View, Equatable {
             // This window switches among the current computer's agents only.
             if let computer { openWindow(.remoteAgent(id, computer: computer)) } else { onSwitch(id) }
         case let .view(mode): show(mode, remembered: true)
+        case .find: window.chat.find.open()
         case let .line(words): tell(words)
         case .showScreen: if let id = inputs.showScreen { model.showScreen(computerID: id, from: sceneID) }
         case .extra: pane?.extraMenu?.perform()
@@ -690,7 +603,7 @@ private struct AgentWindowContent: View, Equatable {
                         openTerminal: { show(.terminal, remembered: false) }, noChat: { choice.noChat() }, viewOnly: live.isViewOnly,
                         files: model.browserServices(scope: .agent(paneID: agent.paneID), changesPane: nil, computer: computer),
                         folderName: live.cwd.map(FilePath.name(of:)) ?? name, plan: inputs.offline == nil ? model.agentPlanSource(live, computer: computer) : nil,
-                        offline: inputs.offline, computer: inputs.computerName, offlineHeight: offlineHeight, quote: { quote($0) }
+                        offline: inputs.offline, computer: inputs.computerName, offlineHeight: offlineHeight, takesFind: pane?.takesKeys ?? true, quote: { quote($0) }
                     )
                 }
             }
@@ -704,6 +617,7 @@ private struct AgentWindowContent: View, Equatable {
     private func quote(_ words: String) {
         // Typing mode has no field to see them in.
         window.setTyping(false)
+        window.chat.find.close()
         draft.quote(words)
         promptFocused = true
     }
@@ -954,6 +868,7 @@ private struct AgentWindowContent: View, Equatable {
         case .edit:
             guard let words = outboxes.edit(id) else { return }
             window.setTyping(false)
+            window.chat.find.close()
             draft.beginEdit(words)
             promptFocused = true
         case .copy:
@@ -1027,20 +942,7 @@ private struct AgentWindowContent: View, Equatable {
     }
 }
 
-extension Color {
-    init(_ rgb: TerminalRGB) {
-        self.init(red: Double(rgb.r) / 255, green: Double(rgb.g) / 255, blue: Double(rgb.b) / 255)
-    }
-}
-
 // MARK: - The window's controller
-
-/// The terminal's height while it is the one shown. Read only while the chat covers it, so a change
-/// draws nothing anew in between.
-@Observable
-private final class TerminalHeight {
-    var value: CGFloat?
-}
 
 /// Runs one window: holds the surface and the `AgentWindowState`, opens and
 /// closes its `/term` channel on the shared `TermHub`, and draws the

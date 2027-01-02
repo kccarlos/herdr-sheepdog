@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { chatOffered, chatRows, createChat, fold, fromLine, itemHTML, stillSent, trimmed, withoutPictures } from './chat.js';
+import { chatOffered, chatRows, createChat, endFor, fold, fromLine, itemHTML, stillSent, trimmed, withoutPictures } from './chat.js';
 
 const item = (line, kind, more = {}) => ({ id: line + '.0', line, kind, text: kind + ' ' + line, ...more });
 const tool = (line, state = 'done', more = {}) => ({ id: line + '.0', line, kind: 'tool', tool: { name: 'Bash', what: 'run', title: 'go ' + line, state, ...more } });
@@ -563,4 +563,127 @@ test('a page can put rows of its own between the words, and then only another da
   // Steps before and after it do not fold over it, and three hours of silence are not said.
   assert.deepEqual(shape([tool(1), own, tool(2, 'done', {}), item(3, 'assistant', { at: at(2, 12) })]), [['i1.0', 'tool'], ['ix', 'mine'], ['i2.0', 'tool'], ['i3.0', 'assistant'], ['work', '']]);
   assert.equal(chatRows({ items: [item(1, 'user', { at: at(1, 9) }), own], sent: [], working: true }, { now, calm: true }).filter((r) => r.cls === 'mid').length, 2);
+});
+
+// ---- find in a chat (find.js) takes the reader to a line the chat does not hold
+
+/** A record of user messages on lines 1 to `last.n`, in pages of 40 as the computer gives them. */
+const recordTo = (last) => (url) => {
+  const q = new URL('http://x' + url).searchParams, all = Array.from({ length: last.n }, (_, i) => item(i + 1, 'user'));
+  if (last.rev && q.get('rev') !== last.rev) return [200, { rev: last.rev, reset: true, more: false, items: [item(1, 'user')] }];
+  if (q.has('from')) return of(...all.filter((it) => it.line >= Number(q.get('from'))));
+  const upTo = all.filter((it) => !q.has('before') || it.line < Number(q.get('before')));
+  return [200, { rev: 'r', items: upTo.slice(-40), more: upTo.length > 40 }];
+};
+const keysOf = (p) => p.box.kids.map((k) => Number(k.text.match(/user (\d+)/)?.[1])).filter(Boolean);
+const spans = (p) => { const k = keysOf(p); return [k[0], k.at(-1), k.length]; };
+const settled = () => new Promise(setImmediate).then(() => new Promise(setImmediate));
+
+test('a place is shown with its page and the one after it', () => {
+  assert.deepEqual([endFor(50, [41, 121, 81], 161), endFor(100, [41, 121, 81], 161), endFor(130, [41, 121, 81], 161), endFor(5, [], 161)], [121, 161, 161, 161]);
+});
+
+// Catches: a jump that reads the whole way up, a hole between what is shown and the newest, and a Latest that leads nowhere.
+test('a line far up shows with what is around it; reading on down closes up with the newest, and Latest leads there', async (t) => {
+  const last = { n: 400 }, p = page(t, recordTo(last)), { find } = p.chat;
+  await p.wait(0);
+  for (let before = 361; before > 1; before -= 40) await find.page(before); // as the finder does
+  assert.deepEqual(spans(p), [361, 400, 40]); // what find reads is not put into the chat
+  const asked = p.asked.length;
+  assert.equal(await find.reveal(50), true);
+  assert.deepEqual([spans(p), p.asked.length - asked, p.els['agent-chat-end'].hidden], [[41, 120, 80], 2, false]);
+  last.n = 401;
+  await p.wait(5000); // news comes, and nothing here moves
+  assert.deepEqual(spans(p), [41, 120, 80]);
+  for (let i = 0; i < 6; i++) { p.scroll(p.box.scrollHeight - 500); await settled(); }
+  assert.deepEqual(spans(p), [41, 401, 361]); // no line twice, none left out
+  p.scroll(0);
+  await p.wait(5000);
+  assert.equal(spans(p)[0], 1);
+  assert.equal(await find.reveal(2), true);
+  p.chat.press({ dataset: { chat: 'end' } });
+  assert.deepEqual([p.box.scrollTop, p.els['agent-chat-end'].hidden], [p.box.scrollHeight, true]);
+});
+
+// Catches: the chat following its end again because the place happens to be near it.
+test('at a place near the end news does not move the reader, until they scroll or press Latest', async (t) => {
+  const last = { n: 20 }, p = page(t, recordTo(last));
+  await p.wait(0);
+  await p.chat.find.reveal(19);
+  p.scroll(p.box.scrollHeight - 500);
+  const top = p.box.scrollTop;
+  last.n = 21;
+  await p.wait(5000);
+  assert.deepEqual([p.box.scrollTop, p.els['agent-chat-end'].hidden], [top, false]);
+  p.box.on.wheel({});
+  p.scroll(p.box.scrollHeight - 500);
+  last.n = 22;
+  await p.wait(5000);
+  assert.deepEqual([p.box.scrollTop, p.els['agent-chat-end'].hidden], [p.box.scrollHeight, true]);
+});
+
+// Catches: pages of the record before shown, or counted, after /clear made another one.
+test('a record that begins again while an older page is read takes the place of all, and find is told', async (t) => {
+  const last = { n: 400 }, p = page(t, recordTo(last)), { find } = p.chat;
+  let told = 0;
+  find.hooks(() => {}, () => { told++; });
+  await p.wait(0);
+  await find.page(361);
+  await find.reveal(330);
+  last.rev = 's';
+  assert.deepEqual(await find.page(321), { gone: true });
+  assert.deepEqual([spans(p), told], [[1, 1, 1], 1]);
+});
+
+// Catches: two quick presses, where the answer about the first one comes last and wins.
+test('of two ways to a place only the last one counts', async (t) => {
+  const p = page(t, recordTo({ n: 400 })), now = p.answer;
+  await p.wait(0);
+  for (const before of [361, 321, 281]) await p.chat.find.page(before);
+  let late;
+  p.answer = (url) => new Promise((f) => { late = () => f(now(url)); });
+  const first = p.chat.find.reveal(290);
+  await settled();
+  p.answer = now;
+  assert.equal(await p.chat.find.reveal(390), true);
+  late();
+  assert.equal(await first, undefined);
+  assert.deepEqual(spans(p), [361, 400, 40]);
+});
+
+// Catches: the chat that jumps far up after Done, Latest or Send, when the page for a place comes late.
+for (const [what, act] of [['find was closed', (p) => p.chat.find.cancel()], ['Latest was pressed', (p) => p.chat.press({ dataset: { chat: 'end' } })], ['words were sent', (p) => p.chat.send('go on')]]) {
+  test('a place whose page comes after ' + what + ' does not move the chat', async (t) => {
+    const p = page(t, recordTo({ n: 400 })), now = p.answer;
+    await p.wait(0);
+    for (const before of [361, 321, 281]) await p.chat.find.page(before);
+    let late;
+    p.answer = (url) => new Promise((f) => { late = () => f(now(url)); });
+    const way = p.chat.find.reveal(250);
+    await settled();
+    p.answer = now;
+    act(p);
+    const was = [keysOf(p), p.box.scrollTop];
+    late();
+    assert.equal(await way, undefined);
+    assert.deepEqual([keysOf(p), p.box.scrollTop, p.els['agent-chat-end'].hidden], [...was, true]);
+  });
+}
+
+test('words sent from a place further up show at the end', async (t) => {
+  const p = page(t, recordTo({ n: 400 }));
+  await p.wait(0);
+  for (const before of [361, 321, 281]) await p.chat.find.page(before);
+  await p.chat.find.reveal(250);
+  assert.deepEqual(spans(p), [241, 320, 80]);
+  p.chat.send('go on');
+  assert.deepEqual([spans(p)[0], p.box.kids.at(-1).className.includes('sent'), p.box.scrollTop], [361, true, p.box.scrollHeight]);
+});
+
+test('an older page that does not come leaves the chat as it is', async (t) => {
+  const p = page(t, recordTo({ n: 400 }));
+  await p.wait(0);
+  p.answer = () => { throw new Error('gone'); };
+  assert.equal(await p.chat.find.reveal(5), false);
+  assert.deepEqual(spans(p), [361, 400, 40]);
 });

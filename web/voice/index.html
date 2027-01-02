@@ -142,6 +142,7 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
       <details id="agent-menu" class="menu">
         <summary class="ib" aria-label="More"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></svg></summary>
         <div>
+          <button id="act-find" data-find="open" hidden>Find in chat</button>
           <button id="act-pin" data-act="pin">Pin to the top</button>
           <button data-act="rename">Rename</button>
           <div id="act-picks" class="picks"></div>
@@ -155,6 +156,15 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
       </details>
     </header>
     <div id="agent-tabs" class="tabs" role="group" aria-label="Show"><button id="tab-latest" data-tab="latest">Latest</button><button id="tab-chat" data-tab="chat">Chat</button><button id="tab-term" data-tab="term">Terminal</button><button id="tab-changes" data-tab="changes">Changes</button><button id="tab-files" data-tab="files">Files</button></div>
+    <div id="find-bar" role="search" aria-label="Find in chat" hidden>
+      <div class="find-row">
+        <label class="find-field"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.500"/><path d="M16 16l4.500 4.500"/></svg><input id="find-text" type="text" aria-label="Find in this chat" placeholder="Find in this chat" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search"><span id="find-count" class="sm mu" aria-hidden="true"></span></label>
+        <button id="find-older" aria-label="The one before"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button><button id="find-newer" aria-label="The next one"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+        <button id="find-done" class="out-link">Done</button>
+      </div>
+      <div id="find-line" hidden><svg id="find-spin" class="i spin" viewBox="0 0 24 24" aria-hidden="true" hidden><path d="M20 12a8 8 0 11-3-6.2"/></svg><span id="find-line-text" class="grow sm mu" role="status"></span><button id="find-again" class="out-link" hidden>Try again</button></div>
+      <p id="find-said" class="sr" role="status"></p>
+    </div>
     <div id="agent-offline" class="off-line" role="status" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l16 16M2.500 9.500a14 14 0 014.300-2.700M10.500 5.600a14 14 0 0111 3.900M6 13a9 9 0 013.200-2M14.600 11.200A9 9 0 0118 13M9.500 16.500a3.500 3.500 0 015 0M12 20h.01"/></svg><span id="agent-offline-text" class="grow"></span><button id="agent-try">Try now</button></div>
     <div id="agent-plan" hidden><button id="plan-line" aria-controls="plan-steps"><span id="plan-sign"></span><span id="plan-words" class="cut grow"></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><ol id="plan-steps" tabindex="0" aria-label="The agent's plan" hidden></ol></div>
     <div id="agent-unread" class="unread" hidden></div>

@@ -200,8 +200,12 @@ struct FloatingQuestions: View {
                     .padding(.horizontal, 18)
                     .frame(maxWidth: dynamicTypeSize.isAccessibilitySize ? .infinity : nil, minHeight: 44)
                     .background(Capsule().fill(Color.accentColor))
-                    .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: false)
+                    .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: true)
             }
+            // As the prompt field: larger it would leave nothing of the chat. And a page that shares out
+            // its height must not press it flat.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+            .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
             .background(RoundedRectangle(cornerRadius: Theme.Radius.large, style: .continuous).fill(Theme.card))

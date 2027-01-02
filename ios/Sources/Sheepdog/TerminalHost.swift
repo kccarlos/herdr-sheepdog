@@ -57,3 +57,16 @@ struct TerminalHost: UIViewRepresentable {
         view.removeFromSuperview()
     }
 }
+
+extension Color {
+    init(_ rgb: TerminalRGB) {
+        self.init(red: Double(rgb.r) / 255, green: Double(rgb.g) / 255, blue: Double(rgb.b) / 255)
+    }
+}
+
+/// The terminal's height while it is the one shown. Read only while the chat covers it, so a change
+/// draws nothing anew in between.
+@Observable
+final class TerminalHeight {
+    var value: CGFloat?
+}

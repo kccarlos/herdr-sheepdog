@@ -172,6 +172,22 @@ test('a number key answers only the question on the screen, once', async (t) => 
   assert.deepEqual([...new Set(page.answers)], ['fask-1']);
 });
 
+// Catches: a 1 meant for the words looked for, pressed on an arrow or on Done, that answers the open question.
+test('no key pressed in the find bar of a chat answers a question', async (t) => {
+  const page = await boot(t, HERE, { questions: 1 }), bar = page.els['find-bar'];
+  for (const [id, tagName] of [['find-text', 'INPUT'], ['find-older', 'BUTTON'], ['find-newer', 'BUTTON'], ['find-done', 'BUTTON']]) for (const key of ['1', '2', 'Enter', 'Escape']) for (const shiftKey of [false, true]) {
+    let goesOn = true;
+    const e = { key, shiftKey, target: id === 'find-text' ? page.els[id] : { tagName }, preventDefault() {}, stopPropagation() { goesOn = false; } };
+    bar.on.keydown(e);
+    if (goesOn) page.press(key, e);
+  }
+  await page.settled();
+  assert.deepEqual(page.answers, []);
+  page.press('1'); // elsewhere it still does
+  await page.until(() => /approval-outcome/.test(card(page)));
+  assert.equal(page.answers.length > 0, true);
+});
+
 test('a question answered elsewhere stays a moment without options: the next is not under the finger', async (t) => {
   const page = await boot(t, HERE, { questions: 2 });
   assert.match(card(page), /class="o approval-opt" data-pending-id="fask-0"/);

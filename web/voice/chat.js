@@ -23,12 +23,12 @@ const NEAR = 60, TOP = 200; // px: still at the end; earlier messages are read
 const SWIPE = 50; // px: so far sideways, and the next picture is wanted
 const SAID = 300; // so much of a new message a screen reader is told
 
-const WHAT = { run: 'Run', read: 'Read', edit: 'Edit', search: 'Search', web: 'Web', agent: 'Agent', ask: 'Question' };
+export const WHAT = { run: 'Run', read: 'Read', edit: 'Edit', search: 'Search', web: 'Web', agent: 'Agent', ask: 'Question' };
 const LONGER = '<p class="mu sm">It is longer. <span class="in-term">Its terminal has all of it.</span></p>';
 const TERMINAL = '<button class="pill2 quiet" data-tab="term">Open its terminal</button>';
 
 const flat = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
-const text = (s) => String(s ?? '').replace(/\r\n?/g, '\n').trim();
+export const text = (s) => String(s ?? '').replace(/\r\n?/g, '\n').trim();
 const running = (it) => it.kind === 'tool' && it.tool?.state === 'running';
 
 /** Whether the tab is there. Not known yet: it is, and says itself what is wrong. */
@@ -55,6 +55,13 @@ export function trimmed(chat) {
   if (chat.items.length <= MOST) return chat;
   const { line } = chat.items.at(-KEPT);
   return { ...chat, items: chat.items.filter((it) => it.line >= line), more: true };
+}
+
+/** Up to where to read to show the line: its page and the one after it. marks: lines that pages
+ * begin at; first: where what the chat holds begins. */
+export function endFor(line, marks, first) {
+  const after = [...new Set(marks)].filter((m) => m > line && m < first).sort((a, b) => a - b);
+  return after[1] ?? first;
 }
 
 /** Whether the record's words are these, with a secret in them masked. */
@@ -211,6 +218,13 @@ export function createChat({ state, authedFetch, tell, changed, base: baseOf = (
   let finger = null; // where a swipe over that one began
   let high = 0; // all of it, when it was last looked at
   let born = ''; // the class of a row that comes in at the end, in sight
+  let away = null; // a part further up that shows in place of the newest: { items, more, till }, till: the line it ends before
+  let marks = []; // lines that pages begin at, so that the way down from there can be read
+  let held = false; // someone was taken to a place here: news does not move them
+  let age = 0; // one more when its lines mean something else
+  let widening = false; // away is being read further
+  let ways = 0; // one more with each way to a place: only the last one counts
+  let drawnFor = () => {}, begun = () => {}; // find.js: the rows are drawn; the record is another one
 
   let found = new Map(); // by the words that name a file: its path from the agent's folder
   let looked = new WeakSet(); // the code in the replies that was asked about
@@ -227,7 +241,102 @@ export function createChat({ state, authedFetch, tell, changed, base: baseOf = (
     [found, looked] = [new Map(), new WeakSet()];
     arrows();
     [known, trouble, fails, refused, reading, readAt, older, end, top, rested] = [false, '', 0, false, null, 0, false, true, 0, 0];
+    renew();
     box.innerHTML = '';
+  }
+
+  function renew() {
+    age++;
+    [away, marks, held, widening] = [null, [], false, false];
+  }
+
+  /** The record is another one: its lines are others now. */
+  function restart() {
+    sent = sent.map((s) => ({ ...s, after: -1 }));
+    end = true;
+    viewing = null; // and so are the pictures' refs
+    renew();
+    begun();
+  }
+
+  const mark = (...items) => { for (const it of items) if (it && !marks.includes(it.line)) marks.push(it.line); };
+
+  /** The page before a line, beside what the chat asks for itself. { items, more }, null when it did not
+   * come, or { gone } when the chat is another one meanwhile. */
+  async function page(before) {
+    const of = age;
+    let got = null;
+    try {
+      const r = await authedFetch(base() + '?' + new URLSearchParams({ rev: chat.rev, before }), { cache: 'no-store' }, READ_MS);
+      got = r.ok ? await r.json() : null;
+    } catch (_) { /* null says it */ }
+    if (of !== age) return { gone: true };
+    if (!got) return null;
+    if (got.reset) {
+      reading = null; // what is on its way is about the one before
+      readAt = Date.now();
+      chat = fold(chat, got, { before });
+      restart();
+      changed();
+      return { gone: true };
+    }
+    const items = (got.items || []).filter((it) => it.line < before);
+    mark({ line: before }, items[0]);
+    return { items, more: Boolean(got.more) && items.length > 0 };
+  }
+
+  /** Every item from line `low` on to before line `high`, and what its first page has above. */
+  async function between(low, high) {
+    let items = [], more = true;
+    for (let before = high; more && before > low; before = items[0].line) {
+      const got = await page(before);
+      if (!got || got.gone) return got;
+      items = [...got.items, ...items];
+      more = got.more;
+      if (!got.items.length) break;
+    }
+    return { items, more };
+  }
+
+  const inView = () => (away ? { ...chat, items: away.items, more: away.more } : chat);
+  /** The part further up has come down to what the chat holds: they are one again. */
+  function join() {
+    if (!away || away.till !== chat.items[0]?.line) return;
+    chat = { ...chat, items: [...away.items, ...chat.items], more: away.more };
+    away = null;
+  }
+
+  /** Reads the part further up on: up (-1) or down (1). */
+  async function widen(by) {
+    if (widening || !away || (by < 0 && !away.more)) return;
+    widening = true;
+    const was = away, first = chat.items[0].line;
+    const high = by < 0 ? was.items[0].line : Math.min(first, ...marks.filter((m) => m > was.till));
+    const got = by < 0 ? await page(high) : await between(was.till, high);
+    widening = false;
+    if (!got || got.gone || away !== was) return;
+    away = by < 0 ? { ...was, items: [...got.items, ...was.items], more: got.more }
+      : { ...was, items: [...was.items, ...got.items.filter((it) => it.line >= was.till)], till: high };
+    join();
+    changed();
+  }
+
+  /** Makes the chat show this line, and hold still there. False when it could not be read, undefined
+   * when it is another chat meanwhile. */
+  async function reveal(line) {
+    const first = chat.items[0]?.line, mine = ++ways;
+    if (line >= first) away = null;
+    else if (!away || line < away.items[0].line || line >= away.till) {
+      const till = endFor(line, marks, first), got = await between(line, till);
+      if (mine !== ways) return undefined;
+      if (!got) return false;
+      if (got.gone || !got.items.length) return undefined;
+      away = { items: got.items, more: got.more, till };
+      join();
+    }
+    [held, end, older] = [true, false, false];
+    changed();
+    return true;
   }
 
   async function read() {
@@ -260,12 +369,10 @@ export function createChat({ state, authedFetch, tell, changed, base: baseOf = (
     [fails, trouble] = [0, ''];
     const had = new Set(items.map((it) => it.id));
     chat = fold(chat, got, asked);
-    if (got.reset) { // the lines are others now
-      sent = sent.map((s) => ({ ...s, after: -1 }));
-      end = true;
-      viewing = null; // and so are the pictures' refs
-    }
+    if (got.reset) restart();
+    mark(chat.items[0]);
     if (end) chat = trimmed(chat);
+    mark(chat.items[0]);
     sent = stillSent(sent, chat.items, readAt, working ? readAt : rested);
     if (known && asked.before === undefined && !got.reset) say(chat.items.filter((it) => it.kind === 'assistant' && !had.has(it.id)));
     if (asked.before !== undefined && !got.reset) tell('Earlier messages shown.');
@@ -303,13 +410,15 @@ export function createChat({ state, authedFetch, tell, changed, base: baseOf = (
     if (works && !working) wake();
     if (working && !works) rested = Date.now();
     working = works;
-    const more = around(pane), now = [chat, sent, trouble, working, lost.size, known, more, works && workingFor(a.state_since)];
-    if (now.some((x, i) => x !== from[i]) || !from.length) {
+    const more = around(pane), now = [away || chat, sent, trouble, working, lost.size, known, more, works && workingFor(a.state_since)], { items } = inView();
+    const fresh = now.some((x, i) => x !== from[i]) || !from.length;
+    if (fresh) {
       const below = box.scrollHeight - box.scrollTop, first = from[0]?.items[0]?.id;
-      const above = !end && first !== undefined && chat.items.findIndex((it) => it.id === first) > 0;
+      const above = !end && first !== undefined && items.findIndex((it) => it.id === first) > 0;
       born = end && from[5] ? ' born' : ''; // not when it is read for the first time
       from = now;
-      rows = known || trouble || sent.length || more ? draw({ ...chat, sent, working, since: a.state_since, trouble, known }, { was: rows, src: src(), lost }, pane)
+      rows = away ? chatRows(inView(), { was: rows, src: src(), lost })
+        : known || trouble || sent.length || more ? draw({ ...chat, sent, working, since: a.state_since, trouble, known }, { was: rows, src: src(), lost }, pane)
         : [{ key: 'wait', cls: 'hero mu', of: '', html: () => '<p>Reading the conversation</p>' }];
       const live = new Map(), held = document.activeElement, had = box.contains(held);
       sync(box, rows, live);
@@ -318,7 +427,7 @@ export function createChat({ state, authedFetch, tell, changed, base: baseOf = (
       files();
       if (had && !box.contains(document.activeElement)) (held.isConnected ? held : box).focus({ preventScroll: true });
       if (above) box.scrollTop = box.scrollHeight - below; // what is being read stays where it is
-      if (box.scrollHeight <= box.clientHeight) end = true; // all of it shows
+      if (box.scrollHeight <= box.clientHeight && !held && !away) end = true; // all of it shows
     }
     $('agent-chat-context').textContent = chat.context === undefined ? '' : 'Context ' + chat.context + '% used';
     $('agent-chat-context').hidden = chat.context === undefined;
@@ -326,12 +435,14 @@ export function createChat({ state, authedFetch, tell, changed, base: baseOf = (
     else if (back) box.scrollTop = top; // Safari forgets it when it hides it
     $('agent-chat-end').hidden = end;
     high = box.scrollHeight;
+    drawnFor(fresh);
   }
 
   /** Makes each file that a reply names in code a button that opens it. Only the
    * computer says which words are files, asked once for those that are new. */
   async function files() {
     const of = pane, ask = new Set();
+    let linked = false;
     for (const code of box.querySelectorAll('.words code')) {
       if (code.closest('pre, button, a')) continue;
       const path = pathIn(code.textContent);
@@ -341,11 +452,13 @@ export function createChat({ state, authedFetch, tell, changed, base: baseOf = (
         open.dataset.go = fileAt(folder(pane)) + '/file/' + found.get(path).split('/').map(encodeURIComponent).join('/');
         code.replaceWith(open);
         open.append(code);
+        linked = true;
       } else if (path && !looked.has(code)) {
         looked.add(code);
         ask.add(path);
       }
     }
+    if (linked) drawnFor(true); // what was marked in them is not any more
     if (!ask.size) return;
     const all = [...ask];
     let news = false;
@@ -430,7 +543,7 @@ export function createChat({ state, authedFetch, tell, changed, base: baseOf = (
 
   /** The picture before (-1) or after (1) the large one, of those the chat has and that are not lost. */
   function beside(by) {
-    const all = chat.items.flatMap((it) => it.images || []);
+    const all = inView().items.flatMap((it) => it.images || []);
     let i = all.findIndex((p) => p.ref === viewing);
     if (i < 0) return undefined;
     do i += by; while (all[i] && lost.has(all[i].ref));
@@ -462,8 +575,8 @@ export function createChat({ state, authedFetch, tell, changed, base: baseOf = (
   }
 
   function press(b) {
-    if (b.dataset.chat === 'end') { end = true; box.focus({ preventScroll: true }); changed(); }
-    else if (b.dataset.chat === 'older') { older = true; end = false; }
+    if (b.dataset.chat === 'end') { toLatest(); box.focus({ preventScroll: true }); changed(); }
+    else if (b.dataset.chat === 'older') { if (away) widen(-1); else [older, end] = [true, false]; }
     else {
       const img = b.querySelector('img');
       delete $('chat-picture').dataset.many;
@@ -472,11 +585,16 @@ export function createChat({ state, authedFetch, tell, changed, base: baseOf = (
     }
   }
 
+  function toLatest() {
+    ways++; // a place on its way does not take the reader off again
+    [away, held, end] = [null, false, true];
+  }
+
   /** Shows words at once that go to the agent. The call it returns says whether they went. */
   function send(words) {
     const s = { id: ++no, text: words, at: Date.now(), after: chat.items.at(-1)?.line ?? -1 };
     sent = [...sent, s];
-    end = true;
+    toLatest();
     changed();
     return (went) => { if (went) wake(); sent = sent.flatMap((x) => (x.id !== s.id ? x : went ? { ...x, went } : [])); changed(); };
   }
@@ -485,7 +603,7 @@ export function createChat({ state, authedFetch, tell, changed, base: baseOf = (
   /** Whether the end shows now. */
   function look() {
     const was = end;
-    end = box.scrollHeight - box.scrollTop - box.clientHeight < NEAR;
+    end = !held && !away && box.scrollHeight - box.scrollTop - box.clientHeight < NEAR;
     if (end !== was) $('agent-chat-end').hidden = end;
     high = box.scrollHeight;
   }
@@ -501,8 +619,13 @@ export function createChat({ state, authedFetch, tell, changed, base: baseOf = (
     if (!on || box.clientHeight !== tall) return; // a card or the keyboard made it shorter: not the reader
     top = box.scrollTop;
     look();
-    if (!end && top < TOP) older = true;
+    if (away) {
+      if (top < TOP) widen(-1);
+      if (box.scrollHeight - top - box.clientHeight < TOP) widen(1);
+    } else if (!end && top < TOP) older = true;
   });
+  // The reader's own hand lets go of the place they were taken to.
+  for (const type of ['wheel', 'touchmove', 'pointerdown', 'keydown']) box.addEventListener(type, (e) => { if (type !== 'keydown' || /^(Arrow|Page|Home|End| )/.test(e.key)) held = false; }, { passive: true });
   if (window.ResizeObserver) new ResizeObserver(() => { tall = box.clientHeight; if (on && end) toEnd(); }).observe(box);
   const large = $('chat-picture'), shown = $('chat-picture-img');
   large.addEventListener('close', () => { viewing = null; shown.removeAttribute('src'); });
@@ -528,5 +651,12 @@ export function createChat({ state, authedFetch, tell, changed, base: baseOf = (
   /** Whether it was never read and will hardly be: refused, or no answer twice. */
   const none = () => !known && (refused || fails >= LOST);
 
-  return { open, paint, tick, press, send, none };
+  /** What find.js needs: what the chat holds, its older pages, a way to a place and to end that, and the rows
+   * there. Its first hook is told whether the rows are others. */
+  const find = {
+    box, page, reveal, known: () => known, held: () => chat, age: () => age, row: (id) => drawn.get('i' + id)?.el, rests: () => held, cancel: () => { ways++; }, item: (id) => inView().items.find((it) => it.id === id),
+    hooks(draws, begins) { [drawnFor, begun] = [draws, begins]; },
+  };
+
+  return { open, paint, tick, press, send, none, find };
 }

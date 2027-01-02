@@ -1,0 +1,108 @@
+{
+ "about": "Find in a chat (web/voice/find.js, ios/Sources/SheepdogKit/ChatFind.swift). The tests of both read this file. matches: the words of a message, what is typed, and what of the words is marked. items: how many hits one item has; `app`: how many in the app, whose row shows a step's name only without a title, where the web's shows it for a step of no known kind. walks: a record with one user message on each line; `has` names the lines that say \"cap\" and how often. Each step does one thing, then says what must be so. items and older are the first and the last line of what the chat holds and of the page that was read.",
+ "matches": [
+  {"words": "Then the cap is 14 s. Cap it.", "typed": "cap", "marks": ["cap", "Cap"]},
+  {"words": "Das Café und die Cafés", "typed": "cafe", "marks": ["Café", "Café"]},
+  {"words": "cafe\u0301 au lait", "typed": "café", "marks": ["cafe\u0301"]},
+  {"words": "Ungültige Größe", "typed": "GROSSE", "marks": []},
+  {"words": "Ungültige Größe", "typed": "UNGÜLTIGE grö", "marks": ["Ungültige Grö"]},
+  {"words": "İstanbul, istanbul", "typed": "istanbul", "marks": ["İstanbul", "istanbul"]},
+  {"words": "ΛΟΓΟΣ λόγος", "typed": "λογος", "marks": ["ΛΟΓΟΣ", "λόγος"]},
+  {"words": "🐑🐑 the cap 🐑", "typed": "cap 🐑", "marks": ["cap 🐑"]},
+  {"words": "付款失败三次", "typed": "失败", "marks": ["失败"]},
+  {"words": "がくせい", "typed": "か", "marks": []},
+  {"words": "ぱん", "typed": "は", "marks": []},
+  {"words": "한국어", "typed": "하", "marks": []},
+  {"words": "각각", "typed": "가", "marks": []},
+  {"words": "か\u3099くせい", "typed": "が", "marks": ["か\u3099"]},
+  {"words": "か\u3099くせい", "typed": "か", "marks": []},
+  {"words": "\u1112\u1161\u11ab국어", "typed": "한", "marks": ["\u1112\u1161\u11ab"]},
+  {"words": "ガス 한국", "typed": "ガス 한", "marks": ["ガス 한"]},
+  {"words": "three  \n tries", "typed": "three tries", "marks": ["three  \n tries"]},
+  {"words": "It doesn't", "typed": "doesn’t", "marks": ["doesn't"]},
+  {"words": "aaaa a.b", "typed": "aa", "marks": ["aa", "aa"]},
+  {"words": "axb a.b", "typed": "a.b", "marks": ["a.b"]},
+  {"words": "the cap", "typed": "  cap ", "marks": ["cap"]},
+  {"words": "the cap", "typed": "   ", "marks": []}
+ ],
+ "items": [
+  {"item": {"id": "1", "line": 1, "kind": "assistant", "text": "The **cap** is `cap`.\n\n- cap\n- ca\n- p"}, "typed": "cap", "hits": 3},
+  {"item": {"id": "2", "line": 2, "kind": "assistant", "text": "[the docs](https://example.com/cap)"}, "typed": "cap", "hits": 0},
+  {"item": {"id": "3", "line": 3, "kind": "user", "text": "A cap of 14 seconds, and then …", "cut": true}, "typed": "cap", "hits": 1},
+  {"item": {"id": "4", "line": 4, "kind": "notice", "text": "Cap reached"}, "typed": "cap", "hits": 1},
+  {"item": {"id": "5", "line": 5, "kind": "thinking", "text": "the cap"}, "typed": "cap", "hits": 0},
+  {"item": {"id": "6", "line": 6, "kind": "tool", "tool": {"name": "Bash", "what": "run", "title": "go test ./cap ./cap", "output": "ok"}}, "typed": "cap", "hits": 1},
+  {"item": {"id": "7", "line": 7, "kind": "tool", "tool": {"name": "Bash", "what": "run", "title": "cd shop …", "input": "cd shop && go test ./cap"}}, "typed": "cap", "hits": 1},
+  {"item": {"id": "8", "line": 8, "kind": "tool", "tool": {"name": "Edit", "what": "edit", "title": "retry.go", "input": "+ the cap", "output": "the cap"}}, "typed": "cap", "hits": 0},
+  {"item": {"id": "9", "line": 9, "kind": "tool", "tool": {"name": "Grep", "what": "search", "title": ""}}, "typed": "grep", "hits": 0, "app": 1},
+  {"item": {"id": "11", "line": 11, "kind": "tool", "tool": {"name": "send_mail", "what": "other", "title": "To the team"}}, "typed": "mail", "hits": 1, "app": 0},
+  {"item": {"id": "12", "line": 12, "kind": "tool", "tool": {"name": "Bash", "what": "run", "title": "npm test"}}, "typed": "bash", "hits": 0},
+  {"item": {"id": "13", "line": 13, "kind": "tool", "tool": {"name": "Edit", "what": "edit", "title": "ios/Sources/Sheepdog/AgentChatController+Find.swift", "input": "+ a line"}}, "typed": "sheepdog", "hits": 1},
+  {"item": {"id": "10", "line": 10, "kind": "user", "text": "Look:\n/tmp/cap.png", "images": [{"ref": "10.0", "name": "cap.png"}]}, "typed": "cap", "hits": 0}
+ ],
+ "walks": [
+  {"name": "the newest hit is 1, the count has a + until all was read, and older ones come by themselves", "has": {"5": 1, "50": 2, "95": 1}, "steps": [
+   {"look": "cap", "items": [41, 100], "more": true, "shown": "1 of 3+", "said": "1 of at least 3", "at": 95, "wants": null, "older?": true, "newer?": false},
+   {"step": 1, "shown": "2 of 3+", "at": 50, "nth": 1, "newer?": true},
+   {"step": 1, "shown": "3 of 3+", "at": 50, "nth": 0, "wants": null, "older?": true},
+   {"step": 1, "shown": "3 of 3+", "at": 50, "wants": 41},
+   {"older": [11, 40], "more": true, "shown": "3 of 3+", "at": 50, "wants": 11},
+   {"older": [1, 10], "more": false, "shown": "4 of 4", "said": "4 of 4", "at": 5, "wants": null, "older?": false},
+   {"step": 1, "shown": "4 of 4", "at": 5, "wants": null},
+   {"step": -1, "shown": "3 of 4", "at": 50, "nth": 0}
+  ]},
+  {"name": "no match is said only when all was looked through", "has": {}, "steps": [
+   {"look": "cap", "items": [41, 80], "more": true, "shown": "", "said": "", "here": "No match here", "at": null, "wants": 41, "older?": false, "newer?": false},
+   {"older": [1, 40], "more": true, "shown": "", "wants": 1},
+   {"older": [], "before": 1, "more": false, "shown": "No match", "said": "No match", "here": "No match here", "wants": null, "older?": false, "newer?": false},
+   {"look": "", "items": [41, 80], "more": true, "shown": "", "wants": null}
+  ]},
+  {"name": "the chat lets go of its oldest items beyond 600, and their hits stay", "has": {"3": 1, "210": 1, "700": 1}, "steps": [
+   {"look": "cap", "items": [201, 800], "more": true, "shown": "1 of 2+", "at": 700},
+   {"step": 1, "shown": "2 of 2+", "at": 210},
+   {"items": [402, 801], "more": true, "shown": "2 of 2+", "at": 210, "wants": null},
+   {"step": 1, "shown": "2 of 2+", "at": 210, "wants": 201},
+   {"older": [1, 200], "more": false, "shown": "3 of 3", "at": 3, "wants": null},
+   {"items": [402, 802], "more": true, "shown": "3 of 3", "at": 3}
+  ]},
+  {"name": "new messages do not move you; the number counts them", "has": {"10": 1, "40": 1, "42": 1}, "steps": [
+   {"look": "cap", "items": [1, 40], "more": false, "shown": "1 of 2", "at": 40},
+   {"items": [1, 42], "more": false, "shown": "2 of 3", "at": 40},
+   {"step": -1, "shown": "1 of 3", "at": 42}
+  ]},
+  {"name": "a record that begins again is looked through from its start", "has": {"5": 1, "90": 1}, "steps": [
+   {"look": "cap", "items": [81, 100], "more": true, "shown": "1 of 1+", "at": 90},
+   {"step": 1, "wants": 81},
+   {"older": [1, 80], "more": false, "shown": "2 of 2", "at": 5},
+   {"again": "cap", "items": [1, 8], "more": false, "shown": "1 of 1", "at": 5, "wants": null}
+  ]},
+  {"name": "an item that is gone hands over to the next older one", "has": {"10": 1, "20": 1, "30": 1}, "steps": [
+   {"look": "cap", "items": [1, 40], "more": false, "shown": "1 of 3", "at": 30},
+   {"items": [1, 25], "more": false, "shown": "1 of 2", "at": 20}
+  ]},
+  {"name": "more letters do not read again what had none of the fewer", "has": {"15": 1}, "steps": [
+   {"look": "ca", "items": [81, 100], "more": true, "shown": "", "wants": 81},
+   {"older": [41, 80], "more": true, "wants": 41},
+   {"look": "cap", "items": [81, 100], "more": true, "shown": "", "wants": 41},
+   {"older": [1, 40], "more": false, "shown": "1 of 1", "at": 15},
+   {"look": "cap n", "items": [81, 100], "more": true, "shown": "", "wants": 41},
+   {"older": [1, 40], "more": false, "shown": "No match", "wants": null},
+   {"look": "cap", "items": [81, 100], "more": true, "shown": "", "wants": 81}
+  ]},
+  {"name": "more letters look again in what the chat let go of", "has": {"210": 1}, "steps": [
+   {"look": "ca", "items": [201, 800], "more": true, "shown": "1 of 1+"},
+   {"step": 1, "wants": 201},
+   {"older": [1, 200], "more": false, "shown": "1 of 1"},
+   {"items": [402, 801], "more": true, "shown": "1 of 1", "at": 210},
+   {"look": "cap", "items": [402, 801], "more": true, "shown": "", "wants": 402}
+  ]},
+  {"name": "a page that is not the next one is not taken", "has": {"5": 1}, "steps": [
+   {"look": "cap", "items": [81, 100], "more": true, "wants": 81},
+   {"older": [1, 40], "more": false, "shown": "", "wants": 81}
+  ]},
+  {"name": "older messages the chat read itself count as read", "has": {"5": 1, "90": 1}, "steps": [
+   {"look": "cap", "items": [81, 100], "more": true, "shown": "1 of 1+"},
+   {"items": [1, 100], "more": false, "shown": "1 of 2", "at": 90}
+  ]}
+ ]
+}

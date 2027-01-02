@@ -137,6 +137,17 @@ final class AgentChatControllerTests: XCTestCase {
         XCTAssertEqual(titles(true), ["View terminal"])
     }
 
+    /// Catches: Find in chat over the terminal, where nothing would be looked through.
+    func testFindInChatStandsUnderViewTerminal() {
+        func titles(_ canFind: Bool) -> [String] {
+            AgentWindowMenu(style: .toolbar, observing: false, shellCwd: nil, canResetTextSize: false, actionsAvailable: true, filesAvailable: true, working: false,
+                            showsChat: canFind, canFind: canFind, others: [], perform: { _ in })
+                .entries.compactMap { if case let .button(_, title, _, _, _, _, _, _) = $0 { title } else { nil } }
+        }
+        XCTAssertEqual(titles(true).prefix(3), ["View terminal", "Find in chat", "Files"])
+        XCTAssertFalse(titles(false).contains("Find in chat"))
+    }
+
     func testTheChoiceIsRemembered() throws {
         let suite = "sheepdog.tests.agent-window-mode"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

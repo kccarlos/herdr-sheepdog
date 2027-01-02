@@ -69,6 +69,9 @@ final class StubDaemon {
         set { lock.withLock { _chats = newValue } }
     }
     private var _chats: [String: (rev: String, items: String)] = [:]
+    /// Older pages by pane id and the line before which they end: items (a JSON array), and whether there are more.
+    /// Set them before `start()`; a chat with any says that there is more above it.
+    var olderChats: [String: [Int: (items: String, more: Bool)]] = [:]
     /// The chats' pictures by their ref; set them before the app asks.
     var chatPictures: [String: Data] = [:]
     /// The `brain` member of `/api/state`: a text model that answers a typed line. Nil: nothing answers,
@@ -394,9 +397,13 @@ final class StubDaemon {
                         return http(404, "application/json", #"{"error":"That picture is no longer there.","reason":"gone"}"#)
                     }
                     let rev = Self.json(chat.rev)
+                    if let before = query("before").flatMap({ Int($0) }), query("rev") == chat.rev, let page = olderChats[pane]?[before] {
+                        return http(200, "application/json", "{" + (page.more ? #""more":true,"# : "") + #""rev":"# + rev + #","items":"# + page.items + "}")
+                    }
                     if query("rev") == chat.rev { return http(200, "application/json", #"{"unchanged":true,"rev":"# + rev + "}") }
                     let reset = query("rev") == nil ? "" : #""reset":true,"#
-                    return http(200, "application/json", "{" + reset + #""rev":"# + rev + #","items":"# + chat.items + "}")
+                    let more = olderChats[pane] == nil ? "" : #""more":true,"#
+                    return http(200, "application/json", "{" + reset + more + #""rev":"# + rev + #","items":"# + chat.items + "}")
                 }
                 if path.contains("/screen"), let text = lock.withLock({ screens[pane] }) {
                     return http(200, "application/json", #"{"pane_id":"# + Self.json(pane) + #","alias":"agent","state":"working","text":"# + Self.json(text) + #","hash":"h1"}"#)

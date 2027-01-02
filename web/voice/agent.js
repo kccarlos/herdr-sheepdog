@@ -7,6 +7,7 @@ import { esc, renderMarkdown } from '../static/markdown.js';
 import { newIdempotencyKey } from './approvals.js';
 import { chatOffered } from './chat.js';
 import { changeRow } from './files.js';
+import { createFind } from './find.js';
 import { ago, asOf, nameOf, stateFor } from './model.js';
 import { unreadSays } from './misread.js';
 import { createKeys } from './keys.js';
@@ -122,6 +123,7 @@ export function createAgent({ state, read, act, note, showError, files, chat, ou
   let lost = 0; // how often input did not go: a picture asked for before that shows too little
   let offTill = 0; // taps that were on their way to the finger when it failed are not meant for what comes next
   let end = true; // the terminal shows its end, and stays there
+  const find = createFind({ state, chat: chat.find });
   const plan = createPlan({ state, read, repaint: () => repaint() });
   const keys = createKeys({ box: $('agent-keys'), agent: () => agent(), questions: () => state.appState?.questions, live: () => live, isLive: () => isLive(), base: () => (isLive() ? LIVE_KEYS.filter(([k]) => k !== 'paste' || navigator.clipboard?.readText) : KEYS),
     lines: () => live.lines(), send: (key, asked) => pressPicture(key, asked), ready: () => fresh(), reach: () => !state.offline });
@@ -332,6 +334,8 @@ export function createAgent({ state, read, act, note, showError, files, chat, ou
     }
     put($('agent-latest'), () => (why ? '<div class="hero mu"><p>' + esc(why) + '</p><p>Look in its terminal on ' + esc(state.host || 'your computer') + ', if it is still open.</p></div>' : gone ? '<p class="hero mu">This agent has ended or was closed.</p>' : a ? latestHTML(a, changes, here(), wordsOf(a) === wholeOf ? whole : null) : ''));
     if (part) files.paint(a);
+    $('act-find').hidden = !talk || !chat.find.known();
+    find.paint(talk ? id : '');
     chat.paint(talk ? a : null);
     plan.paint(inTerm || part || left ? null : a);
     if (inTerm && !inLive) {
@@ -403,6 +407,7 @@ export function createAgent({ state, read, act, note, showError, files, chat, ou
   });
   $('agent-term').addEventListener('scroll', () => { const t = $('agent-term'); end = t.scrollHeight - t.scrollTop - t.clientHeight < 40; });
   $('agent-menu').addEventListener('toggle', readPicks);
+  document.addEventListener('keydown', (e) => find.key(e, inChat() && agent() && chat.find.known() ? id : ''));
   // A key beside the keyboard leaves the keyboard open.
   $('agent-keys').addEventListener('mousedown', (e) => { if (isLive()) e.preventDefault(); });
 
@@ -414,6 +419,7 @@ export function createAgent({ state, read, act, note, showError, files, chat, ou
     else if (b.dataset.take) live.take();
     else if (b.dataset.files) files.press(b.dataset.files);
     else if (b.dataset.chat) chat.press(b);
+    else if (b.dataset.find) find.open(id);
     else if (to === 'changes' || to === 'files') go(here() + '/' + to);
     else if (to) { tab = to; end = true; if (files.part()) go(here()); else paint(); }
     else if (what === 'pin' || what === 'unread') pinOrUnread(what);

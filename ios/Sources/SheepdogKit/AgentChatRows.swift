@@ -184,6 +184,20 @@ public enum AgentChatRow: Equatable, Identifiable, Sendable {
         }
     }
 
+    /// Which piece of its message it draws.
+    public var piece: Int {
+        guard case let .prose(id, _, _, _, _) = self else { return 0 }
+        return id.split(separator: ".").last.flatMap { Int($0) } ?? 0
+    }
+
+    /// The item whose words it shows, for those that find looks in.
+    public var itemID: String? {
+        switch self {
+        case let .user(item, _, _), let .prose(_, item, _, _, _), let .tool(item, _, _), let .notice(item): item.id
+        default: nil
+        }
+    }
+
     /// Something said or done, not a label around it.
     public var isContent: Bool {
         switch self {
@@ -273,11 +287,23 @@ public enum AgentChatRow: Equatable, Identifiable, Sendable {
             if open.remove(row) == nil { open.insert(row) }
             return open
         }
+        let steps = fold(around: index, in: items)
+        if open.isDisjoint(with: steps) { open.formUnion(steps) } else { open.subtract(steps) }
+        return open
+    }
+
+    /// `open` with the fold that holds this step, for a place in it that is to be seen.
+    public static func opened(_ id: String, in items: [AgentChatItem], open: Set<String>) -> Set<String> {
+        guard let index = items.firstIndex(where: { $0.id == id && $0.isStep }) else { return open }
+        let steps = fold(around: index, in: items)
+        return open.isDisjoint(with: steps) ? open.union(steps) : open
+    }
+
+    /// The ids by which the steps around one fold.
+    private static func fold(around index: Int, in items: [AgentChatItem]) -> Set<String> {
         let start = items[..<index].lastIndex { !$0.isStep }.map { $0 + 1 } ?? 0
         let end = items[index...].firstIndex { !$0.isStep } ?? items.count
-        let fold = Set(items[start ..< end].map(foldID))
-        if open.isDisjoint(with: fold) { open.formUnion(fold) } else { open.subtract(fold) }
-        return open
+        return Set(items[start ..< end].map(foldID))
     }
 
     private static func step(_ item: AgentChatItem, _ open: Set<String>) -> [AgentChatRow] {
