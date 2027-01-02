@@ -172,7 +172,8 @@ type spawnStart struct {
 	// Project, when set, is the start of a project's agent (projects.go): its
 	// Args follow the program's other arguments, its pane opens next to Beside,
 	// a new space has its Name, and the rate cap is neither asked nor filled,
-	// for a project has limits of its own.
+	// for a project has limits of its own. With Session and a Branch the folder
+	// is the thread's own worktree and nothing else (threadDir).
 	Project *projects.StartSpec
 	// Via is who asked: "orchestrator", "user" (a tap) or "project".
 	Via string
@@ -215,9 +216,11 @@ func (s *Supervisor) startAgent(ctx context.Context, req spawnStart) (started, e
 	}
 	args := spawnArgs(req.Kind, req.Model, req.Effort)
 	if req.Session != "" {
-		if args = resumeArgs(req.Kind, req.Session); args == nil {
+		resume := resumeArgs(req.Kind, req.Session)
+		if resume == nil {
 			return refuse("bad session", fmt.Errorf("%w: this conversation cannot be opened again", ErrUserAction))
 		}
+		args = append(resume, args...)
 	}
 	if req.Project != nil {
 		args = append(args, req.Project.Args...)
@@ -239,6 +242,15 @@ func (s *Supervisor) startAgent(ctx context.Context, req spawnStart) (started, e
 		// allows as it is.
 		if dir, err = spaceDir(snap, req.Space); err != nil {
 			return refuse("no such space", err)
+		}
+	} else if req.Session != "" && req.Project != nil && req.Project.Branch != "" {
+		path, err := threadDir(ctx, *req.Project)
+		if err != nil {
+			return refuse("not its worktree", err)
+		}
+		dir = spawnDir{Name: filepath.Base(path), Path: path}
+		if p, ok := herdr.PaneInDir(snap, path); ok {
+			dir.Pane = p.PaneID
 		}
 	} else {
 		dir, reason, err = resolveSpawnDir(req.Dir, s.spawnDirs(snap), s.cfg.ProjectRoots)

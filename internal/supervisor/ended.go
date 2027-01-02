@@ -41,6 +41,9 @@ type EndedAgent struct {
 const (
 	endedMax  = 20
 	endedKept = 14 * 24 * time.Hour
+	// endedFlush is how long a program may still write to its record after its
+	// terminal was closed.
+	endedFlush = 10 * time.Second
 )
 
 // ErrNoSuchEnded is an id that is not in the list (a 404).
@@ -200,7 +203,13 @@ func (s *Supervisor) UserReopen(ctx context.Context, id string, shells bool) (Ne
 	return s.reopen(ctx, id, shells, nil)
 }
 
-// reopen is UserReopen; project is set for the agent of one.
+// errOtherFolder: the conversation of a thread began in another folder than the
+// thread, so its program would read and write there.
+var errOtherFolder = errors.New("its conversation belongs to another folder")
+
+// reopen is UserReopen; project is set for the agent of one. With a Folder in it
+// (a thread, threadSpec) the conversation must be of that program and folder, and
+// the agent gets its name, model and effort again.
 func (s *Supervisor) reopen(ctx context.Context, id string, shells bool, project *projects.StartSpec) (NewAgentResult, error) {
 	s.endedMu.Lock()
 	i := slices.IndexFunc(s.readEndedLocked(), func(e EndedAgent) bool { return e.ID == id })
@@ -233,13 +242,20 @@ func (s *Supervisor) reopen(ctx context.Context, id string, shells bool, project
 			return NewAgentResult{}, err
 		}
 	}
+	req := NewAgentRequest{Kind: e.Kind, Dir: e.Cwd, Name: e.Given, session: id, project: project}
+	if project != nil && project.Folder != "" && !opening {
+		if err := s.threadMayReopen(ctx, e, listed, project); err != nil {
+			return NewAgentResult{}, err
+		}
+		req.Dir, req.Name, req.Model, req.Effort = project.Folder, project.Name, project.Model, project.Effort
+	}
 	if opening || s.openSessions()[id] || e.Kind == brain.SpawnClaude && s.cfg.WorkerLog.ClaudeRuns(id) {
 		return NewAgentResult{}, &ReasonError{Reason: ReasonRunning, Err: fmt.Errorf("%s is open already", e.Name)}
 	}
 	if herdr.RealDir(e.Cwd) == "" {
 		return NewAgentResult{}, &ReasonError{Reason: ReasonFolderGone, Err: fmt.Errorf("%w: the folder of %s is gone: %s", ErrUserAction, e.Name, e.Cwd)}
 	}
-	res, err := s.UserNewAgent(ctx, NewAgentRequest{Kind: e.Kind, Dir: e.Cwd, Name: e.Given, session: id, project: project})
+	res, err := s.UserNewAgent(ctx, req)
 	var re *ReasonError
 	if errors.As(err, &re) && re.Reason == ReasonNotInstalled {
 		kind := state.KindWord(e.Kind)
@@ -261,6 +277,41 @@ func (s *Supervisor) reopen(ctx context.Context, id string, shells bool, project
 		s.log.Log(logSource, "supervisor.ended_error", res.PaneID, map[string]any{"error": err.Error()})
 	}
 	return res, nil
+}
+
+// threadMayReopen refuses the conversation e for a thread when it is not the
+// thread's, or when a second agent could write to it. The table is not
+// enough for that: after a restart of Sheepdog a row may have no session. listed:
+// e is in the list of ended agents.
+func (s *Supervisor) threadMayReopen(ctx context.Context, e EndedAgent, listed bool, thread *projects.StartSpec) error {
+	if e.Kind != thread.Kind {
+		return ErrNoSuchEnded
+	}
+	folder := herdr.RealDir(thread.Folder)
+	if herdr.RealDir(e.Cwd) != folder {
+		return errOtherFolder
+	}
+	sp, ok := s.herdr.(Spawner)
+	if !ok {
+		return errors.New("starting an agent is not available here")
+	}
+	snap, err := sp.Snapshot(ctx)
+	if err != nil {
+		return fmt.Errorf("could not list herdr's agents: %w", err)
+	}
+	open := s.sessionsInHerdr(ctx, snap)
+	running := open.ids[e.ID] || open.unknown[[2]string{e.Kind, folder}] || open.silent[[2]string{e.Kind, folder}]
+	for _, rec := range s.cfg.WorkerLog.Earlier(ctx, workerlog.EarlierQuery{ID: e.ID, Max: 1, Mask: s.cfg.Redactor.String}) {
+		if string(rec.Format) != thread.Kind || herdr.RealDir(rec.Cwd) != folder {
+			return errOtherFolder
+		}
+		// Somebody goes on with it in a terminal outside herdr.
+		running = running || listed && rec.Written.After(e.EndedAt.Add(endedFlush)) && !rec.Written.Before(s.cfg.Now().Add(-earlierQuiet))
+	}
+	if running {
+		return &ReasonError{Reason: ReasonRunning, Err: fmt.Errorf("%s is open already", e.Name)}
+	}
+	return nil
 }
 
 // noteResumed puts the session a start opened again on the agent's row, so
