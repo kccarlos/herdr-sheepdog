@@ -46,7 +46,15 @@ func fromView(v View) *Project {
 		if phase == StatusWaiting {
 			phase = PhaseWorking
 		}
-		p.Runs = append(p.Runs, Run{ID: r.ID, Role: RoleThread, Kind: r.Kind, Pane: r.PaneID, Phase: phase, Started: r.Started, Title: r.Title,
+		var said []ThreadWords
+		var opening *Opening
+		if r.Said != nil {
+			said = []ThreadWords{*r.Said}
+			if r.Said.State == WordsWaits {
+				phase, opening = PhaseOpening, &Opening{Phase: PhaseClosed, Ended: &v.LastAt}
+			}
+		}
+		p.Runs = append(p.Runs, Run{ID: r.ID, Role: RoleThread, Session: "s-" + r.ID, Ended: r.Ended, Said: said, Opening: opening, Kind: r.Kind, Pane: r.PaneID, Phase: phase, Started: r.Started, Title: r.Title,
 			Brief: &Brief{r.Brief, r.Points, r.Files}, Write: r.Write, Branch: r.Branch, Steps: r.Steps, Why: r.Why, Result: r.Result, Checked: r.Checked, Suggestion: r.Suggestion, EndedBy: r.EndedBy})
 	}
 	for _, c := range v.Suggestions {
@@ -72,7 +80,7 @@ func fromView(v View) *Project {
 // Guards against a page that shows something else than the samples the apps
 // are built with.
 func TestViewIsTheSample(t *testing.T) {
-	for _, name := range []string{"view.json", "view-stopped.json", "view-suggested.json", "view-suggested-started.json"} {
+	for _, name := range []string{"view.json", "view-stopped.json", "view-suggested.json", "view-suggested-started.json", "view-reopened.json"} {
 		var want View
 		sample(t, name, &want)
 		p := fromView(want)

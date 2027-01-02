@@ -63,6 +63,7 @@ type Engine struct {
 	log      logging.Logger
 	clock    func() time.Time
 	zone     *time.Location
+	gateWait time.Duration // tests shorten it
 
 	poke chan struct{}
 	tags atomic.Pointer[map[string]Tag]
@@ -75,7 +76,9 @@ type Engine struct {
 	mu    sync.Mutex
 	all   map[string]*entry
 	usage map[string]usageSeen
-	mail  map[string]bool // mailboxes that are being read
+	// places are the looks at the folders of threads that ended, by project/run.
+	places map[string]*placeSeen
+	mail   map[string]bool // mailboxes that are being read
 }
 
 type usageSeen struct {
@@ -89,7 +92,7 @@ var _ API = (*Engine)(nil)
 func New(o Options) (*Engine, error) {
 	e := &Engine{
 		dir: o.Dir, bin: o.Bin, host: o.Host, blocked: o.Blocked, device: o.Device, log: o.Log, clock: o.Now, zone: o.Zone,
-		poke: make(chan struct{}, 1), all: map[string]*entry{}, usage: map[string]usageSeen{}, mail: map[string]bool{},
+		poke: make(chan struct{}, 1), all: map[string]*entry{}, usage: map[string]usageSeen{}, places: map[string]*placeSeen{}, gateWait: gateWait, mail: map[string]bool{},
 	}
 	if e.blocked == nil {
 		e.blocked = func(string) error { return nil }
@@ -291,6 +294,7 @@ func (l *live) ended(s seen, now time.Time) bool {
 // observe takes what the agents did into the record (design 7.1).
 func (e *Engine) observe(id string, at map[string]seen, looks int) {
 	var ended []string
+	undone := map[string]*Run{} // threads whose words did not go
 	e.mu.Lock()
 	var tell []Notice
 	if en := e.all[id]; en != nil {
@@ -329,7 +333,11 @@ func (e *Engine) observe(id string, at map[string]seen, looks int) {
 					quota = "The lead"
 				}
 			}
-			if r.Role == RoleThread {
+			if r.Phase == PhaseOpening {
+				if code, why := l.opening(p, r, s, now); why != "" {
+					undone[r.ID], changed = p.unopen(r, code, why), true
+				}
+			} else if r.Role == RoleThread {
 				was := r.Phase
 				if e.observeThread(p, r, l, s, now) {
 					changed = true
@@ -397,7 +405,29 @@ func (e *Engine) observe(id string, at map[string]seen, looks int) {
 	for _, run := range ended {
 		e.removeMail(id, run)
 	}
+	for run, left := range undone {
+		e.undoLater(id, run, left)
+	}
 	e.notify(tell...)
+}
+
+// opening looks whether the agent of a thread that is being opened can still get
+// the owner's words, and why not.
+func (l *live) opening(p *Project, r *Run, s seen, now time.Time) (code, why string) {
+	if r.Pane == "" {
+		return "", "" // Reopen still runs, and says itself how it went
+	}
+	if !l.looked.IsZero() && threadsMayGo(p.Hold) && s.Question == "" {
+		l.waited += now.Sub(l.looked)
+	}
+	l.looked = now
+	switch {
+	case !l.launching(now) && l.ended(s, now) && (l.seen || l.launched.IsZero()):
+		return CodeStartFailed, "Its agent ended before it got your message."
+	case l.waited >= BriefWait:
+		return CodeStartFailed, "It was not ready in ten minutes."
+	}
+	return "", ""
 }
 
 func (l *live) launching(now time.Time) bool {
@@ -607,6 +637,9 @@ func (e *Engine) note(id string, at map[string]seen) {
 	sig := []any{v.Head}
 	for _, r := range v.Runs {
 		sig = append(sig, r.Status, r.QuestionID)
+		if r.Say != nil { // so does whether a thread that ended may work again
+			sig = append(sig, r.Say.Blocked)
+		}
 	}
 	if n := len(v.Suggestions); n > 0 { // what may start changes with other projects, the quota and the time
 		c := v.Suggestions[n-1]

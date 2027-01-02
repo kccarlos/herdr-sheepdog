@@ -135,7 +135,7 @@ func (e *Engine) change(id string, how int, fn func(en *entry, p *Project) error
 		return err
 	}
 	next.tidy(e.now())
-	err = factory.WriteJSON(e.path(id, recordFile), next)
+	err = factory.WriteJSON(e.path(id, recordFile), next.disk())
 	if err != nil {
 		err = refuse(CodeRecord, "The project's record could not be written.", "")
 		if how&must != 0 {
@@ -231,6 +231,7 @@ func (e *Engine) load() error {
 			e.all[id] = newEntry(nil)
 			continue
 		}
+		p.fromDisk()
 		e.all[id] = newEntry(&p)
 	}
 	for id, en := range e.all {
@@ -259,7 +260,7 @@ func (e *Engine) recover(en *entry, p *Project) error {
 	if p.notStarted() && p.Hold != "" { // the owner stopped a start that the end of the daemon undid
 		p.Hold, p.HoldSince, p.Stop, changed = "", nil, nil, true
 	}
-	work := len(p.Queue) > 0
+	work := false
 	for i := range p.Runs {
 		r := &p.Runs[i]
 		if r.Role == RoleThread && r.Phase == PhaseStarting && r.Pane == "" {
@@ -268,10 +269,12 @@ func (e *Engine) recover(en *entry, p *Project) error {
 				work = true
 			} // else its row can be started again, and nothing is open
 		}
+		changed = e.recoverSaid(p, r) || changed
 		if isOpen(r.Phase) && !p.notStarted() {
 			work = true
 		}
 	}
+	work = work || len(p.Queue) > 0
 	// The lead's last turn may have been that of a wake whose end nobody was told of.
 	for _, d := range p.Deliveries {
 		if r := p.run(d.To); r != nil && r.Role == RoleLead {
@@ -389,7 +392,7 @@ func leadNumber(run string) int {
 }
 
 func isOpen(phase string) bool {
-	return phase == PhaseStarting || phase == PhaseWorking || phase == PhaseAsked || phase == PhaseBlocked
+	return phase == PhaseStarting || phase == PhaseOpening || phase == PhaseWorking || phase == PhaseAsked || phase == PhaseBlocked
 }
 
 // takesPlace: r counts against the limits. A thread that will work again as
@@ -519,6 +522,7 @@ func (p *Project) settle(n int64, state string, now time.Time) {
 		return
 	}
 	d.State = state
+	p.settleSaid(d, now)
 	p.Queue = slices.DeleteFunc(p.Queue, func(it Item) bool { return it.Sent == n })
 	if d.Wake {
 		p.Wakes = append(p.Wakes, now)

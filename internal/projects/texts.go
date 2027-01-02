@@ -183,7 +183,7 @@ func (e *Engine) leadText(p *Project, r *Run) string {
 	var threads, decisions, words []string
 	for i := range p.Runs {
 		if t := &p.Runs[i]; t.Role == RoleThread && t.Phase != PhaseClosed {
-			threads = append(threads, capBytes(e.threadLine(t, t.Phase), PartBytes/16))
+			threads = append(threads, capBytes(e.threadLine(t, phaseWords(t)), PartBytes/16))
 		}
 	}
 	for _, d := range p.Decisions {

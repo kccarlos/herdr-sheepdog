@@ -408,7 +408,7 @@ func (e *Engine) cmdTell(_ context.Context, c call) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	there := r.Phase == PhaseStarting || e.agent(r).ok
+	there := r.Phase == PhaseStarting || r.Phase == PhaseOpening || e.agent(r).ok
 	return e.apply(c, func(_ *entry, p *Project, _ *Run) (string, error) {
 		r, err := c.thread(p)
 		switch {
@@ -444,6 +444,9 @@ func (e *Engine) cmdAccept(_ context.Context, c call) (string, error) {
 		}
 		if r.Result == nil || isOpen(r.Phase) {
 			return "", refuse(CodeNotReturned, threadName(r)+" has not returned a result.", "Wait for its report.")
+		}
+		if r.earlier() {
+			return "", refuse(CodeNotReturned, threadName(r)+" has not returned a result since the user wrote to it.", "Look at what it did, then tell it what is missing or close it.")
 		}
 		r.Checked = &Checked{At: e.now(), By: lead.ID, Text: c.Text}
 		p.event(EventChecked, r.ID, "Checked by the lead: "+ended(lowerFirst(c.Text)), e.now())
@@ -581,7 +584,7 @@ func (e *Engine) cmdBlocked(_ context.Context, c call) (string, error) {
 
 func (e *Engine) toLead(c call, phase, event, item, say, report string) (string, error) {
 	return e.apply(c, func(_ *entry, p *Project, r *Run) (string, error) {
-		r.Phase, r.Why, r.EndedBy, r.Nudged = phase, c.Text, "", false
+		r.reports(phase, c.Text)
 		p.drop(r.ID, ItemRemind)
 		p.event(event, r.ID, r.Title+say+c.Text, e.now())
 		p.queue(p.lead().ID, item, r.ID, threadName(r)+report+c.Text, e.now())
@@ -602,8 +605,9 @@ func (e *Engine) cmdResult(ctx context.Context, c call) (string, error) {
 	facts := e.facts(ctx, c.run, c.Flags["path"])
 	return e.apply(c, func(_ *entry, p *Project, r *Run) (string, error) {
 		r.Result = &Result{At: e.now(), Text: c.Text, Points: list(c.Flags["point"]), Paths: list(c.Flags["path"]), Links: list(c.Flags["link"]),
-			NotDone: list(c.Flags["not-done"]), Question: c.one("question"), Facts: facts}
-		r.Phase, r.Why, r.EndedBy, r.Nudged, r.Checked = PhaseReturned, "", "", false, nil
+			NotDone: list(c.Flags["not-done"]), Question: c.one("question"), Facts: facts, After: r.after()}
+		r.Checked = nil
+		r.reports(PhaseReturned, "")
 		p.drop(r.ID, ItemRemind)
 		p.event(EventReturned, r.ID, r.Title+" returned.", e.now())
 		p.queue(p.lead().ID, ItemResult, r.ID, resultText(r), e.now())
@@ -631,6 +635,9 @@ func (e *Engine) cmdStatus(_ context.Context, c call) (string, error) {
 		r := p.run(c.run.ID)
 		out := "You are the thread " + threadName(r) + ` of the project "` + p.Name + "\". Your task, from the project's lead:\n" + briefText(r.Brief) + "\n" + filesText(r)
 		out += stepsText(r) + "\nNotes of the project, information only:\n" + quoteAll(e.noteLines(p, true, 0))
+		if w := r.wentLast(); w != nil {
+			out += "\nThe user's last message to you:\n" + quote(w.Text)
+		}
 		return out + "\nAlways finish with result.", nil
 	}
 
@@ -650,8 +657,13 @@ func (e *Engine) cmdStatus(_ context.Context, c call) (string, error) {
 		st := status(r, at[r.ID])
 		if st == StatusWaiting {
 			st = "waits for the user's answer on its screen"
+		} else if r.Phase == PhaseOpening {
+			st = phaseWords(r)
 		}
 		out += "\n" + quote(e.threadLine(r, st))
+		for _, w := range r.untold() {
+			out += "\n" + quote("  The user wrote to it: "+w)
+		}
 		if r.Phase == PhaseClosed {
 			continue
 		}

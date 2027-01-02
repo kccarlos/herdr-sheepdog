@@ -126,6 +126,10 @@
         "at": "2027-01-02T09:55:00Z",
         "by": "l1",
         "text": "Opened both pages."
+      },
+      "say": {
+        "can": true,
+        "blocked": "3 threads are open, the most for this project."
       }
     },
     {
@@ -188,7 +192,11 @@
           "git": null
         }
       },
-      "checked": null
+      "checked": null,
+      "say": {
+        "can": true,
+        "blocked": "3 threads are open, the most for this project."
+      }
     },
     {
       "id": "t3",

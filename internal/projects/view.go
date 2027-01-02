@@ -43,13 +43,18 @@ func (e *Engine) View(id string) (View, error) {
 	if err != nil {
 		return View{}, err
 	}
-	return e.view(id, p, e.look(p)), nil
+	v := e.view(id, p, e.look(p))
+	e.lookAtPlaces(p, &v)
+	return v, nil
 }
 
 // status is a thread's phase, or that it waits for an answer on its screen.
 func status(r *Run, s seen) string {
-	if s.ok && s.Question != "" && (r.Phase == PhaseStarting || r.Phase == PhaseWorking) {
+	if s.ok && s.Question != "" && (r.Phase == PhaseStarting || r.Phase == PhaseOpening || r.Phase == PhaseWorking) {
 		return StatusWaiting
+	}
+	if r.Phase == PhaseOpening { // a word that every client knows
+		return PhaseStarting
 	}
 	return r.Phase
 }
@@ -106,6 +111,7 @@ func (e *Engine) view(id string, p *Project, at map[string]seen) View {
 			continue
 		}
 		rv := runView(r, s)
+		rv.Say = e.sayView(p, r, v.Lead.State)
 		switch rv.Status {
 		case PhaseStarting, PhaseWorking:
 			v.Threads.Working++
@@ -352,6 +358,11 @@ func runView(r *Run, s seen) RunView {
 	}
 	if s.ok {
 		v.QuestionID = s.Question
+	}
+	if n := len(r.Said); n > 0 {
+		w := r.Said[n-1]
+		w.Delivery, w.Told = 0, false
+		v.Said, v.Earlier = &w, r.earlier()
 	}
 	if r.Brief != nil {
 		v.Brief, v.Points, v.Files = r.Brief.Text, list(r.Brief.Points), list(r.Brief.Files)

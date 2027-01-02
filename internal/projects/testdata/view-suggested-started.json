@@ -103,6 +103,9 @@
         "at": "2027-01-02T09:55:00Z",
         "by": "l1",
         "text": "Opened both pages."
+      },
+      "say": {
+        "can": true
       }
     },
     {
@@ -166,7 +169,10 @@
         }
       },
       "checked": null,
-      "suggestion": "s1"
+      "suggestion": "s1",
+      "say": {
+        "can": true
+      }
     },
     {
       "id": "t3",

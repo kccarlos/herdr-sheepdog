@@ -398,31 +398,29 @@ func (e *Engine) say(ctx context.Context, dev, id string, w HeldWords) (Said, er
 			// The owner's words go whole. What does not fit beside them waits.
 			head, tail := "\n\n"+p.headLine(r, n), "\nCommand: "+e.cmd(r)+" status"
 			room := MaxTextBytes - len(full) - len(head) - len(tail)
-			brief := ""
-			if r.needsBrief() {
-				brief = e.leadText(p, r)
-			}
 			d.answers = p.seenCard()
 			words = p.said(w)
-			note, told := e.startedNote(p, r, brief != "")
-			room -= len(note)
-			switch {
-			case brief != "" && len(brief) <= room:
-				d.brief, d.done = true, told
-				d.text += head + brief + note + tail
-				return d, nil
-			case brief != "":
+			if r.needsBrief() {
+				if brief, told := e.briefNote(p, r, room); len(brief) <= room {
+					d.brief, d.done = true, told
+					d.text += head + brief + tail
+				}
 				return d, nil
 			}
+			before, note, told := e.notes(p, r, false)
+			room -= len(before) + 1 + len(note)
 			reports, items, _ := p.batch(room)
-			if len(items) == 0 && (len(p.unsure(r.ID)) == 0 && note == "" || room < 0) {
+			if len(items) == 0 && (len(p.unsure(r.ID)) == 0 && before == "" && note == "" || room < 0) {
 				return d, nil
 			}
-			if len(items) == 0 { // it follows the head line
+			if before != "" && len(items) > 0 {
+				before += "\n"
+			}
+			if before == "" && len(items) == 0 { // it follows the head line
 				note = strings.TrimPrefix(note, "\n")
 			}
 			d.items, included = items, len(items)
-			d.text += strings.TrimRight(head+reports+note, " ") + tail
+			d.text += strings.TrimRight(head+before+reports+note, " ") + tail
 			d.done = func(p *Project, r *Run) {
 				told(p, r)
 				if included > 0 {
@@ -513,6 +511,8 @@ func (e *Engine) Act(ctx context.Context, dev, id string, a Act) (View, error) {
 		err = e.decide(ctx, dev, id, a)
 	case ActSuggestStart:
 		err = e.startSuggested(ctx, dev, id, a)
+	case ActThreadSay:
+		err = e.sayToThread(ctx, dev, id, a)
 	case ActNote:
 		err = e.change(id, must, func(_ *entry, p *Project) error {
 			// A client whose connection broke sends the same note again.
@@ -720,6 +720,7 @@ func (p *Project) pinNote(n int64, on bool) error {
 // starts and no text goes, and then ends every turn.
 func (e *Engine) stopAll(ctx context.Context, id string) error {
 	var runs []string
+	undone := map[string]*Run{}
 	written := e.change(id, 0, func(en *entry, p *Project) error {
 		if p.notStarted() && !en.begins {
 			return errSame // a hold would only keep the first message from starting it
@@ -741,6 +742,9 @@ func (e *Engine) stopAll(ctx context.Context, id string) error {
 			case r.Role == RoleThread && r.Phase == PhaseStarting:
 				p.stopped(r, ByOwner, now) // its agent gets no task
 				p.Stop.Stopped = append(p.Stop.Stopped, r.ID)
+			case r.Phase == PhaseOpening: // nor these the owner's words
+				undone[r.ID] = p.unopen(r, "", stoppedWords(ByOwner))
+				p.Stop.Stopped = append(p.Stop.Stopped, r.ID)
 			case r.Role == RoleThread && isOpen(r.Phase):
 				runs = append(runs, r.ID)
 			}
@@ -757,6 +761,9 @@ func (e *Engine) stopAll(ctx context.Context, id string) error {
 	})
 	if written != nil && !isCode(written, CodeRecord) {
 		return written
+	}
+	for run, left := range undone {
+		e.undoLater(id, run, left)
 	}
 	ok := make([]bool, len(runs))
 	var wg sync.WaitGroup
@@ -827,11 +834,17 @@ func (s *StopResult) roles(p *Project) {
 // thread is stopped only then. The gate is held throughout, so that a text on
 // its way arrives before the interrupt and none after it. by is Event.By.
 func (e *Engine) stopThread(ctx context.Context, id, run, by string) bool {
-	wait, cancel := context.WithTimeout(ctx, gateWait)
+	if e.stopOpening(id, run, by) { // at once: Reopen can hold the gate for a minute
+		return true
+	}
+	wait, cancel := context.WithTimeout(ctx, e.gateWait)
 	release, err := e.take(wait, id, run, false)
 	cancel()
 	if err == nil {
 		defer release()
+	}
+	if e.stopOpening(id, run, by) { // a text on its way did not go after all
+		return true
 	}
 	p, err := e.get(id)
 	if err != nil {
@@ -872,6 +885,28 @@ func (e *Engine) stopThread(ctx context.Context, id, run, by string) bool {
 	return true
 }
 
+// stopOpening stops a thread that is being opened, and says whether it was one.
+// It needs no gate: in this phase nothing is being typed.
+func (e *Engine) stopOpening(id, run, by string) bool {
+	stopped := false
+	var left *Run
+	_ = e.change(id, 0, func(_ *entry, p *Project) error {
+		r := p.run(run)
+		if r == nil || r.Phase != PhaseOpening {
+			return errSame
+		}
+		left, stopped = p.unopen(r, "", stoppedWords(endedBy(r, by))), true
+		if p.Hold != HoldStopped {
+			p.drop(run, ItemTell)
+		}
+		return nil
+	})
+	if stopped {
+		e.undoLater(id, run, left)
+	}
+	return stopped
+}
+
 // atRest: there is no turn to end. An agent that just got a text may still
 // look as if it rests.
 func (e *Engine) atRest(id string, r *Run) bool {
@@ -885,7 +920,15 @@ func (e *Engine) atRest(id string, r *Run) bool {
 
 // closeThread ends the agent of a thread that does not work. by is Event.By.
 func (e *Engine) closeThread(ctx context.Context, id, run, by string) error {
-	wait, cancel := context.WithTimeout(ctx, gateWait)
+	working := func(r *Run) error {
+		return refuse(CodeStillWorking, threadName(r)+" is still working.", "Stop it first.")
+	}
+	if p, err := e.get(id); err != nil {
+		return err
+	} else if r := p.run(run); r != nil && r.Phase == PhaseOpening { // Reopen can hold the gate for a minute
+		return working(r)
+	}
+	wait, cancel := context.WithTimeout(ctx, e.gateWait)
 	defer cancel()
 	release, err := e.take(wait, id, run, false)
 	if err != nil {
@@ -901,8 +944,8 @@ func (e *Engine) closeThread(ctx context.Context, id, run, by string) error {
 		return nil
 	}
 	s := e.agent(r)
-	if r.Phase == PhaseStarting || r.Phase == PhaseWorking || s.ok && !e.atRest(id, r) {
-		return refuse(CodeStillWorking, threadName(r)+" is still working.", "Stop it first.")
+	if r.Phase == PhaseStarting || r.Phase == PhaseOpening || r.Phase == PhaseWorking || s.ok && !e.atRest(id, r) {
+		return working(r)
 	}
 	if r.Pane != "" && !s.other {
 		if err := e.host.Close(ctx, *r); err != nil && s.ok {

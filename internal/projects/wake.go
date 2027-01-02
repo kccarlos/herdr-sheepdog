@@ -17,10 +17,12 @@ type draft struct {
 	items []int64
 	wake  bool
 	brief bool // it has the first text
+	said  bool // it has the owner's words to a thread
 	// answers is the card the owner answers with it; only to a lead.
 	answers int64
-	// back undoes what the draft did to the run when nothing was typed.
-	back func(r *Run)
+	// back undoes what the draft did to the run when nothing was typed. It
+	// returns what Project.unopen does.
+	back func(p *Project, r *Run) *Run
 	// done goes into the record with a text that went, or may have.
 	done func(p *Project, r *Run)
 }
@@ -91,6 +93,8 @@ func (e *Engine) send(ctx context.Context, id, run string, owner bool, build fun
 	}
 	var ended []Run
 	var tell []Notice
+	var left *Run
+	undone := false // words of the owner to a thread did not go
 	_ = e.change(id, how, func(en *entry, p *Project) error {
 		now := e.now()
 		p.settle(n, state, now)
@@ -103,14 +107,19 @@ func (e *Engine) send(ctx context.Context, id, run string, owner bool, build fun
 				en.answers, en.cut, en.by = answers, cut, by
 			}
 			if d.back != nil {
-				d.back(r)
+				left = d.back(p, r)
 			}
+			defer func() { undone = d.said && r.Phase != PhaseOpening }()
 			if l := en.live(run); code != "error" || ctx.Err() != nil {
 				l.failed = 0
 			} else if l.failed++; l.failed >= sendTries && !owner {
 				l.failed = 0
 				why := "A text could not be sent to it: " + sentence(err)
-				if r.Role == RoleThread {
+				if d.said {
+					if r.Phase == PhaseOpening {
+						left = p.unopen(r, CodeStartFailed, "It could not be typed: "+sentence(err))
+					}
+				} else if r.Role == RoleThread {
 					p.fail(r, why, now)
 				} else if p.Hold == "" {
 					say := "A text could not be sent to the lead: " + sentence(err)
@@ -142,6 +151,10 @@ func (e *Engine) send(ctx context.Context, id, run string, owner bool, build fun
 	e.log.Log(logSource, LogDelivery, to.Pane, map[string]any{
 		"project": id, "run": run, "n": n, "items": len(d.items), "state": state, "error": code})
 	e.notify(tell...)
+	if undone {
+		e.undo(ctx, id, run, left)
+		e.changed(id)
+	}
 	for _, r := range ended {
 		e.removeMail(id, r.ID)
 		if r.Pane != "" {
@@ -165,10 +178,12 @@ func (e *Engine) sendAll(ctx context.Context, id string, at map[string]seen) {
 		}
 		build := e.leadDraft
 		if r.Role == RoleThread {
-			if r.Phase != PhaseStarting && !p.waits(r.ID) {
+			build = e.threadDraft
+			if r.Phase == PhaseOpening {
+				build = e.sayDraft // also while words of the lead wait
+			} else if r.Phase != PhaseStarting && !p.waits(r.ID) {
 				continue
 			}
-			build = e.threadDraft
 		} else if r.Phase != PhaseStarting && len(p.reports()) == 0 {
 			continue
 		}
@@ -195,8 +210,8 @@ func (e *Engine) leadDraft(en *entry, p *Project, r *Run, n int64) (draft, error
 		if p.Hold == HoldStopped && p.HoldSince != nil && !r.Started.After(*p.HoldSince) {
 			return draft{}, errNothing
 		}
-		note, told := e.startedNote(p, r, true)
-		return draft{text: head + e.leadText(p, r) + note, brief: true, done: told}, nil
+		text, told := e.briefNote(p, r, MaxTextBytes-len(head))
+		return draft{text: head + text, brief: true, done: told}, nil
 	}
 	now := e.now()
 	if p.Hold != "" || len(since(p.Wakes, now, time.Hour)) >= WakesPerHour || p.WakesAlone >= WakesAlone {
@@ -208,15 +223,42 @@ func (e *Engine) leadDraft(en *entry, p *Project, r *Run, n int64) (draft, error
 		if _, items, oldest := p.batch(MaxTextBytes); len(items) == 0 || now.Sub(oldest) < WakeDelay {
 			return draft{}, errNothing
 		}
-		note, told := e.startedNote(p, r, true)
-		return draft{wake: true, brief: true, text: head + e.leadText(p, r) + note, done: told}, nil
+		text, told := e.briefNote(p, r, MaxTextBytes-len(head))
+		return draft{wake: true, brief: true, text: head + text, done: told}, nil
 	}
-	note, told := e.startedNote(p, r, false)
-	text, items, oldest := p.batch(MaxTextBytes - len(head) - len(note) - len(tail))
+	before, note, told := e.notes(p, r, false)
+	if before != "" {
+		before += "\n"
+	}
+	text, items, oldest := p.batch(MaxTextBytes - len(head) - len(before) - len(note) - len(tail))
 	if len(items) == 0 || now.Sub(oldest) < WakeDelay {
 		return draft{}, errNothing
 	}
-	return draft{wake: true, items: items, text: head + text + note + tail, done: told}, nil
+	return draft{wake: true, items: items, text: head + before + text + note + tail, done: told}, nil
+}
+
+// notes are what the lead is told beside the reports, and never for their sake:
+// what the owner wrote to threads, which stands before the reports, and what
+// they started, which begins with a new line.
+func (e *Engine) notes(p *Project, lead *Run, brief bool) (before, behind string, told func(*Project, *Run)) {
+	before, said := p.saidNote()
+	behind, started := e.startedNote(p, lead, brief)
+	return before, behind, func(p *Project, r *Run) {
+		said(p)
+		started(p, r)
+	}
+}
+
+// briefNote is the first text of a lead with these notes, in most bytes. What
+// the owner wrote to threads is told the next time when it does not fit.
+func (e *Engine) briefNote(p *Project, lead *Run, most int) (text string, told func(*Project, *Run)) {
+	text = e.leadText(p, lead)
+	before, note, told := e.notes(p, lead, true)
+	if before != "" && len(text)+len(before)+len(note)+1 <= most {
+		return text + "\n" + before + note, told
+	}
+	note, told = e.startedNote(p, lead, true)
+	return text + note, told
 }
 
 // batch are the reports that go together in most bytes, the oldest first.
@@ -249,7 +291,7 @@ func (p *Project) batch(most int) (text string, items []int64, oldest time.Time)
 
 // threadDraft is a thread's task, words of the lead or the reminder.
 func (e *Engine) threadDraft(_ *entry, p *Project, r *Run, n int64) (draft, error) {
-	if !threadsMayGo(p.Hold) {
+	if !threadsMayGo(p.Hold) || r.Phase == PhaseOpening {
 		return draft{}, errNothing
 	}
 	var items []int64
@@ -293,10 +335,11 @@ func (e *Engine) threadDraft(_ *entry, p *Project, r *Run, n int64) (draft, erro
 	}
 	// It works from now on: its own report may come before Deliver returns.
 	r.Phase, r.Why, r.EndedBy, r.Nudged = PhaseWorking, "", "", remind && len(tells) == 0
-	d.back = func(r *Run) {
+	d.back = func(_ *Project, r *Run) *Run {
 		if r.Phase == PhaseWorking {
 			r.Phase, r.Why, r.EndedBy, r.Nudged = was.Phase, was.Why, was.EndedBy, was.Nudged
 		}
+		return nil
 	}
 	if len(tells) > 0 {
 		d.done = func(p *Project, r *Run) {

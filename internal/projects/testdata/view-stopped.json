@@ -104,6 +104,10 @@
         "at": "2027-01-02T09:55:00Z",
         "by": "l1",
         "text": "Opened both pages."
+      },
+      "say": {
+        "can": true,
+        "blocked": "Continue first."
       }
     },
     {
@@ -166,7 +170,11 @@
           "git": null
         }
       },
-      "checked": null
+      "checked": null,
+      "say": {
+        "can": true,
+        "blocked": "Continue first."
+      }
     },
     {
       "id": "t3",
@@ -222,7 +230,11 @@
       "ended": null,
       "result": null,
       "checked": null,
-      "ended_by": "owner"
+      "ended_by": "owner",
+      "say": {
+        "can": true,
+        "blocked": "Continue first."
+      }
     },
     {
       "id": "t5",
@@ -245,7 +257,11 @@
       "ended": null,
       "result": null,
       "checked": null,
-      "ended_by": "owner"
+      "ended_by": "owner",
+      "say": {
+        "can": true,
+        "blocked": "Continue first."
+      }
     }
   ],
   "decisions": [],

@@ -706,10 +706,10 @@ type Opening struct {
 	Nudged    bool       `json:"nudged,omitempty"`
 	Pane      string     `json:"pane"`
 	FirstSeen time.Time  `json:"first_seen,omitzero"`
-	// Fresh: this message opened a terminal. Session is the conversation it
-	// opened, which the thread has again when the message does not go.
-	Fresh   bool   `json:"fresh,omitempty"`
+	// Session: what a terminal that was opened and closed again began is not the
+	// conversation of the thread.
 	Session string `json:"session,omitempty"`
+	Fresh   bool   `json:"fresh,omitempty"` // this message opened a terminal
 }
 
 // Brief is a thread's task.
