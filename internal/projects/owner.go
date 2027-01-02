@@ -281,7 +281,7 @@ func (e *Engine) say(ctx context.Context, dev, id string, w HeldWords) (Said, er
 	}
 	p, err := e.get(id)
 	first := err == nil && p.notStarted()
-	if !first { // what starts a project is its goal, which is never typed as a command
+	if err == nil && !first && !p.again(text) { // what starts a project is its goal, which is never typed as a command
 		if err := sayable(text, heard); err != nil {
 			return Said{}, err
 		}
@@ -305,8 +305,10 @@ func (e *Engine) say(ctx context.Context, dev, id string, w HeldWords) (Said, er
 		if p.notStarted() {
 			return e.begin(ctx, id, text, heard)
 		}
-		if err := sayable(text, heard); err != nil { // another message was the first
-			return Said{}, err
+		if !p.again(text) { // another message was the first
+			if err := sayable(text, heard); err != nil {
+				return Said{}, err
+			}
 		}
 	}
 	if p.again(text) {
