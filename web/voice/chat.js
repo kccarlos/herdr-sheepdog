@@ -115,13 +115,14 @@ export function pathIn(words) {
 }
 
 /** One item as HTML. src: the address of its pictures up to the ref; lost: by ref, why one is not shown;
- * bare: its pictures are drawn elsewhere. */
-export function itemHTML(it, { src = '', lost = new Map(), bare = false } = {}) {
+ * bare: its pictures are drawn elsewhere; words: { html, of } for an agent's prose: html(made, it) is
+ * what stands there in place of the HTML made from it, of a string that says what that depends on. */
+export function itemHTML(it, { src = '', lost = new Map(), bare = false, words: prose } = {}) {
   const images = it.images || [];
   const pictures = bare ? '' : picturesHTML(images, { src, lost });
   const words = withoutPictures(text(it.text), images.filter((i) => !lost.has(i.ref) && i.name).map((i) => i.name));
   if (it.kind === 'user') return (words && userHTML(words, it.cut)) + pictures;
-  if (it.kind === 'assistant') return (words && '<div class="card-body words">' + renderMarkdown(words) + '</div>') + (it.cut ? LONGER : '') + pictures;
+  if (it.kind === 'assistant') return (words && '<div class="card-body words">' + (prose ? prose.html(renderMarkdown(words), it) : renderMarkdown(words)) + '</div>') + (it.cut ? LONGER : '') + pictures;
   if (it.kind === 'thinking') return step('Thinking', '', '', '<p class="plain mu">' + esc(words) + '</p>' + (it.cut ? LONGER : ''));
   if (it.kind === 'tool') return toolHTML(it.tool || {}) + pictures;
   return '<p class="day">' + esc(words) + '</p>' + pictures;
@@ -152,13 +153,15 @@ function toolHTML(tool) {
 /** What is on the page, from top to bottom: rows of { key, cls, of, html }, or
  * { key, head, rows } for steps in a row that fold. of: what the HTML is made
  * from, null when that alone does not say it. was: the rows before. An item
- * with its own html (and cls) is drawn as that. calm: the time shows only when
+ * with its own html (and cls) is drawn as that. words: as itemHTML has it. calm: the time shows only when
  * the day is another one. */
 export function chatRows({ items, more, sent = [], working, since, trouble }, { was = [], now = Date.now(), calm = false, ...how } = {}) {
   const rows = [], runs = new Map();
   for (const r of was) for (const inside of r.rows || []) runs.set(inside.key, r.key);
   const fixed = (key, cls, html) => rows.push({ key, cls, of: html, html: () => html });
-  const of = (it) => (it.images?.some((i) => how.lost?.has(i.ref)) ? null : it);
+  // An agent's prose is drawn again only for what is in this one string: an object would be new with each read.
+  const proseOf = (it) => JSON.stringify([how.words.of, Boolean(it.cut), (it.images || []).map((i) => [i.ref, i.name, how.lost?.get(i.ref)])]) + it.text;
+  const of = (it) => (how.words && it.kind === 'assistant' ? proseOf(it) : it.images?.some((i) => how.lost?.has(i.ref)) ? null : it);
   const row = (it, bare) => (it.html ? { key: 'i' + it.id, cls: it.cls, of: it.html, html: () => it.html } : { key: 'i' + it.id, cls: it.kind, of: of(it), html: () => itemHTML(it, { ...how, bare }) });
   const timed = (at, last) => (calm ? dayOf(at, now) !== dayOf(last || now, now) : !last || at - last > PAUSE_MS || dayOf(at, now) !== dayOf(last, now));
   // A step's pictures are a row of their own: it stays in sight, and as it is, when the step folds.
