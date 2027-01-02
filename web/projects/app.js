@@ -22,8 +22,9 @@ import { keepLine, markThread, paintDetail, partOf, signNames, threadAt, threadI
 import { KEY, seen } from './mark.js';
 import { lineSign, projectHref, sign, voiceHref } from './parts.js';
 import { projectRows } from './rows.js';
-import { createSay, footOf, sayOffered } from './say.js';
 import * as suggest from './suggest.js';
+import { createThreadField } from './threadfield.js';
+import { createTray } from './tray.js';
 import * as html from './view.js';
 
 const $ = (id) => document.getElementById(id);
@@ -51,7 +52,6 @@ let no = 0, fromForm = false, phones = 0;
 const answers = new Map(); // by project/decision: what was pressed here
 const stopping = new Set();
 const ticked = new Map(), starts = new Map(); // by project/card: the rows ticked here; the start that is on its way, and what came of it
-const trays = new Map(); // by project: files that go with the next message
 
 const host = () => state.host || 'Your computer';
 const head = (id = route.id) => state.heads.find((h) => h.id === id) || state.archived.find((h) => h.id === id);
@@ -519,25 +519,8 @@ async function say(text, files = [], key) {
 
 // ---------------------------------------------------------------- files that go with a message
 
-const tray = () => trays.get(route.id) || [];
-async function addFiles(files) {
-  const id = route.id, pane = view()?.lead.pane_id;
-  if (!pane && !view()?.not_started) return;
-  for (const file of files) {
-    const it = { no: ++no, name: file.name || 'Picture', file };
-    trays.set(id, [...(trays.get(id) || []), it]);
-    paint();
-    const body = new FormData();
-    body.append('file', file, it.name);
-    try {
-      const r = await authedFetch(pane ? `/api/agents/${enc(pane)}/attachments` : '/api/attachments', { method: 'POST', headers: { 'Idempotency-Key': newIdempotencyKey() }, body }, START_MS);
-      const got = await r.json().catch(() => ({}));
-      if (r.ok) it.path = got.path; else it.error = got.error || 'not taken';
-    } catch (_) { it.error = `${host()} does not answer`; }
-    paint();
-  }
-}
-const trayHTML = () => tray().map((f) => `<span class="chip${f.error ? ' bad' : ''}"><span class="cut">${esc(f.name)}${f.error ? ': ' + esc(f.error) : f.path ? '' : ', on its way'}</span><button type="button" data-drop="${f.no}" aria-label="Remove ${esc(f.name)}">×</button></span>`).join('');
+const files = createTray({ authedFetch, host, paint: () => paint(), ms: START_MS, at: () => ({ id: route.id, pane: view()?.lead.pane_id, can: Boolean(view()?.lead.pane_id || view()?.not_started) }) });
+const tray = files.all;
 
 // ---------------------------------------------------------------- drawing
 
@@ -688,7 +671,7 @@ function paintDock(v) {
   $('words').setAttribute('aria-label', own ? 'Your answer' : 'Message the lead');
   $('attach').hidden = Boolean(own);
   $('tray').hidden = !tray().length || shut || locked || Boolean(own);
-  put($('tray'), trayHTML);
+  put($('tray'), files.html);
   $('send').classList.toggle('on', ready());
 }
 /** Whether there is something to send, and a lead that is known to send it to. */
@@ -703,7 +686,7 @@ function fit() {
 }
 
 /** Whether the thread that stands alone has anything that only a paired browser may press. */
-const needsPair = () => Boolean(foot.field || $('detail-foot').querySelector('button') || $('detail-ask').querySelector('button'));
+const needsPair = () => Boolean(field.shown() || $('detail-foot').querySelector('button') || $('detail-ask').querySelector('button'));
 /** The box that pairs this browser stands where you would act: under the question, or under the form. */
 function paintPair(page) {
   const show = paired === false && (page === 'project' ? !$('page').hidden && (!covered() || needsPair()) : page === 'new' && fromForm);
@@ -805,58 +788,16 @@ function paintThread() {
     detailOf = is;
     lineOfDetail.forget();
   }
-  paintSay(v, run, is);
+  field.paint(v, run, is);
   if (!two.matches && open) { askedIn.set(open.key, v.id); approvals.saw(open.card); }
   settling($('detail-ask'), !two.matches && open ? marked(open) : '');
 }
 
 // ---------------------------------------------------------------- your words to a thread that ended
 
-const words = createSay({ newId: newIdempotencyKey, host, changed: () => paint(), slowly: SLOW_MS, store: (name, value) => store('session', name, value),
-  send: (key, body) => { const [id, run] = key.split('/'); return act(`/api/projects/${enc(id)}/threads/${enc(run)}/say`, body); } }); // act makes a new Idempotency-Key for each press
-const sayKey = (run) => route.id + '/' + run.id;
-let foot = { field: false, send: false }, footLine = '', pressable = { key: '', at: -1e9 }; // pressable: since when the foot means what it means
-
-function paintSay(v, run, is) {
-  const box = $('thread-words'), here = document.activeElement === box, offered = run && sayOffered(state.features);
-  foot = { field: false, send: false, line: '', red: false };
-  if (offered) {
-    const key = sayKey(run), had = words.seen(key, run, readAs.get(v.id) || 0);
-    if (had) tell('It opens again with your words.');
-    foot = footOf(run, { ...words.how(key), ...(here && !had && box.of === key && { writing: true }) });
-    if (box.of !== key || box.value !== words.draft(key)) { [box.of, box.value] = [key, words.draft(key)]; growField(box); }
-    box.readOnly = words.busy(key);
-    box.placeholder = 'Message ' + run.title;
-    box.setAttribute('aria-label', 'Message ' + run.title);
-  }
-  const field = foot.field && paired !== false;
-  $('detail-say').hidden = !field && !foot.line;
-  $('thread-field').hidden = !field;
-  $('detail-line').textContent = foot.line;
-  $('detail-line').hidden = !foot.line;
-  $('detail-line').classList.toggle('bad', foot.red);
-  paintThreadSend();
-  if (here && !field) $('detail-title').focus({ preventScroll: true });
-  const line = is + ' ' + foot.line;
-  if (foot.red && line !== footLine) tell(foot.line);
-  footLine = line;
-  const means = [is, field, $('detail-foot').shown].join('\n');
-  if (pressable.key !== means) pressable = { key: means, at: performance.now() };
-}
-const threadReady = () => foot.field && foot.send && !state.offline && Boolean($('thread-words').value.trim());
-function paintThreadSend() {
-  const on = threadReady();
-  $('thread-send').classList.toggle('on', on);
-  $('thread-send').setAttribute('aria-disabled', String(!on));
-}
-async function sayToThread() {
-  const v = view(), { run } = threadAt(v, route.part);
-  if (!run || !threadReady()) return;
-  const id = v.id, r = await words.send(sayKey(run), run, () => reads);
-  if (!r) return;
-  if (r.got) took(id, r.got); else if (r.needsPairing) $('pair-code').focus(); else refresh(); // what stands there may be old, or the words are there
-  paint();
-}
+const field = createThreadField({ $, act, store, tell, paint: () => paint(), host, grow: growField, refresh: () => refresh(), took,
+  at: () => { const v = view(); return { v, run: threadAt(v, route.part).run }; }, read: (id) => readAs.get(id) || 0, reads: () => reads,
+  here: () => ({ features: state.features, paired: paired !== false, offline: state.offline }) });
 
 // ---------------------------------------------------------------- a new project
 
@@ -1105,7 +1046,7 @@ document.addEventListener('click', (e) => {
   if (!b || b.disabled) return;
   const card = b.closest('#cards, #heads, #edit-full-answers, #detail-ask');
   if (card && b.matches('[data-decide], [data-pending-id], [data-act="dismiss"]') && tooSoon(card, e)) return e.preventDefault();
-  if (b.closest('#detail-foot, #detail-say') && e.timeStamp - pressable.at < STILL_MS) return e.preventDefault(); // an impatient second tap was for what stood there before
+  if (b.closest('#detail-foot, #detail-say') && field.justTurned(e)) return e.preventDefault(); // an impatient second tap was for what stood there before
   const d = b.dataset;
   if (d.act === 'start-ticked' && tooSoon(came.get(route.id + '/' + d.card) || {}, e)) return e.preventDefault(); // it comes with its rows ticked
   const part = !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && partOf(b.getAttribute?.('href'), route.id);
@@ -1139,7 +1080,7 @@ document.addEventListener('click', (e) => {
   } else if (d.chat) { if (d.chat === 'older') landing = null; chat.press(b); }
   else if (d.go) location.href = '/voice#' + d.go; // a file the lead names
   else if (d.tab) location.href = `/voice#agent/${enc(view()?.lead.pane_id || '')}/term`;
-  else if (d.drop) { trays.set(route.id, tray().filter((f) => f.no !== Number(d.drop))); paint(); }
+  else if (d.drop) files.drop(Number(d.drop));
 });
 for (const id of ['to-list', 'new-cancel', 'archived-link']) {
   $(id).addEventListener('click', (e) => { // the list is this page without an address
@@ -1183,27 +1124,24 @@ $('composer').addEventListener('submit', async (e) => {
     if (await decide(id, own, { text })) { sentDraft(id, text); grow(); paint(); }
     return;
   }
-  const files = tray().filter((f) => f.path).map((f) => f.path);
-  trays.delete(route.id);
+  const paths = files.take();
   $('words').value = '';
   store('session', 'projects.draft.' + route.id, '');
   grow();
-  say(text, files);
+  say(text, paths);
   $('words').focus();
 });
-for (const [field, form] of [['words', 'composer'], ['thread-words', 'detail-say']]) {
-  $(field).addEventListener('keydown', (e) => {
+for (const [words, form] of [['words', 'composer'], ['thread-words', 'detail-say']]) {
+  $(words).addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return; // Enter also picks a word of an input method
     e.preventDefault();
     $(form).requestSubmit();
   });
 }
-$('detail-say').addEventListener('submit', (e) => { e.preventDefault(); sayToThread(); });
-$('thread-words').addEventListener('input', () => { const t = $('thread-words'); growField(t); words.type(t.of, t.value); paint(); });
 $('words').addEventListener('input', () => { grow(); store('session', 'projects.draft.' + route.id, $('words').value); $('send').classList.toggle('on', ready()); });
-$('words').addEventListener('paste', (e) => { if (e.clipboardData?.files.length && !own) { e.preventDefault(); addFiles([...e.clipboardData.files]); } });
+$('words').addEventListener('paste', (e) => { if (e.clipboardData?.files.length && !own) { e.preventDefault(); files.add([...e.clipboardData.files]); } });
 $('attach').addEventListener('click', () => $('file').click());
-$('file').addEventListener('change', () => { addFiles([...$('file').files]); $('file').value = ''; });
+$('file').addEventListener('change', () => { files.add([...$('file').files]); $('file').value = ''; });
 
 $('new').addEventListener('submit', (e) => { e.preventDefault(); start(); });
 $('goal').addEventListener('input', () => { store('session', 'projects.goal', $('goal').value); paint(); });

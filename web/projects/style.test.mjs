@@ -48,3 +48,8 @@ test('the ring of the focus is inside a row, wherever the box around the rows cu
     assert.match(rule || '', /outline-offset: -\dpx/, row);
   }
 });
+
+// Catches: a long text that pushes Send out of a low window.
+test('the field of a thread grows only as far as a low window allows', () => {
+  assert.match(read('./style.css'), /^#thread-words \{ max-height: clamp\(44px, \d+cqh, [\d.]+rem\)/m);
+});
