@@ -258,6 +258,9 @@ func (s *Supervisor) resolveStop(ctx context.Context) stopOutcome {
 
 				err := s.refuseFactoryPane(ctx, p.PaneID)
 				if err == nil {
+					err = s.stillThere(row)
+				}
+				if err == nil {
 					err = s.herdr.Interrupt(ctx, p.PaneID)
 				}
 

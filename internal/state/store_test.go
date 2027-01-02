@@ -512,6 +512,36 @@ func TestOpenIgnoresDroppedSessionFields(t *testing.T) {
 	}
 }
 
+// Catches two agents in one pane that no one can tell apart, so that words for
+// the first are typed to the second: their changes applied at once, as after a
+// wait, get one time from the clock.
+func TestFirstSeenTellsTwoAgentsInAPaneApart(t *testing.T) {
+	s, err := Open("", Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.now = func() time.Time { return t0 }
+	came := func(kind string) time.Time {
+		x := tr("w1:p1", "", herdr.StateIdle, t0)
+		x.Agent = kind
+		a, _ := mustApply(t, s, x)
+		return a.FirstSeen
+	}
+	seen := []time.Time{came("claude")}
+	for _, leave := range []herdr.Transition{{Closed: true}, {Released: true}} {
+		leave.PaneID = "w1:p1"
+		mustApply(t, s, leave)
+		seen = append(seen, came("claude"))
+	}
+	seen = append(seen, came("codex")) // in the place of claude, with no end seen
+	for i := 1; i < len(seen); i++ {
+		// A client keeps milliseconds, and the daemon allows it 2 ms.
+		if d := seen[i].Sub(seen[i-1]); d < 3*time.Millisecond {
+			t.Errorf("agent %d is first seen %v after the one before it", i, d)
+		}
+	}
+}
+
 func TestReleasedAgentLeavesItsPaneRow(t *testing.T) {
 	s, err := Open("", Options{})
 	if err != nil {

@@ -246,11 +246,12 @@ func (s *Supervisor) UserClose(ctx context.Context, paneID string) (string, erro
 // closePane closes a tracked agent's pane for via and returns the agent's
 // name. A pane that herdr no longer has is herdr.ErrPaneNotFound.
 func (s *Supervisor) closePane(ctx context.Context, paneID, via string) (string, error) {
+	row, _ := s.store.Get(paneID)
+	row.PaneID = paneID
 	if err := s.refuseFactoryPane(ctx, paneID); err != nil {
 		return "", err
 	}
-	row, ok := s.store.Get(paneID)
-	if !ok {
+	if s.stillThere(row) != nil {
 		return "", ErrNoSuchAgent
 	}
 	name := aliasOr(state.Say(row))

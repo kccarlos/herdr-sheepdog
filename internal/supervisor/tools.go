@@ -311,6 +311,9 @@ func (s *Supervisor) sendInstruction(ctx context.Context, row state.Agent, text,
 			return s.reportBlocked(ctx, row), err
 		}
 		s.log.Log(logSource, "supervisor.propose_error", row.PaneID, map[string]any{"stage": "send", "error": err.Error()})
+		if errors.Is(err, ErrNoSuchAgent) || errors.Is(err, ErrOtherAgent) {
+			return voice.ToolResult{Spoken: alias + " is not in its terminal any more, so nothing was typed.", Scheduling: voice.UrgencyInterrupt}, err
+		}
 		return voice.ToolResult{Spoken: notSentLine(err, "I could not send that to "+alias+"."), Scheduling: voice.UrgencyInterrupt}, err
 	}
 	return voice.ToolResult{Spoken: echo + " Sent.", Scheduling: voice.UrgencyInterrupt}, nil

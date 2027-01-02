@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
-	"github.com/kccarlos/herdr-sheepdog/internal/state"
 )
 
 func TestImagePromptNeverRetriesEnterAndWaitsOnCancel(t *testing.T) {
@@ -28,8 +27,9 @@ func TestImagePromptNeverRetriesEnterAndWaitsOnCancel(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
+	row, _ := h.store.Get("w5:p1")
 	go func() {
-		done <- h.sup.prompt(ctx, state.Agent{PaneID: "w5:p1", Kind: "claude"}, "look\n/tmp/photo.png")
+		done <- h.sup.prompt(ctx, row, "look\n/tmp/photo.png")
 	}()
 	<-entered
 	select {

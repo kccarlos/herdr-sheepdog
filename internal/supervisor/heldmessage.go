@@ -207,7 +207,7 @@ func (s *Supervisor) deliverHeld(ctx context.Context, to state.Agent, held state
 		}
 		h.Sending, h.Next = false, s.cfg.Now().Add(s.cfg.SnapshotInterval)
 		switch {
-		case errors.Is(err, errHeldNotYet), errors.Is(err, ErrNoSuchAgent):
+		case errors.Is(err, errHeldNotYet), errors.Is(err, ErrNoSuchAgent), errors.Is(err, ErrOtherAgent):
 		case h.Manual && nothingTyped(err):
 		case errors.Is(err, ErrTerminalTyping):
 			h.Why = "Waits: words that were not sent stand in its terminal."

@@ -552,6 +552,16 @@ func TestProjectLeavesAnotherAgentAlone(t *testing.T) {
 	if err := host.Close(context.Background(), run); err != nil || len(h.srv.RequestsFor("pane.close")) != 0 {
 		t.Errorf("Close = %v, closed %v", err, h.srv.RequestsFor("pane.close"))
 	}
+
+	// The same when it comes while the close asks herdr whose pane this is.
+	row, _ := h.store.Get(projectPane)
+	run.FirstSeen = row.FirstSeen
+	h.sup.herdr = listHerdr{Client: h.client, gap: func() {
+		_, _ = h.store.Update(projectPane, func(a *state.Agent) { a.FirstSeen = a.FirstSeen.Add(time.Hour) })
+	}}
+	if err := h.sup.ProjectHost().Close(context.Background(), run); err != nil || len(h.srv.RequestsFor("pane.close")) != 0 {
+		t.Errorf("Close = %v, closed %v", err, h.srv.RequestsFor("pane.close"))
+	}
 }
 
 // Guards against an agent that comes up after its start was given up: it would
