@@ -251,10 +251,29 @@ test('a folder is enough to create a project, and a goal goes along when there i
   page.els.folder.value = '/g';
   const create = async () => { page.els.new.on.submit({ preventDefault() {} }); await page.settle(); };
   await create();
+  assert.equal(page.els.start.textContent, 'Create');
   page.els.goal.value = 'Move it';
+  page.els.goal.on.input({});
+  assert.equal(page.els.start.textContent, 'Start');
   page.els.kind.value = 'claude';
   await create();
   assert.deepEqual(net.posts.map(([path, { folder, goal }]) => [path, folder, goal]), [['/api/projects', '/g', undefined], ['/api/projects', '/g', 'Move it']]);
+});
+
+// Catches: a starter that sends other words than the app, or twice.
+test('a starter goes once, as an ordinary first message', async (t) => {
+  let done;
+  const net = { views: [empty()], answer: () => new Promise((r) => { done = r; }) };
+  const page = await boot(t, net, '#pa');
+  await page.tick();
+  const ns = [...page.chat().matchAll(/data-act="starter" data-n="(\d)"/g)].map((m) => m[1]);
+  assert.match(page.chat(), /Pick up recent work[^]*Make a plan/);
+  page.press({ act: 'starter', n: ns[1] });
+  page.press({ act: 'starter', n: ns[0] });
+  await page.settle();
+  assert.deepEqual(net.posts, [['/api/projects/pa/say', { text: 'Help me plan this project. Look at the folder and change nothing, then ask me what you need to know, one question at a time.' }]]);
+  assert.doesNotMatch(page.chat(), /data-act="starter"/);
+  done([200, { kind: 'held', included: 0, started: true }]);
 });
 
 // Catches: a first message that is gone after its lead did not start, here or on a page that is opened later.
@@ -262,7 +281,7 @@ test('a first message whose lead did not start can be sent again, also from a pa
   const net = { views: [empty()], answer: () => { net.views = [empty({ draft: 'Move it' })]; return [502, { code: 'start_failed', error: 'The terminal did not open.' }]; } };
   const page = await boot(t, net, '#pa');
   await page.tick();
-  assert.match(page.chat(), /Your first message is the goal/);
+  assert.match(page.chat(), /Your first message starts an agent in garden on Mac\./);
   page.type('Move it');
   page.send();
   await page.settle();
@@ -271,10 +290,19 @@ test('a first message whose lead did not start can be sent again, also from a pa
   assert.equal(page.chat().match(/Move it/g).length, 1);
   assert.match(page.chat(), /Not sent\. The terminal did not open\.[^]*Try again/);
 
+  const began = empty({ not_started: undefined, goal: 'Move it', line: 'The lead is starting', line_kind: 'working', lead: { ...sample.lead, state: 'starting' } });
+  const waits = net.views;
+  net.views = [began]; // sent again from the phone
+  await page.news();
+  await page.tick();
+  assert.equal(page.chat().match(/Move it/g).length, 1);
+  assert.doesNotMatch(page.chat(), /Not sent/);
+  net.views = waits;
+
   const later = await boot(t, net, '#pa');
   await later.tick();
   assert.equal(later.chat().match(/Move it/g).length, 1);
-  net.answer = () => { net.views = [empty({ not_started: undefined, goal: 'Move it', line: 'The lead is starting', line_kind: 'working', lead: { ...sample.lead, state: 'starting' } })]; return [200, { kind: 'held', included: 0, started: true }]; };
+  net.answer = () => { net.views = [began]; return [200, { kind: 'held', included: 0, started: true }]; };
   const n = /data-act="again" data-n="(\d+)"/.exec(later.chat())[1];
   later.press({ act: 'again', n });
   await later.settle();

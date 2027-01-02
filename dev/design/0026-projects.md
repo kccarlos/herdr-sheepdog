@@ -574,7 +574,7 @@ Only the user may approve a permission question, spend money, publish, push, rel
 
 The user sees threads and their status in the page. Do not repeat them. The user has not read a report; you have. Say what matters in it in a few plain sentences.
 
-Now look at the folder briefly and change nothing. Say in one to three lines what you see. If the goal is clear, start on it. If not, ask with decide and two to four options.
+Now look at the folder briefly and change nothing. If the goal asks only for a look, a plan or an answer, give just that, ask what it tells you to ask, and begin no work before the user has answered. Otherwise say in one to three lines what you see. If the goal is clear, start on it. If not, ask with decide and two to four options.
 ```
 
 ### 9.2 Handover to a fresh lead

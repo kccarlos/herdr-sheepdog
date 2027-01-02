@@ -143,14 +143,19 @@ export function noticeHTML(view, { now = Date.now(), busy = '' } = {}) {
   return '';
 }
 
-const FIRST = 'What should be done first?';
+/** What a press sends as your first message, in the words of the app. */
+export const STARTERS = [
+  ['clock', 'Pick up recent work', 'Look at the recent work in this folder and change nothing. Tell me where it stands, then suggest up to three next steps and ask me which to start.'],
+  ['list', 'Make a plan', 'Help me plan this project. Look at the folder and change nothing, then ask me what you need to know, one question at a time.'],
+];
 /** In the place of the conversation, before there is one. */
-export const emptyHTML = () => '<p>Nothing runs yet. Your first message is the goal, and starts the lead.</p>';
+export const emptyHTML = (view, host) => `<h2>What should be done first?</h2><p>Your first message starts an agent in ${esc(last(view.folder))} on ${esc(host)}. Nothing runs until then.</p>`
+  + `<div class="starters">${STARTERS.map(([icon, words], n) => `<button class="pill" data-act="starter" data-n="${n}">${glyph(icon)}${words}</button>`).join('')}</div>`;
 
 /** What the field says, and whether it takes words. */
 export function fieldOf(view, { asksLead = false } = {}) {
   const shut = (words) => ({ words, shut: true });
-  if (view.not_started && !view.archived) return { words: FIRST, shut: false };
+  if (view.not_started && !view.archived) return { words: 'Message', shut: false };
   if (view.archived) return shut('Take it out of the archive first');
   if (view.hold === 'stopped') return shut('Continue first, then write');
   if (view.lead.state === 'gone') return shut('Open the lead first, then write');
@@ -284,9 +289,19 @@ export function menuHTML(view) {
 }
 
 /** The folders a project can start in, as options: what is open in herdr first. */
-export function folderOptions(got) {
-  const paths = [...new Set([...(got?.spaces || []), ...(got?.folders || [])].map((f) => f.path).filter(Boolean))];
-  return paths.map((p) => `<option value="${esc(p)}">${esc(short(p))}</option>`).join('') + '<option value="/">Another folder…</option>';
+export function folderOptions(places) {
+  const option = ({ path, why }) => `<option value="${esc(path)}"${why ? ' disabled' : ''}>${esc(short(path) + (why ? ` (${why})` : ''))}</option>`;
+  return '<option value="">Choose a folder</option>' + places.filter((p) => !p.why).map(option).join('') + '<option value="/">Another folder…</option>' + places.filter((p) => p.why).map(option).join('');
+}
+/** The folders of /api/spaces, each with why no project can start there. */
+export function foldersOf(got, heads = [], factory = []) {
+  const why = new Map([...factory.filter((f) => f.state !== 'finished').map((f) => [f.folder, 'Already a factory project']), ...heads.map((h) => [h.folder, `${h.name} works here`])]);
+  return [...new Set([...(got?.spaces || []), ...(got?.folders || [])].map((f) => f.path).filter(Boolean))].map((path) => ({ path, why: why.get(path) || '' }));
+}
+/** The folder nobody chose yet: a free one with the name that was typed, or the one used last when it is free. */
+export function guessFolder(places, name, used) {
+  const plain = (s) => s.toLowerCase().replace(/[\s_-]+/g, ''), free = places.filter((p) => !p.why);
+  return (plain(name) && free.find((p) => plain(last(p.path)) === plain(name)) || free.find((p) => p.path === used))?.path || '';
 }
 
 /** At which field of the form a refusal stands. */
@@ -295,7 +310,7 @@ export const fieldOfRefusal = (code) => ({ folder: 'folder', folder_taken: 'fold
 /** A refusal with its way out. heads: to open the project that has the folder. */
 export function refusalHTML({ code, error, fix }, folder, heads = []) {
   const there = code === 'folder_taken' && heads.find((h) => h.folder === folder);
-  return `${sign('failed')}<div><p class="t">${esc(sentence(error))}</p>${code === 'folder_taken' ? '<p>Two leads in one folder would undo each other’s work.</p>' : ''}${para(fix && sentence(fix))}`
+  return `${sign('failed')}<div><p class="t">${esc(code === 'factory_running' ? 'Already a factory project.' : sentence(error))}</p>${code === 'factory_running' ? para(sentence(error)) : ''}${code === 'folder_taken' ? '<p>Two leads in one folder would undo each other’s work.</p>' : ''}${para(fix && sentence(fix))}`
     + (there ? link(projectHref(there.id), 'Open ' + esc(there.name), 'act') : code === 'too_many_projects' ? link('/projects', 'Show the projects', 'act') : '') + '</div>';
 }
 

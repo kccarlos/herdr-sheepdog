@@ -230,10 +230,12 @@ without one.
 - **Open it** from the **Projects** part of the list, or from the menu of the
   conversation. The address names the project, so you can keep several open in tabs.
 - **Create one:** choose the folder and press **Create**. Everything else is optional: a name,
-  and what you want to work on. With a goal the lead starts at once, and you can close the
-  page: the work goes on. Without one nothing runs, and the project says **Not started** until
-  you write the first message. That message is the goal and starts the lead; when the lead
-  cannot be started, the message stays there to be sent again. **Change agent** has the rest.
+  and what you want to work on. With those words the button says **Start**: the lead starts at
+  once, and you can close the page, the work goes on. Without them nothing runs, and the
+  project says **Not started** until your first message, which is the goal and starts the lead.
+  **Pick up recent work** and **Make a plan** send one for you. When the lead cannot be
+  started, the message stays there to be sent again. A folder where a project or a factory
+  runs cannot be chosen. **Change agent** has the rest.
 - **The line** under the name says the most important thing: who needs you, what stopped,
   how much works, or **Ready**. Press it in a narrow window to see every thread with its
   step; a wide window has them beside the conversation.

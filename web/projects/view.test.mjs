@@ -21,7 +21,7 @@ test('nothing an agent wrote becomes markup, whatever field it is in', () => {
   const out = [v.listHTML(heads, { cards: true, now }), v.listHTML(heads, { now }), v.lineHTML(all), v.menuHTML(all), v.dropHTML(all), v.asideHTML(all), v.resultsHTML(all), v.noticeHTML(stopped),
     ...all.runs.flatMap((r) => [v.threadHTML(r, { files: evil, asks: [{ kind: 'asked', say: evil }] }), v.threadFoot({ ...r, id: evil })]),
     ...[{}, { own: true }, { locked: true }, { answer: { option: 0, error: evil } }].map((how) => v.decisionCard(evil, all.decisions[0], how)),
-    v.folderOptions({ folders: [{ path: evil }] }), v.refusalHTML({ code: 'folder_taken', error: evil, fix: evil }, '/x', [{ id: evil, name: evil, folder: '/x' }]),
+    v.folderOptions(v.foldersOf({ folders: [{ path: evil }, { path: '/x' }] }, [{ name: evil, folder: '/x' }])), v.emptyHTML({ folder: evil }, evil), v.refusalHTML({ code: 'folder_taken', error: evil, fix: evil }, '/x', [{ id: evil, name: evil, folder: '/x' }]),
     ...rows.map((r) => r.head || r.html())].join('');
   assert.ok(out.match(/&lt;img src=x/g).length > 60);
   assert.doesNotMatch(out, /<img src=x/);
@@ -81,15 +81,28 @@ test('the field offers only what the computer would take', () => {
 // Catches: a project without a goal that looks at work or done, or offers what has nothing to act on.
 test('a project that has not started is calm, takes words and offers no lead to stop or renew', () => {
   const empty = sample('view-not-started');
-  assert.deepEqual(v.fieldOf(empty), { words: 'What should be done first?', shut: false });
+  assert.deepEqual(v.fieldOf(empty), { words: 'Message', shut: false });
   assert.equal(v.fieldOf({ ...empty, archived: true }).shut, true);
   assert.doesNotMatch(v.menuHTML(empty), /data-act="(stop|fresh)"|terminal/);
   assert.match(v.menuHTML(empty), /data-act="archive"/);
   assert.equal(v.noticeHTML(empty, { now }), '');
   const row = v.listHTML([empty], { cards: true, now, opened: (h) => !h.ready_at });
-  assert.match(row, /s-idle[^]*Not started/);
+  assert.match(row, /s-quiet[^]*Not started/);
   const rows = projectRows({ items: [], known: true, sent: [] }, { view: empty });
   assert.deepEqual(rows, []);
+});
+
+// Catches: a folder that is proposed or can be chosen although a project or a factory has it.
+test('only a free folder is proposed: the one with the typed name, else the one used last', () => {
+  const places = v.foldersOf({ spaces: [{ path: '/g/garden' }], folders: [{ path: '/g/docs-site' }, { path: '/g/shop' }, { path: '/g/old' }, { path: '/g/garden' }] },
+    [{ name: 'Garden site', folder: '/g/garden' }], [{ state: 'running', folder: '/g/shop' }, { state: 'finished', folder: '/g/old' }]);
+  const guess = (name, used) => v.guessFolder(places, name, used);
+  assert.deepEqual([guess('Docs Site', '/g/old'), guess('', '/g/old'), guess('garden', '/g/shop'), guess('', null)], ['/g/docs-site', '/g/old', '', '']);
+  const options = v.folderOptions(places);
+  assert.match(options, /^<option value="">Choose a folder/);
+  assert.match(options, /"\/g\/garden" disabled>[^<]*\(Garden site works here\)/);
+  assert.match(options, /"\/g\/shop" disabled>[^<]*\(Already a factory project\)/);
+  assert.equal(options.match(/disabled/g).length, 2);
 });
 
 test('the first message stands once while it is on its way', () => {
