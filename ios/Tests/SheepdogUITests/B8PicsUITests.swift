@@ -101,7 +101,7 @@ final class B8PicsUITests: UITestCase {
 
     private func open(_ item: String, _ sheet: String) { tapMenuItem(app, menu: "toolbar.new", item: item, until: any(sheet)) }
     private func choose(_ name: String) {
-        tap(button("start.computer"), "computer row")
+        tap(scrollToVisible(app, button("start.computer")), "computer row")
         tap(button("start.computer.\(name)"), "computer \(name)")
         Thread.sleep(forTimeInterval: 1.5)
     }
@@ -125,12 +125,13 @@ final class B8PicsUITests: UITestCase {
         shot("menu")
         open("new.agent", "newAgent.where")
         shot("agent-where")
-        tap(button("start.computer"), "computer row")
+        tap(scrollToVisible(app, button("start.computer")), "computer row")
         shot("agent-computers")
         tap(button("start.computer.Home Mac"), "Home Mac")
         shot("agent-where-home")
         app.swipeUp()
         shot("agent-where-end")
+        if large { app.swipeDown(); app.swipeDown() }
         tap(scrollToVisible(app, button("newAgent.space.shop")), "shop")
         shot("agent-which")
         app.swipeUp()
@@ -147,7 +148,7 @@ final class B8PicsUITests: UITestCase {
         shot("project-open")
         keyboardAway()
         shot("project-empty")
-        tap(button("start.computer"), "computer row")
+        tap(scrollToVisible(app, button("start.computer")), "computer row")
         shot("project-computers")
         tap(button("start.computer.Work Mac"), "Work Mac")
         typeWhenFocused(any("newProject.name"), "Pricing")
@@ -206,10 +207,12 @@ final class B8PicsUITests: UITestCase {
         tap(button(isPad ? "sidebar.project.p3k9" : "flock.project.p3k9"), "project")
         _ = see(any("project.begin"), "the empty page")
         shot("empty")
-        tap(button("project.menu"), "menu")
-        shot("empty-menu")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
-        tap(button("project.begin.plan"), "make a plan")
+        if !large {
+            tap(button("project.menu"), "menu")
+            shot("empty-menu")
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25)).tap()
+        }
+        tap(scrollToVisible(app, button("project.begin.plan")), "make a plan")
         _ = see(any("project.begin.failed"), "failed")
         shot("empty-failed")
         daemons[0].stub.cut = true
