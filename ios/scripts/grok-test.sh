@@ -292,6 +292,7 @@ run() { # run <ref> <job>: the job itself; its output is the job's log
     go | go-* | go/*) go_job "$2"; finish "$2" ;;
     web | gateway | mac | browser) "$2_job"; finish "$2" ;;
   esac
+  case $2 in pics-*) . ios/scripts/b8-pics.sh; pics_job "${2#pics-}"; finish "$2" ;; esac
   tests=$2
   if [[ $2 =~ ^([2-9]|[1-9][0-9])x/(.+)$ ]]; then export REPEAT=${BASH_REMATCH[1]} tests=${BASH_REMATCH[2]}; fi
   case $tests in
