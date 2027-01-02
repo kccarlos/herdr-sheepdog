@@ -1186,6 +1186,22 @@ func TestOpeningOnDisk(t *testing.T) {
 	}
 }
 
+// Guards against a closed thread whose conversation is not known, because it
+// was closed before the next look.
+func TestCloseKeepsTheConversation(t *testing.T) {
+	r := newRig(t)
+	id := r.thread("New header")
+	r.ok(id, VerbResult, "", found)
+	r.rest(id)
+	r.set(r.pane(id), func(a *AgentNow) { a.Session = "s-new" })
+	r.act(Act{Verb: ActThreadClose, Target: id})
+	r.wrote(id, "m1", again)
+	r.e.wg.Wait()
+	if len(r.reopens) != 1 || r.reopens[0].Session != "s-new" {
+		t.Errorf("opened %+v", r.reopens)
+	}
+}
+
 // Guards against a folder that is looked at for each list, and a page that
 // hangs because a folder does.
 func TestPlaces(t *testing.T) {

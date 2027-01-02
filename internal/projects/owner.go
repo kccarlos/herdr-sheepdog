@@ -954,6 +954,9 @@ func (e *Engine) closeThread(ctx context.Context, id, run, by string) error {
 	}
 	err = e.change(id, 0, func(_ *entry, p *Project) error {
 		if r := p.run(run); r != nil && r.Phase != PhaseClosed {
+			if s.ok && s.Session != "" && s.Session != r.Session { // no look comes after this one
+				r.inSession(s.Session)
+			}
 			p.closed(r, by, e.now())
 			return nil
 		}
