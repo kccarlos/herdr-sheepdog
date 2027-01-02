@@ -683,7 +683,7 @@ Identifiers are the same words on iPhone, iPad and web (`id` or `data-testid`).
 ### 11.1 Lists
 
 - **Agents list and iPad sidebar:** a section **Projects** above the agents, one card per project: name, `line`, a count when something needs the owner (`flock.project.<id>`, `sidebar.project.<id>`), and **New project** (`projects.new`). The lead and the threads are left out of the flat lists and counts of working agents, but one that needs the owner also stands under **Needs you**.
-- **Empty:** "Give a goal to one agent. It splits the work and brings the results back here." with New project (`projects.empty`).
+- **Empty:** "Talk to one lead agent. It splits the work and brings the results back here." with New project (`projects.empty`).
 - An agent's own page shows "Thread of Garden site" as a link back (`agentScreen.project`).
 
 ### 11.2 New project

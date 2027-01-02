@@ -27,9 +27,6 @@ struct NewAgentSheet: View {
     }
 
     @State private var load: Load = .loading
-    /// One column for the row icons, growing with the text.
-    @ScaledMetric(relativeTo: .body) private var iconWidth: CGFloat = 20
-    @Environment(\.dynamicTypeSize) private var textSize
     @State private var path = NavigationPath()
     /// The computer it starts on: its spaces are listed. Nil after that one was unpaired.
     @State private var computer: String?
@@ -48,9 +45,8 @@ struct NewAgentSheet: View {
         return NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
-                    SheetLabel("Where", step: "Step 1 of 2")
                     // The offline words stand below, in place of the spaces.
-                    StartComputerRow(sheet: .agent, chosen: $computer, showsNote: false)
+                    StartComputerRow(sheet: .agent, step: "Step 1 of 2", chosen: $computer, showsNote: false)
                     content.padding(.top, 12)
                 }
                 .padding(.horizontal, 20)
@@ -193,9 +189,9 @@ struct NewAgentSheet: View {
                 SheetLabel("Spaces")
                 SheetCard {
                     ForEach(spaces) { project in
-                        if project.id != spaces.first?.id { divider }
+                        if project.id != spaces.first?.id { FolderRow.divider }
                         NavigationLink(value: project) {
-                            placeRow(project.name, symbol: "square.stack", detail: spaceDetail(view, project))
+                            FolderRow(symbol: "square.stack", name: project.name, detail: spaceDetail(view, project), isOff: !isUsable, leadsOn: isUsable)
                         }
                         .accessibilityIdentifier("newAgent.space.\(project.name)")
                     }
@@ -206,12 +202,12 @@ struct NewAgentSheet: View {
             SheetCard {
                 ForEach(folders) { project in
                     NavigationLink(value: project) {
-                        placeRow(project.name, symbol: "folder", detail: ProjectFolders.display(project.path))
+                        FolderRow(name: project.name, detail: ProjectFolders.display(project.path), isOff: !isUsable, leadsOn: isUsable)
                     }
                     .accessibilityIdentifier("newAgent.folder.\(project.name)")
-                    divider
+                    FolderRow.divider
                 }
-                NavigationLink(value: ChooseFolderRoute()) { placeRow("Choose another folder…", symbol: "folder", isPlain: true) }
+                NavigationLink(value: ChooseFolderRoute()) { FolderRow(name: "Choose another folder…", isPlain: true, isOff: !isUsable, leadsOn: isUsable) }
                     .accessibilityIdentifier("newAgent.chooseFolder")
             }
             Text(folders.isEmpty
@@ -223,39 +219,6 @@ struct NewAgentSheet: View {
         }
         .buttonStyle(UndimmedButtonStyle())
         .disabled(!isUsable)
-    }
-
-    private var divider: some View { Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 46) }
-
-    private func placeRow(_ name: String, symbol: String, detail: String = "", isPlain: Bool = false) -> some View {
-        // The icon sits on the name's line at every text size, not in the
-        // middle of a tall, wrapped row.
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Image(systemName: symbol)
-                .font(.body)
-                .foregroundStyle(Theme.muted)
-                .frame(width: iconWidth)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(name)
-                    .font(.body.weight(isPlain ? .regular : .semibold))
-                    .foregroundStyle(isUsable ? Theme.ink : Theme.muted)
-                if !detail.isEmpty {
-                    Text(detail)
-                        .font(.footnote)
-                        .foregroundStyle(Theme.muted)
-                        .lineLimit(textSize.isAccessibilitySize ? nil : 2)
-                }
-            }
-            .multilineTextAlignment(.leading)
-            Spacer(minLength: 8)
-            if isUsable { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Theme.chevron) }
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .frame(minHeight: 56)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
     }
 
     private func spaceDetail(_ view: SpacesView, _ project: NewAgentOptions.Project) -> String {
@@ -353,98 +316,36 @@ private struct NewAgentKindStep: View {
     }
 
     var body: some View {
-        Form {
-            Group {
-                Section {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 8) {
+                    ComputerLine(computerName)
+                    SheetLabel("Which agent", step: "Step 2 of 2")
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: textSize.isAccessibilitySize ? 260 : 140), spacing: 8)], spacing: 8) {
                         ForEach(spaces.kinds, id: \.kind) { k in
                             kindTile(k)
                         }
                     }
-                    .listRowBackground(Color.clear)
-                    // Clear of the section's round corners, which cut what lies under them.
-                    .listRowInsets(EdgeInsets(top: 8, leading: 4, bottom: 8, trailing: 4))
-                } header: {
-                    SheetLabel("Which agent", step: "Step 2 of 2")
-                } footer: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Installed on \(computerName).")
-                        if let line = usage[kind]?.line(model: pickedModel ?? "", now: Date()) {
-                            Text(line).accessibilityIdentifier("newAgent.usage")
-                        }
+                    hint("Installed on \(computerName).")
+                    if let line = usage[kind]?.line(model: pickedModel ?? "", now: Date()) {
+                        hint(line).accessibilityIdentifier("newAgent.usage")
                     }
                 }
-                if worktreePossible {
-                    Section {
-                        Toggle(isOn: $inWorktree) {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("New worktree")
-                                Text("Its own branch and folder")
-                                    .font(.footnote)
-                                    .foregroundStyle(Theme.muted)
-                            }
-                        }
-                        .accessibilityIdentifier("newAgent.worktree")
-                        if inWorktree {
-                            TextField("Branch, like fix-login", text: $branch)
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
-                                .font(.body.monospaced())
-                                .accessibilityIdentifier("newAgent.branch")
-                        }
-                    } footer: {
-                        if inWorktree, !branch.isEmpty, !AgentAction.validBranch(branch) {
-                            Text("Use letters, digits and . _ / - only.").foregroundStyle(Theme.danger)
-                        } else if case let .failed(error, _) = phase, error?.reason == .branchExists {
-                            Text("That branch is checked out elsewhere. Pick another name.").foregroundStyle(Theme.danger)
-                        } else if let hint = worktreeHint {
-                            Text(hint)
-                        }
-                    }
-                } else if project.git == false {
-                    Section {
-                        Label("\(project.name) isn't a git repository, so the agent works in the folder itself.", systemImage: "info.circle")
-                            .font(.footnote)
-                            .foregroundStyle(Theme.muted)
-                            .accessibilityIdentifier("newAgent.notGit")
-                    }
-                }
-                if model.offers(AgentAction.modelFeature, on: computer) {
-                    modelSection
-                }
-                if !listedEfforts.isEmpty {
-                    Section {
-                        Picker("Effort", selection: $effort) {
-                            Text("As set on the computer").tag("")
-                            ForEach(listedEfforts, id: \.self) { Text($0).tag($0) }
-                        }
-                        .accessibilityIdentifier("newAgent.effort")
-                    } footer: {
-                        Text("How hard the model thinks.")
-                    }
-                }
-                Section {
-                    HStack(alignment: .bottom, spacing: 8) {
-                        if model.offers(AgentAction.attachFeature, on: computer) {
-                            attachButton
-                        }
-                        TextField("Optional. Sent once the agent is ready.", text: Bindable(draft).text, axis: .vertical)
-                            .lineLimit(3 ... 8)
-                            .multilineTextAlignment(.leading)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .accessibilityIdentifier("newAgent.prompt")
-                    }
-                } header: {
-                    SheetLabel("First prompt")
-                }
+                worktreeSection
+                if model.offers(AgentAction.modelFeature, on: computer) || !listedEfforts.isEmpty { modelSection }
+                promptSection
                 phaseSection
             }
-            .listRowBackground(Theme.pillFill)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 16)
+            .frame(maxWidth: 660, alignment: .leading)
+            .frame(maxWidth: .infinity)
         }
-        .scrollContentBackground(.hidden)
+        .scrollDismissesKeyboard(.interactively)
+        .safeAreaInset(edge: .bottom, spacing: 0) { startBar }
         .sheetPaper()
         .navigationTitle(project.name)
-        .navigationSubtitle(computerName)
+        .computerUnderTitle(computerName)
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(isBusy)
         .toolbar {
@@ -455,7 +356,6 @@ private struct NewAgentKindStep: View {
                 }
             }
         }
-        .safeAreaInset(edge: .bottom) { startBar }
         .onAppear {
             if kind.isEmpty {
                 kind = spaces.kinds.contains { $0.kind == lastKind } ? lastKind : spaces.kinds.first?.kind ?? ""
@@ -489,30 +389,95 @@ private struct NewAgentKindStep: View {
             },
             onAttached: { reply in draft.attach(reply.path, on: computer) },
             onBusy: { attaching = $0 },
-            identifier: "newAgent.attach"
+            identifier: "newAgent.attach", color: Theme.muted, side: 44
         )
-        .buttonStyle(.borderless) // in a form's row, only the clip takes its tap
         .disabled(phase == .starting)
     }
 
+    private func hint(_ text: String, isWrong: Bool = false) -> some View {
+        Text(text).font(.footnote).foregroundStyle(isWrong ? Theme.danger : Theme.muted).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var divider: some View { Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 14) }
+
+    private func typed(_ prompt: String, _ text: Binding<String>, id: String) -> some View {
+        TextField("", text: text, prompt: Text(prompt).foregroundStyle(Theme.muted))
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .font(.body.monospaced())
+            .padding(.horizontal, 14)
+            .frame(minHeight: 50)
+            .accessibilityLabel(prompt)
+            .accessibilityIdentifier(id)
+    }
+
+    @ViewBuilder private var worktreeSection: some View {
+        if worktreePossible {
+            VStack(alignment: .leading, spacing: 8) {
+                SheetCard {
+                    Toggle(isOn: $inWorktree) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("New worktree").foregroundStyle(Theme.ink)
+                            Text("Its own branch and folder").font(.footnote).foregroundStyle(Theme.muted)
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .frame(minHeight: 56)
+                    .accessibilityIdentifier("newAgent.worktree")
+                    if inWorktree {
+                        divider
+                        typed("Branch, like fix-login", $branch, id: "newAgent.branch")
+                    }
+                }
+                if inWorktree, !branch.isEmpty, !AgentAction.validBranch(branch) {
+                    hint("Use letters, digits and . _ / - only.", isWrong: true)
+                } else if case let .failed(error, _) = phase, error?.reason == .branchExists {
+                    hint("That branch is checked out elsewhere. Pick another name.", isWrong: true)
+                } else if let worktreeHint {
+                    hint(worktreeHint)
+                }
+            }
+        } else if project.git == false {
+            Label("\(project.name) isn't a git repository, so the agent works in the folder itself.", systemImage: "info.circle")
+                .font(.footnote)
+                .foregroundStyle(Theme.muted)
+                .accessibilityIdentifier("newAgent.notGit")
+        }
+    }
+
     private var modelSection: some View {
-        Section {
-            Picker("Model", selection: $modelChoice.selection) {
-                Text("Default").tag("")
-                ForEach(listedModels, id: \.self) { Text($0).tag($0) }
-                Text("Another name").tag(AgentModelChoice.typing)
+        VStack(alignment: .leading, spacing: 8) {
+            SheetCard {
+                if model.offers(AgentAction.modelFeature, on: computer) {
+                    ChoiceRow(title: "Model", options: ChoiceRow.list(listedModels, last: .init(value: AgentModelChoice.typing, name: "Another name")),
+                              chosen: $modelChoice.selection, identifier: "newAgent.model")
+                    if modelChoice.selection == AgentModelChoice.typing {
+                        divider
+                        typed("Model name", $modelChoice.typed, id: "newAgent.modelName")
+                    }
+                    if !listedEfforts.isEmpty { divider }
+                }
+                if !listedEfforts.isEmpty {
+                    ChoiceRow(title: "Effort", options: ChoiceRow.list(listedEfforts), chosen: $effort, identifier: "newAgent.effort")
+                }
             }
-            .accessibilityIdentifier("newAgent.model")
-            if modelChoice.selection == AgentModelChoice.typing {
-                TextField("Model name", text: $modelChoice.typed)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .font(.body.monospaced())
-                    .accessibilityIdentifier("newAgent.modelName")
-            }
-        } footer: {
-            if !AgentAction.validModel(modelChoice.model) {
-                Text("Use letters, digits and . _ : / - only.").foregroundStyle(Theme.danger)
+            if !AgentAction.validModel(modelChoice.model) { hint("Use letters, digits and . _ : / - only.", isWrong: true) }
+            if !listedEfforts.isEmpty { hint("Effort is how hard the model thinks.") }
+        }
+    }
+
+    private var promptSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SheetLabel("First prompt", aside: "(optional)")
+            SheetCard {
+                TextField("", text: Bindable(draft).text, prompt: Text("Sent once the agent is ready.").foregroundStyle(Theme.muted), axis: .vertical)
+                    .lineLimit(2 ... 8)
+                    .padding(14)
+                    .accessibilityLabel("First prompt, optional")
+                    .accessibilityIdentifier("newAgent.prompt")
+                // Its symbol stands under the words, its touch area around it.
+                if model.offers(AgentAction.attachFeature, on: computer) { attachButton.padding(.leading, 5).padding(.bottom, 4) }
             }
         }
     }
@@ -541,15 +506,10 @@ private struct NewAgentKindStep: View {
                 Text(k.name)
                     .font(.body.weight(selected ? .semibold : .regular))
                     .foregroundStyle(Theme.ink)
-                    .lineLimit(textSize.isAccessibilitySize ? nil : 2)
+                    .lineLimit(textSize.isAccessibilitySize ? nil : 1)
+                    .minimumScaleFactor(textSize.isAccessibilitySize ? 1 : 0.8)
                     .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
-                if selected {
-                    Image(systemName: "checkmark")
-                        .font(.footnote.weight(.bold))
-                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                        .foregroundStyle(Theme.ink)
-                }
             }
             .padding(10)
             .frame(maxWidth: .infinity, minHeight: 52)
@@ -568,26 +528,21 @@ private struct NewAgentKindStep: View {
         case .editing:
             EmptyView()
         case .starting:
-            Section {
+            VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 12) {
                     ProgressView()
-                    Text("Starting \(kindName) in \(project.name)…")
-                        .foregroundStyle(Theme.ink)
+                    Text("Starting \(kindName) in \(project.name)…").foregroundStyle(Theme.ink)
                 }
-                .frame(minHeight: 44)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("newAgent.starting")
-            } footer: {
-                Text("Its window opens when it's ready.")
+                hint("Its window opens when it's ready.")
             }
         case let .started(line):
-            Section {
-                Label(line, systemImage: "checkmark.circle")
-                    .foregroundStyle(Theme.done)
-                    .accessibilityIdentifier("newAgent.started")
-            }
+            Label(line, systemImage: "checkmark.circle")
+                .foregroundStyle(Theme.done)
+                .accessibilityIdentifier("newAgent.started")
         case let .failed(error, message):
-            Section {
+            SheetCard {
                 VStack(alignment: .leading, spacing: 6) {
                     Label(error?.title(kind: kindName, place: project.name) ?? "\(kindName) didn't start", systemImage: "exclamationmark.triangle.fill")
                         .font(.body.weight(.semibold))
@@ -601,11 +556,13 @@ private struct NewAgentKindStep: View {
                             .foregroundStyle(Theme.muted)
                     }
                 }
-                .padding(.vertical, 4)
+                .padding(14)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("newAgent.error")
                 if let pane = error?.paneID {
-                    Button("Open the pane") { started(pane, model.presentation.turn) }
+                    ProjectTextButton("Open the pane") { started(pane, model.presentation.turn) }
+                        .padding(.horizontal, 14)
+                        .padding(.bottom, 6)
                         .accessibilityIdentifier("newAgent.openPane")
                 }
             }
@@ -613,16 +570,10 @@ private struct NewAgentKindStep: View {
     }
 
     private var startBar: some View {
-        VStack(spacing: 10) {
-            if let note, phase != .starting { TroubleNote(note).padding(.horizontal, 4).accessibilityIdentifier("newAgent.computerGone") }
+        SheetFoot {
+            if let note, phase != .starting { TroubleNote(note).accessibilityIdentifier("newAgent.computerGone") }
             startButton
         }
-        .frame(maxWidth: 660)
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, 16)
-        .padding(.top, 10)
-        .padding(.bottom, 8)
-        .background(.bar)
     }
 
     private var startButton: some View {

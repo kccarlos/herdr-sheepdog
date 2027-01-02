@@ -15,6 +15,7 @@ struct ProjectFolderPage: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
+                ComputerLine(computerName)
                 if let folders {
                     if !folders.free.isEmpty {
                         SheetLabel("Free")
@@ -44,7 +45,7 @@ struct ProjectFolderPage: View {
         }
         .sheetPaper()
         .navigationTitle("Folder")
-        .navigationSubtitle(computerName)
+        .computerUnderTitle(computerName)
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("projectFolders")
@@ -52,22 +53,8 @@ struct ProjectFolderPage: View {
 
     private func rows(_ folders: [ProjectFolders.Folder]) -> some View {
         ForEach(folders) { folder in
-            if folder.id != folders.first?.id { Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 46) }
-            Button { choose(folder) } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "folder").dynamicTypeSize(...DynamicTypeSize.xxxLarge).foregroundStyle(folder.isTaken ? Theme.muted : Theme.ink).frame(minWidth: 20)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(folder.name).font(.body.weight(folder.isTaken ? .regular : .semibold)).foregroundStyle(folder.isTaken ? Theme.muted : Theme.ink)
-                        Text(folder.detail).font(.footnote).foregroundStyle(Theme.muted)
-                    }
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .frame(minHeight: 56)
-                .contentShape(Rectangle())
-            }
+            if folder.id != folders.first?.id { FolderRow.divider }
+            Button { choose(folder) } label: { FolderRow(name: folder.name, detail: folder.detail, isOff: folder.isTaken) }
             .buttonStyle(UndimmedButtonStyle())
             .disabled(folder.isTaken)
             .accessibilityElement(children: .combine)

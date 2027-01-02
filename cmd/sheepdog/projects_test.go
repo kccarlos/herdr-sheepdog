@@ -266,7 +266,7 @@ func TestProjectsCommand(t *testing.T) {
 	}
 
 	list = projects.List{}
-	if code, out, errs := runCLI("projects", "--config", cfg); code != 0 || out != "" || !strings.HasPrefix(errs, "No project yet\nGive a goal to one agent") || !strings.Contains(errs, "\nsheepdog open --config ") {
+	if code, out, errs := runCLI("projects", "--config", cfg); code != 0 || out != "" || !strings.HasPrefix(errs, "No project yet\nTalk to one lead agent") || !strings.Contains(errs, "\nsheepdog open --config ") {
 		t.Errorf("none: exit %d %q %q", code, out, errs)
 	}
 	status = http.StatusServiceUnavailable

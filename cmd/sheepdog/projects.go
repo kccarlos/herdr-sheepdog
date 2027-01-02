@@ -325,7 +325,7 @@ func (v projectsView) none(archived bool) {
 	if archived {
 		title = "No project now, only archived ones"
 	}
-	const how = "Give a goal to one agent: it splits the work and brings the results back. Start one on your phone, or here in the browser:"
+	const how = "Talk to one lead agent: it splits the work and brings the results back. Start one on your phone, or here in the browser:"
 	if v.o.Styled {
 		v.o.Title(title)
 		v.o.Say(how)

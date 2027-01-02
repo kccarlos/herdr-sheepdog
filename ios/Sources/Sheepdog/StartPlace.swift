@@ -68,32 +68,130 @@ struct PlaceRow: View {
     var chevron: String?
     var isWrong = false
     var isOff = false
-    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+        ValueRow(symbol: symbol, title: title, value: detail, chevron: chevron, isOff: isOff)
+            .background(shape.fill(Theme.pillFill))
+            .overlay(shape.strokeBorder(isWrong ? Theme.danger : Theme.line))
+    }
+}
+
+/// What it is at the start, what is chosen at the end; one under the other at the largest text.
+struct ValueRow: View {
+    var symbol: String?
+    let title: String
+    var value = ""
+    var chevron: String?
+    var isOff = false
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    var body: some View {
         let isLarge = textSize.isAccessibilitySize
         let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
         HStack(spacing: 12) {
-            // The words need the room of the largest text, the signs do not.
-            Image(systemName: symbol).dynamicTypeSize(...DynamicTypeSize.xxxLarge).foregroundStyle(isOff ? Theme.muted : Theme.ink).frame(minWidth: 20)
+            if let symbol { RowSign(symbol, color: isOff ? Theme.muted : Theme.ink) }
             layout {
                 Text(title).foregroundStyle(isOff ? Theme.muted : Theme.ink).lineLimit(isLarge ? nil : 1).layoutPriority(1)
                 if !isLarge { Spacer(minLength: 8) }
-                if !detail.isEmpty {
-                    Text(detail).foregroundStyle(Theme.muted).lineLimit(isLarge ? 3 : 1).truncationMode(.head)
+                if !value.isEmpty {
+                    Text(value).foregroundStyle(Theme.muted).lineLimit(isLarge ? 3 : 1).truncationMode(.head)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if let chevron { Image(systemName: chevron).dynamicTypeSize(...DynamicTypeSize.xxxLarge).font(.footnote.weight(.semibold)).foregroundStyle(Theme.chevron) }
+            if let chevron { RowArrow(chevron) }
         }
         .font(.body)
         .padding(.horizontal, 14)
         .padding(.vertical, isLarge ? 10 : 0)
         .frame(minHeight: 50)
-        .background(shape.fill(Theme.pillFill))
-        .overlay(shape.strokeBorder(isWrong ? Theme.danger : Theme.line))
-        .contentShape(shape)
+        .contentShape(Rectangle())
+    }
+}
+
+/// The sign of a row, in one column. The words need the room of the largest text, the signs do not.
+private struct RowSign: View {
+    let symbol: String
+    let color: Color
+
+    init(_ symbol: String, color: Color) { (self.symbol, self.color) = (symbol, color) }
+
+    static let width: CGFloat = 24
+
+    var body: some View {
+        Image(systemName: symbol).dynamicTypeSize(...DynamicTypeSize.xxxLarge).foregroundStyle(color).frame(minWidth: Self.width).accessibilityHidden(true)
+    }
+}
+
+private struct RowArrow: View {
+    let symbol: String
+
+    init(_ symbol: String) { self.symbol = symbol }
+
+    var body: some View {
+        Image(systemName: symbol).dynamicTypeSize(...DynamicTypeSize.xxxLarge).font(.footnote.weight(.semibold)).foregroundStyle(Theme.chevron)
+            .accessibilityHidden(true)
+    }
+}
+
+/// A space or a folder in a list: its name, and under it where it is or who works there.
+struct FolderRow: View {
+    var symbol = "folder"
+    let name: String
+    var detail = ""
+    /// An act, not a name.
+    var isPlain = false
+    var isOff = false
+    var leadsOn = false
+
+    var body: some View {
+        HStack(spacing: 12) {
+            RowSign(symbol, color: isOff ? Theme.muted : Theme.ink)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name).font(.body.weight(isPlain || isOff ? .regular : .semibold)).foregroundStyle(isOff ? Theme.muted : Theme.ink)
+                if !detail.isEmpty { Text(detail).font(.footnote).foregroundStyle(Theme.muted) }
+            }
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if leadsOn { RowArrow("chevron.right") }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .frame(minHeight: 56)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+
+    /// Between two of them, from where the words begin.
+    static var divider: some View { Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 14 + RowSign.width + 12) }
+}
+
+/// One of a few, like the agent's model: a row with a menu.
+struct ChoiceRow: View {
+    struct Option: Equatable {
+        let value: String
+        var name: String
+    }
+
+    let title: String
+    let options: [Option]
+    @Binding var chosen: String
+    let identifier: String
+
+    /// The program's own choice, then what can be named.
+    static func list(_ names: [String], last: Option? = nil) -> [Option] {
+        [Option(value: "", name: "Default")] + names.map { Option(value: $0, name: $0) } + (last.map { [$0] } ?? [])
+    }
+
+    var body: some View {
+        let name = options.first { $0.value == chosen }?.name ?? chosen
+        ValueRow(title: title, value: name, chevron: "chevron.up.chevron.down")
+            .accessibilityHidden(true)
+            .overlay {
+                // Not a `Menu`, for the same reason as the computer's.
+                BarMenuButton(entries: options.map { .choice($0.value, title: $0.name, chosen: $0.value == chosen, id: "\(identifier).\($0.value)") },
+                              identifier: identifier, image: nil, label: "\(title), \(name)", order: .fixed, opensAtEnd: true) { chosen = $0 }
+            }
     }
 }
 
@@ -145,10 +243,12 @@ extension TroubleNote {
     init(_ note: StartComputers.Note) { self.init(symbol: Self.symbol(note.reason), title: note.title, text: note.text) }
 }
 
-/// The row "Computer", the same in the three sheets: there as soon as two computers are paired. Its list
+/// "Where", and the row "Computer", the same in the three sheets: there as soon as two computers are paired. Its list
 /// has all of them, with the reason where one cannot be used. Nothing but a tap changes the computer.
 struct StartComputerRow: View {
     let sheet: StartSheet
+    /// "Step 1 of 2"
+    var step: String?
     /// Nil after its computer was unpaired: nothing is chosen for the owner.
     @Binding var chosen: String?
     /// While it starts.
@@ -165,6 +265,7 @@ struct StartComputerRow: View {
         let note = computers.note(for: chosen)
         let name = computers.computer(chosen)?.name
         VStack(alignment: .leading, spacing: 8) {
+            SheetLabel("Where", step: step)
             if computers.hasRow || name == nil {
                 PlaceRow(symbol: "desktopcomputer", title: name == nil ? "Choose a computer" : "Computer", detail: name ?? "",
                          chevron: isLocked ? nil : "chevron.up.chevron.down", isOff: isLocked)
@@ -173,7 +274,7 @@ struct StartComputerRow: View {
                         // A `Menu` of SwiftUI is drawn again on every update around it, and its open list flickers.
                         BarMenuButton(entries: entries(computers), identifier: "start.computer", image: nil,
                                       label: name.map { "Computer, \($0)" } ?? "Choose a computer",
-                                      hint: note.map { [$0.title, $0.text].compactMap { $0 }.joined(separator: ". ") }, order: .fixed) { chosen = $0 }
+                                      hint: note.map { [$0.title, $0.text].compactMap { $0 }.joined(separator: ". ") }, order: .fixed, opensAtEnd: true) { chosen = $0 }
                             .disabled(isLocked)
                     }
             }
@@ -243,24 +344,78 @@ struct StartButtonStyle: ButtonStyle {
 /// there they are one step lighter, with a thin edge.
 private struct SheetPaper: ViewModifier {
     @Environment(\.colorScheme) private var scheme
-    private var isLifted: Bool { scheme == .dark && UIDevice.current.userInterfaceIdiom == .pad }
     private static let corner: CGFloat = 36
 
+    static func isLifted(_ scheme: ColorScheme) -> Bool { scheme == .dark && UIDevice.current.userInterfaceIdiom == .pad }
+    static func color(_ scheme: ColorScheme) -> Color { isLifted(scheme) ? Theme.card : Theme.surface }
+
     func body(content: Content) -> some View {
-        if isLifted {
+        if Self.isLifted(scheme) {
             content
-                .background(Theme.card)
+                .modifier(SolidBar())
+                .background(Self.color(scheme))
                 .presentationCornerRadius(Self.corner)
                 .overlay {
                     RoundedRectangle(cornerRadius: Self.corner, style: .continuous).strokeBorder(Theme.outline.opacity(0.6))
                         .ignoresSafeArea().allowsHitTesting(false)
                 }
         } else {
-            content.background(Theme.surface)
+            content.modifier(SolidBar()).background(Self.color(scheme))
         }
+    }
+
+    /// At the largest text the words that scroll under the bar are as large as its buttons: they end there.
+    private struct SolidBar: ViewModifier {
+        @Environment(\.colorScheme) private var scheme
+        @Environment(\.dynamicTypeSize) private var textSize
+
+        func body(content: Content) -> some View {
+            if textSize.isAccessibilitySize {
+                content.toolbarBackground(SheetPaper.color(scheme), for: .navigationBar).toolbarBackground(.visible, for: .navigationBar)
+            } else {
+                content
+            }
+        }
+    }
+}
+
+/// What stays at the bottom of a sheet, on its paper: the button that starts, and why it cannot.
+struct SheetFoot<Content: View>: View {
+    @ViewBuilder var content: Content
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        VStack(spacing: 8) { content }
+            .frame(maxWidth: 620)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 20)
+            .padding(.top, 10)
+            .padding(.bottom, 8)
+            .background(SheetPaper.color(scheme))
+            .overlay(alignment: .top) { Rectangle().fill(Theme.line).frame(height: 1) }
+    }
+}
+
+/// The computer of a pushed page: under its title, or the first line of the page where the bar has no room.
+private struct ComputerUnderTitle: ViewModifier {
+    let name: String
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    func body(content: Content) -> some View { content.navigationSubtitle(textSize.isAccessibilitySize ? "" : name) }
+}
+
+struct ComputerLine: View {
+    let name: String
+    @Environment(\.dynamicTypeSize) private var textSize
+
+    init(_ name: String) { self.name = name }
+
+    var body: some View {
+        if textSize.isAccessibilitySize { Text("On \(name)").font(.subheadline).foregroundStyle(Theme.muted) }
     }
 }
 
 extension View {
     func sheetPaper() -> some View { modifier(SheetPaper()) }
+    func computerUnderTitle(_ name: String) -> some View { modifier(ComputerUnderTitle(name: name)) }
 }

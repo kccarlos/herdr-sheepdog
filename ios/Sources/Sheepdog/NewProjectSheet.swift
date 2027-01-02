@@ -81,7 +81,6 @@ struct NewProjectSheet: View {
                         }
                     }
                     VStack(alignment: .leading, spacing: 8) {
-                        SheetLabel("Where")
                         StartComputerRow(sheet: .project, chosen: $computerID, isLocked: starting)
                         if computerID != nil { folderRow }
                         if let refusal, refusal.isAboutFolder { folderRefusal(refusal) }
@@ -113,8 +112,11 @@ struct NewProjectSheet: View {
                 }
                 // In the bar: always over the keyboard.
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(starting ? (hasGoal ? "Starting…" : "Creating…") : hasGoal ? "Start" : "Create", action: start)
-                        .fontWeight(.semibold)
+                    Button(action: start) {
+                        Text(starting ? (hasGoal ? "Starting…" : "Creating…") : hasGoal ? "Start" : "Create")
+                            .fontWeight(.semibold)
+                            .foregroundStyle(canStart ? Theme.primaryText : Theme.mutedOnFill)
+                    }
                         .disabled(!canStart)
                         .accessibilityLabel(hasGoal ? "Start project" : "Create project")
                         .accessibilityHint(missing)
@@ -310,7 +312,7 @@ struct NewProjectSheet: View {
         HStack(spacing: 8) {
             Text(ProjectHead.program(kind)).font(.subheadline).foregroundStyle(Theme.ink).accessibilityIdentifier("newProject.agent")
             Spacer(minLength: 8)
-            ProjectTextButton(changes ? "Done" : "Change") {
+            ProjectTextButton(changes ? "Done" : "Change", alignment: .trailing) {
                 focus = nil
                 changes.toggle()
             }
@@ -321,47 +323,21 @@ struct NewProjectSheet: View {
 
     private var choices: some View {
         let chosen = kinds.first { $0.kind == kind }
-        return VStack(alignment: .leading, spacing: 0) {
-            choice("Agent") {
-                Picker("Agent", selection: $kind) {
-                    if kinds.isEmpty { Text(ProjectHead.program(kind)).tag(kind) }
-                    ForEach(kinds, id: \.kind) { Text($0.name).tag($0.kind) }
-                }
-            }
+        return SheetCard {
+            ChoiceRow(title: "Agent", options: kinds.isEmpty ? [.init(value: kind, name: ProjectHead.program(kind))] : kinds.map { .init(value: $0.kind, name: $0.name) },
+                      chosen: $kind, identifier: "newProject.kind")
             if let models = chosen?.models, !models.isEmpty {
-                choice("Model") {
-                    Picker("Model", selection: $modelName) {
-                        Text("Default").tag("")
-                        ForEach(models, id: \.self) { Text($0).tag($0) }
-                    }
-                }
+                ChoiceRow(title: "Model", options: ChoiceRow.list(models), chosen: $modelName, identifier: "newProject.model")
             }
             if let efforts = chosen?.efforts, !efforts.isEmpty {
-                choice("Effort") {
-                    Picker("Effort", selection: $effort) {
-                        Text("As set on the computer").tag("")
-                        ForEach(efforts, id: \.self) { Text($0).tag($0) }
-                    }
-                }
+                ChoiceRow(title: "Effort", options: ChoiceRow.list(efforts), chosen: $effort, identifier: "newProject.effort")
             }
         }
-        .padding(.horizontal, 14)
-        .background(Theme.pillFill, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.line))
         .onChange(of: kind) {
             modelName = ""
             effort = ""
             forget()
         }
-    }
-
-    private func choice<Control: View>(_ title: String, @ViewBuilder control: () -> Control) -> some View {
-        HStack(spacing: 12) {
-            Text(title).font(.body).foregroundStyle(Theme.ink)
-            Spacer(minLength: 8)
-            control().labelsHidden().tint(Theme.muted)
-        }
-        .frame(minHeight: 48)
     }
 
     // MARK: - Start

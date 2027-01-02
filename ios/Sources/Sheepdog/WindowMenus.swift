@@ -221,6 +221,15 @@ indirect enum MenuEntry<Item: Equatable>: Equatable {
     case submenu(title: String, image: String, [MenuEntry])
 }
 
+private final class MenuButton: UIButton {
+    var opensAtEnd = false
+
+    override func menuAttachmentPoint(for configuration: UIContextMenuConfiguration) -> CGPoint {
+        guard opensAtEnd else { return super.menuAttachmentPoint(for: configuration) }
+        return CGPoint(x: effectiveUserInterfaceLayoutDirection == .rightToLeft ? bounds.minX : bounds.maxX, y: bounds.maxY)
+    }
+}
+
 /// A bar button with a menu: the main screen's + and ⋯, the voice capsule, the ⋯ of a window
 /// (iPhone's navigation bar, iPad pane), the Spaces "+" and an iPad pane's split. SwiftUI
 /// refreshes an open toolbar `Menu` (`updateVisibleMenu`) on every update
@@ -245,6 +254,8 @@ struct BarMenuButton<Item: Equatable>: UIViewRepresentable {
     var pointSize: CGFloat?
     var weight: UIImage.SymbolWeight = .regular
     var order: UIContextMenuConfiguration.ElementOrder = .automatic
+    /// The menu opens at the end of a wide row, by the value that it changes.
+    var opensAtEnd = false
     let perform: (Item) -> Void
 
     final class Coordinator {
@@ -266,7 +277,8 @@ struct BarMenuButton<Item: Equatable>: UIViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> UIButton {
-        let button = UIButton(type: .system)
+        let button = MenuButton(type: .system)
+        button.opensAtEnd = opensAtEnd
         button.setImage(image.flatMap { UIImage(systemName: $0) }, for: .normal)
         let symbol = pointSize.map { UIImage.SymbolConfiguration(pointSize: $0, weight: weight) } ?? UIImage.SymbolConfiguration(textStyle: .body)
         button.setPreferredSymbolConfiguration(symbol, forImageIn: .normal)
