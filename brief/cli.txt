@@ -1,0 +1,37 @@
+### sheepdog projects garden
+
+▐•▾•▌ Garden site
+
+  ✓  Ready · 3 threads suggested
+     All 11 pages use the new theme.
+
+  -  Redirect the old addresses
+     14 blog addresses changed. Old links end on an error page.
+  -  Repair the two dead links
+     Did not start: the folder has no commit yet.
+  -  Make the pictures smaller
+     Six are wider than 4000 pixels. The start page loads 9 MB.
+
+  folder      /Users/me/garden
+
+  Read and start them on its page:
+  → sheepdog projects open garden
+
+### sheepdog projects garden, after two were started
+
+▐•▾•▌ Garden site
+
+  ●  2 working · 1 returned
+     All 11 pages use the new theme.
+
+  folder      /Users/me/garden
+
+  → sheepdog projects open garden
+
+### sheepdog projects garden --plain (tabs between the values)
+
+ready	garden	Ready · 3 threads suggested	All 11 pages use the new theme.
+folder	/Users/me/garden
+suggested	Redirect the old addresses	14 blog addresses changed. Old links end on an error page.
+suggested	Repair the two dead links	Did not start: the folder has no commit yet.
+suggested	Make the pictures smaller	Six are wider than 4000 pixels. The start page loads 9 MB.
