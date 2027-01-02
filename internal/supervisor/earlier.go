@@ -122,6 +122,9 @@ type herdrSessions struct {
 	// unknown are the programs, each with its folder, whose session nobody can
 	// tell: any of theirs there may be the one.
 	unknown map[[2]string]bool
+	// silent are those whose process is known and does not tell: as a rule
+	// nothing was said there yet, or what it resumed is not written to yet.
+	silent map[[2]string]bool
 }
 
 func (h herdrSessions) has(e workerlog.Earlier) bool {
@@ -132,7 +135,7 @@ func (h herdrSessions) has(e workerlog.Earlier) bool {
 // the factory's, and with those that did not report a session: their processes
 // tell.
 func (s *Supervisor) sessionsInHerdr(ctx context.Context, snap herdr.Snapshot) herdrSessions {
-	h := herdrSessions{ids: s.openSessions(), unknown: map[[2]string]bool{}}
+	h := herdrSessions{ids: s.openSessions(), unknown: map[[2]string]bool{}, silent: map[[2]string]bool{}}
 	for _, p := range snap.Panes {
 		if p.Session != nil && p.Session.Value != "" {
 			h.ids[plainSession(p.Session.Kind, p.Session.Value)] = true
@@ -148,6 +151,8 @@ func (s *Supervisor) sessionsInHerdr(ctx context.Context, snap herdr.Snapshot) h
 			h.unknown[[2]string{p.Agent, herdr.RealDir(p.Cwd)}] = true
 		} else if res, err := s.cfg.WorkerLog.Resolve(workerSessionWithRoots(row, roots)); err == nil {
 			h.ids[res.ID] = true
+		} else {
+			h.silent[[2]string{p.Agent, herdr.RealDir(p.Cwd)}] = true
 		}
 	}
 	return h

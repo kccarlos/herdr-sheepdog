@@ -14,6 +14,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/brain"
 	"github.com/kccarlos/herdr-sheepdog/internal/cli"
 	"github.com/kccarlos/herdr-sheepdog/internal/factory"
+	"github.com/kccarlos/herdr-sheepdog/internal/factory/flow"
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
 	"github.com/kccarlos/herdr-sheepdog/internal/projects"
 	"github.com/kccarlos/herdr-sheepdog/internal/push"
@@ -512,9 +513,7 @@ func (e startError) Unwrap() error { return e.error }
 // Start implements projects.Host. It returns when the agent is ready, or asks
 // its first question.
 func (h projectHost) Start(ctx context.Context, spec projects.StartSpec) (projects.Started, error) {
-	if r := []rune(spec.Name); len(r) > projects.MaxName {
-		spec.Name = string(r[:projects.MaxName])
-	}
+	spec.Name = projectName(spec.Name)
 	res, err := h.s.UserNewAgent(ctx, NewAgentRequest{
 		Kind: spec.Kind, Model: spec.Model, Effort: spec.Effort, Dir: spec.Folder, NewSpace: true,
 		Worktree: spec.Branch, Name: spec.Name, project: &spec,
@@ -522,15 +521,60 @@ func (h projectHost) Start(ctx context.Context, spec projects.StartSpec) (projec
 	return h.started(ctx, res, err)
 }
 
-// Reopen implements projects.Host.
+// Reopen implements projects.Host. A lead opens by the rules of Open again. A
+// thread opens in its own folder only, with the arguments of its first start:
+// its model, its effort and the Args of the engine, which are not in the record.
 func (h projectHost) Reopen(ctx context.Context, r projects.Run) (projects.Started, error) {
-	project, _, _ := strings.Cut(r.Key, ".")
-	res, err := h.s.reopen(ctx, r.Session, false, &projects.StartSpec{Project: project, Run: r.ID, Args: r.Args})
-	return h.started(ctx, res, err)
+	spec := threadSpec(r)
+	thread := r.Role == projects.RoleThread
+	if !thread {
+		spec = projects.StartSpec{Project: spec.Project, Run: r.ID, Args: r.Args}
+	}
+	res, err := NewAgentResult{}, error(nil)
+	if thread {
+		_, err = threadDir(ctx, spec)
+	}
+	if err == nil {
+		res, err = h.s.reopen(ctx, r.Session, false, &spec)
+	}
+	got, err := h.started(ctx, res, err)
+	if err != nil {
+		return got, reopenError(r.Kind, err)
+	}
+	return got, nil
 }
 
-// Place implements projects.Host. A stub: nothing is known of any folder yet.
-func (h projectHost) Place(context.Context, projects.Run) error { return nil }
+// reopenError gives a failed Reopen its code and its words for a thread. The
+// lead's Open again shows those of err.
+func reopenError(kind string, err error) error {
+	out := projects.ErrReopen{Code: projects.CodeStartFailed, Err: err}
+	var refused *factory.Refusal
+	var reason *ReasonError
+	why := ""
+	if errors.As(err, &reason) {
+		why = reason.Reason
+	}
+	switch {
+	case errors.As(err, &refused):
+		out.Code, out.Why = refused.Code, refused.Why
+	case errors.Is(err, errOtherFolder):
+		out.Code, out.Why = projects.CodeFolder, projects.SayOtherFolder
+	case errors.Is(err, ErrNoSuchEnded):
+		out.Why = projects.SayNotKept
+	case why == ReasonFolderGone:
+		out.Code, out.Why = projects.CodeFolder, projects.PlaceGone(projects.Run{}).Why
+	case why == ReasonNotInstalled:
+		out.Code, out.Why = projects.CodeNotKind, state.KindWord(kind)+" is not installed on this computer."
+	case why == ReasonRunning:
+		out.Code, out.Why = projects.CodeThreadOpen, projects.SayMayBeOpen
+	default:
+		out.Why = flow.CleanErr(err.Error())
+		if r := []rune(out.Why); len(r) > 0 {
+			out.Why = strings.ToUpper(string(r[:1])) + strings.TrimRight(string(r[1:]), ".") + "."
+		}
+	}
+	return out
+}
 
 // started waits until the table has the new agent, so that Agent knows it when
 // the engine asks next.
