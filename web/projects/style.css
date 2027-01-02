@@ -408,7 +408,8 @@ body:has(#call-else > #vc:not([hidden])) #detail-foot { padding-bottom: 12px; } 
 .part .big + ul { padding-top: 2px; }
 .steps-of { display: grid; gap: 4px; padding: 0; list-style: none; }
 .steps-of li { display: flex; align-items: center; gap: 10px; min-height: 28px; }
-.steps-of .sign { width: 16px; height: 16px; }
+.state .sign { width: 1.125rem; height: 1.125rem; }
+.steps-of .sign { width: 1rem; height: 1rem; }
 .steps-of .now { font-weight: 600; }
 .branch { display: flex; align-items: center; gap: 6px; color: var(--muted); }
 .branch svg { width: 15px; height: 15px; }
@@ -423,13 +424,13 @@ body:has(#call-else > #vc:not([hidden])) #detail-foot { padding-bottom: 12px; } 
 .tag::after { content: ""; position: absolute; inset: -6px 0; }
 .tag > span { display: flex; align-items: center; gap: 7px; min-width: 0; min-height: 32px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); font-size: .875rem; line-height: 1.25rem; }
 .tag b { min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
-.tag svg { width: 15px; height: 15px; stroke-width: 1.8; }
-.tag svg.g-down { width: 13px; height: 13px; margin-left: 1px; stroke-width: 2.4; color: inherit; transition: transform var(--move); }
-:is(.tag, #tag-list) svg.g-out { width: 13px; height: 13px; stroke-width: 2; color: var(--muted-deep); }
+.tag svg { width: .9375rem; height: .9375rem; stroke-width: 1.8; }
+.tag svg.g-down { width: .8125rem; height: .8125rem; margin-left: 1px; stroke-width: 2.4; color: inherit; transition: transform var(--move); }
+:is(.tag, #tag-list) svg.g-out { width: .8125rem; height: .8125rem; stroke-width: 2; color: var(--muted-deep); }
 .tag[aria-expanded=true] svg.g-down { transform: rotate(180deg); }
 #tag-list:not([hidden]) { margin-top: 8px; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); animation: come var(--move); }
 #tag-list .file { min-height: 44px; margin: 0; padding: 8px 14px; border: 0; }
-#tag-list .file > svg:first-child { width: 17px; height: 17px; stroke-width: 1.7; }
+#tag-list .file > svg:first-child { width: 1.0625rem; height: 1.0625rem; stroke-width: 1.7; }
 #tag-list .file.mu { color: var(--muted); }
 #tag-list .file.mu > svg { color: inherit; }
 #tag-list + .part { margin-top: 16px; }
@@ -588,6 +589,11 @@ body:has(#call-else > #vc:not([hidden])) #detail-foot { padding-bottom: 12px; } 
 @media (max-height: 420px) { .talkbox { min-height: 72px; } }
 @media (max-height: 480px) and (max-width: 1099.98px) { body:has(.pj:is([data-v=project], [data-v=new]):not([hidden], .alone)) > .site { display: none; } }
 @media (prefers-reduced-motion: reduce) { .came > * { animation: none; } }
+/* A low window, or large text: the box that pairs the browser takes the room of the thread, so all of it scrolls. */
+@container (max-height: 34rem) {
+  #detail:has(#detail-pair .pair:not([hidden])) { overflow-y: auto; }
+  #detail:has(#detail-pair .pair:not([hidden])) > #detail-scroll { flex: none; overflow: visible; }
+}
 /* Large text in a narrow window: a name takes the whole line, and what belongs to it the next. */
 @container (max-width: 15rem) {
   .lr { flex-wrap: wrap; gap: 0 10px; padding-block: 6px; }
