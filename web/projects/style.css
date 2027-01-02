@@ -158,9 +158,9 @@ details.quiet { display: block; }
 /* The threads the lead suggests: a box ticks, the rest of a row opens its brief. */
 .sg { overflow: hidden; border: 1px solid var(--line); border-radius: 18px; background: var(--card); }
 .sg h2 { padding: 11px 14px 9px; font: 600 .8125rem/1.125rem var(--font-ui); color: var(--muted-deep); }
-.sr { display: flex; align-items: stretch; min-height: 56px; border-top: 1px solid var(--line); }
-.sr:first-child { border-top: 0; }
-.sr.live > .sign { align-self: center; margin: 0 15px; }
+.sgr { display: flex; align-items: stretch; min-height: 56px; border-top: 1px solid var(--line); }
+.sgr:first-child { border-top: 0; }
+.sgr.going > .sign { align-self: center; margin: 0 15px; }
 .tk { flex: none; display: flex; justify-content: center; width: 48px; padding-top: 13px; }
 .tk span { display: grid; place-items: center; width: 22px; height: 22px; border: 1.7px solid var(--muted); border-radius: 6px; color: var(--card); }
 .tk svg { width: 15px; height: 15px; stroke-width: 3; }
@@ -176,7 +176,7 @@ details.quiet { display: block; }
 .sb small { margin-top: 2px; font-size: .8125rem; line-height: 1.125rem; color: var(--muted-deep); }
 .sb small.bad { color: var(--danger); } .sb small.warn { color: var(--primary-text); font-weight: 600; }
 .sb > svg { margin-top: 4px; }
-.sr.live .sb > svg { align-self: center; margin: 0; }
+.sgr.going .sb > svg { align-self: center; margin: 0; }
 .sf { display: flex; align-items: center; gap: 14px; padding: 10px 14px 12px; border-top: 1px solid var(--line); }
 .sf .pill { flex: none; padding-inline: 22px; }
 .sf p { font-size: .8125rem; line-height: 1.125rem; color: var(--muted-deep); }
