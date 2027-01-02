@@ -950,7 +950,7 @@ func (s *Supervisor) followStart(st started, kind, text string, waitLaunch bool)
 				break
 			}
 			if row.State != herdr.StateWorking && row.State != herdr.StateBlocked {
-				_, err := brainHost{s}.Prompt(ctx, paneID, text)
+				_, err := brainHost{s}.promptAgent(ctx, row, text)
 				fields := map[string]any{"kind": kind, "text": text}
 				if err != nil {
 					fields["error"] = err.Error()

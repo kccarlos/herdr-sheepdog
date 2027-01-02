@@ -251,6 +251,11 @@ func (h brainHost) Prompt(ctx context.Context, paneID, text string) (string, err
 	if !ok {
 		return "", errors.New("that agent is gone")
 	}
+	return h.promptAgent(ctx, row, text)
+}
+
+// promptAgent is Prompt for row's agent, and for no later one in its pane.
+func (h brainHost) promptAgent(ctx context.Context, row state.Agent, text string) (string, error) {
 	text = withoutSignOff(text)
 	echo := "Telling " + aliasOr(state.Say(row)) + " to " + lowerFirst(strings.TrimRight(strings.TrimSpace(factory.GoalLine(text)), ".")) + "."
 	if isSlashCommand(text) {
@@ -514,7 +519,9 @@ func keysLabel(p state.PendingAction, keys []string) string {
 // Ctrl-C as the first half of "exit".
 func (h brainHost) Interrupt(ctx context.Context, paneID string) (string, error) {
 	s := h.s
-	alias, err := h.sendInterrupt(ctx, paneID, true)
+	row, _ := s.store.Get(paneID)
+	row.PaneID = paneID
+	alias, err := h.sendInterrupt(ctx, row, true)
 	if err != nil {
 		return "", err
 	}
@@ -538,7 +545,7 @@ func (h brainHost) Interrupt(ctx context.Context, paneID string) (string, error)
 		return "Sent Ctrl-C to " + alias + "; herdr still reports it working, but its screen shows no running turn.", nil
 	}
 	s.log.Log(logSource, "supervisor.interrupt_retry", paneID, map[string]any{"agent": alias})
-	if _, err := h.sendInterrupt(ctx, paneID, false); err != nil {
+	if _, err := h.sendInterrupt(ctx, row, false); err != nil {
 		return "", fmt.Errorf("the first Ctrl-C did not stop %s, and the second could not be sent: %w", alias, err)
 	}
 	if !h.stillWorking(ctx, paneID) {
@@ -554,16 +561,16 @@ func (h brainHost) Interrupt(ctx context.Context, paneID string) (string, error)
 // socket RPC, so the working -> idle transition it causes on another
 // goroutine is not announced as a finish, and rolls back on send failure.
 // first also drops the pane's pending action and makes it the subject.
-func (h brainHost) sendInterrupt(ctx context.Context, paneID string, first bool) (string, error) {
-	s := h.s
+func (h brainHost) sendInterrupt(ctx context.Context, row state.Agent, first bool) (string, error) {
+	s, paneID := h.s, row.PaneID
 	ps := s.paneSend(paneID)
 	ps.Lock()
 	defer ps.Unlock()
 	if err := s.refuseFactoryPane(ctx, paneID); err != nil {
 		return "", err
 	}
-	if _, ok := s.store.Get(paneID); !ok {
-		return "", ErrNoSuchAgent
+	if err := s.stillThere(row); err != nil {
+		return "", err
 	}
 
 	s.mu.Lock()

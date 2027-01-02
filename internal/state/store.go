@@ -55,6 +55,8 @@ type Store struct {
 	table Table
 	opts  Options
 	now   func() time.Time
+	// left is the FirstSeen of the last agent that left each pane (firstSeen).
+	left map[string]time.Time
 
 	fsMu    sync.Mutex
 	fsTimer *time.Timer
@@ -72,7 +74,7 @@ type Store struct {
 // applies configured aliases to the loaded rows. An empty path keeps the
 // table in memory only.
 func Open(path string, opts Options) (*Store, error) {
-	s := &Store{path: path, table: newTable(), opts: opts, now: time.Now}
+	s := &Store{path: path, table: newTable(), opts: opts, now: time.Now, left: map[string]time.Time{}}
 	if opts.Aliases == nil {
 		s.opts.Aliases = map[string]string{}
 	}
@@ -123,6 +125,21 @@ func (s *Store) warn(format string, args ...any) {
 // Path returns the file the store persists to ("" for in-memory).
 func (s *Store) Path() string { return s.path }
 
+// agentGap is how far apart the FirstSeen of two agents in one pane are at
+// least. Clients keep milliseconds of it, so less would read as the same agent.
+const agentGap = 3 * time.Millisecond
+
+// firstSeen is the FirstSeen of an agent that comes after the one first seen at
+// before. It is what tells the two apart, so the clock alone does not decide it:
+// changes that waited are applied within one millisecond.
+func (s *Store) firstSeen(before time.Time) time.Time {
+	now := s.now()
+	if next := before.Add(agentGap); now.Before(next) {
+		return next
+	}
+	return now
+}
+
 // Apply folds a herdr Transition into the table and persists it. It
 // returns the resulting row (zero Agent when the pane was removed) and
 // whether anything changed. A new pane gets its alias here; state_since is
@@ -147,6 +164,7 @@ func (s *Store) ApplyWithProjectName(t herdr.Transition, projectName string) (Ag
 		if a.Synthetic && t.Source != SourceInject {
 			return a.clone(), false, nil
 		}
+		s.left[t.PaneID] = a.FirstSeen
 		delete(s.table.Agents, t.PaneID)
 		delete(s.table.Questions, t.PaneID)
 		delete(s.table.HeldMessages, t.PaneID)
@@ -160,14 +178,14 @@ func (s *Store) ApplyWithProjectName(t herdr.Transition, projectName string) (Ag
 	a, ok := s.table.Agents[t.PaneID]
 	changed, identity := false, false
 	if !ok {
-		a = &Agent{PaneID: t.PaneID, FirstSeen: s.now()}
+		a = &Agent{PaneID: t.PaneID, FirstSeen: s.firstSeen(s.left[t.PaneID])}
 		s.table.Agents[t.PaneID] = a
 		changed, identity = true, true
 	}
 	if t.Agent != "" && a.Kind != t.Agent {
 		if a.Kind != "" {
 			a.SessionSource, a.SessionKind, a.SessionValue, a.ReportedSession = "", "", "", ""
-			a.FirstSeen = s.now()
+			a.FirstSeen = s.firstSeen(a.FirstSeen)
 			delete(s.table.HeldMessages, t.PaneID)
 			if a.LastBlock != nil {
 				a.LastBlock.Unread = false // another agent's screen

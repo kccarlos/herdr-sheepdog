@@ -1481,6 +1481,9 @@ for every pane ([term-contract.md](term-contract.md), *The gate*).
     its screen shows the prompt, or herdr does not know the agent's state and
     the screen shows no input line.
 
+    An agent that came into the pane after the daemon took the request gets
+    nothing, neither text nor keys: `409`, or `404` when the pane is empty.
+
     With `"first_seen"`, the agent's own from `/api/state` (to the
     millisecond), the prompt is for that agent only: pane ids are used again.
     Is another one in the pane by now, also one that came while the daemon read

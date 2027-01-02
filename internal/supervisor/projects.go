@@ -202,6 +202,8 @@ func (h projectHost) Deliver(ctx context.Context, r projects.Run, text string, o
 			s.tellTyped(aliasOr(state.Say(row)), note)
 		}
 		return nil
+	case errors.Is(err, ErrNoSuchAgent), errors.Is(err, ErrOtherAgent):
+		return projects.ErrGone // during the checks: nothing was typed
 	case nothingTyped(err):
 		return waitError(err)
 	}
@@ -372,6 +374,9 @@ func (h projectHost) Interrupt(ctx context.Context, r projects.Run) (bool, error
 		return false, projects.ErrGone
 	}
 	echo, err := brainHost{s}.Interrupt(ctx, pane)
+	if errors.Is(err, ErrNoSuchAgent) || errors.Is(err, ErrOtherAgent) {
+		return false, projects.ErrGone
+	}
 	if err != nil {
 		return false, err
 	}
@@ -438,7 +443,7 @@ func (h projectHost) Close(ctx context.Context, r projects.Run) error {
 		return nil
 	}
 	name, err := h.s.closePane(ctx, r.Pane, "project")
-	if errors.Is(err, herdr.ErrPaneNotFound) {
+	if errors.Is(err, herdr.ErrPaneNotFound) || errors.Is(err, ErrNoSuchAgent) {
 		return nil
 	}
 	if err == nil {

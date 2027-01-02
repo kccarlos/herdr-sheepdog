@@ -314,6 +314,9 @@ func (h callHost) Ring(ctx context.Context, pane string) error {
 	s.call.mu.Lock()
 	s.call.line = agyLastLine(screen)
 	s.call.mu.Unlock()
+	if s.stillThere(to) != nil {
+		return ErrNoSuchAgent // it left during the checks
+	}
 	return s.herdr.SendKeys(ctx, pane, callKey)
 }
 

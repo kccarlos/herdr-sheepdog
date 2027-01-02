@@ -458,6 +458,19 @@ func TestNoKeyWhereItMustNotGo(t *testing.T) {
 			t.Errorf("its processes %v may connect", got)
 		}
 	})
+	t.Run("another agy came during the checks", func(t *testing.T) {
+		w := newCallWorld(t, newHarness)
+		host := callHost{w.sup}
+		if _, err := host.Check(t.Context(), agyPane); err != nil {
+			t.Fatal(err)
+		}
+		w.sup.herdr = readHerdr{Client: w.client, colours: true, gap: func() {
+			_, _ = w.store.Update(agyPane, func(a *state.Agent) { a.FirstSeen = a.FirstSeen.Add(time.Hour) })
+		}}
+		if err := host.Ring(t.Context(), agyPane); !gone(err) || len(w.sendKeysRequests()) != 0 {
+			t.Errorf("Ring = %v, keys %v", err, w.sendKeysRequests())
+		}
+	})
 	t.Run("at work", func(t *testing.T) {
 		w := newCallWorld(t, newHarness)
 		w.transition(agyPane, herdr.StateIdle, herdr.StateWorking)

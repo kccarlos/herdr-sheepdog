@@ -55,6 +55,33 @@ var ErrOtherAgent = errors.New("another agent is in this terminal now, so nothin
 // sameFirstSeen compares two FirstSeen: the app keeps milliseconds of it.
 func sameFirstSeen(a, b time.Time) bool { return a.Sub(b).Abs() < 2*time.Millisecond }
 
+// stillThere says whether row's agent is still the one in its pane. herdr types
+// by pane id, pane ids are used again, and a send waits (for the pane's lock, for
+// herdr, for a look at the screen): so it is asked last, with the lock held,
+// directly before text or a key goes out.
+func (s *Supervisor) stillThere(row state.Agent) error {
+	switch now, ok := s.store.Get(row.PaneID); {
+	case !ok:
+		return ErrNoSuchAgent
+	case !now.FirstSeen.Equal(row.FirstSeen):
+		return ErrOtherAgent
+	}
+	return nil
+}
+
+// stillInWindow is stillThere for what windowAgent returned. A factory's
+// coordinator is the one of its project, whether the table has it or not.
+func (s *Supervisor) stillInWindow(row state.Agent, coordinator bool) error {
+	now, c, ok := s.windowAgent(row.PaneID, true)
+	switch {
+	case !ok:
+		return ErrNoSuchAgent
+	case c != coordinator, c && now.Alias != row.Alias, !c && !now.FirstSeen.Equal(row.FirstSeen):
+		return ErrOtherAgent
+	}
+	return nil
+}
+
 // windowKeys is the key allow-list of the window's key bar.
 var windowKeys = map[string]bool{"enter": true, "esc": true, "ctrl+c": true, "up": true, "down": true, "tab": true,
 	"1": true, "2": true, "3": true, "4": true, "5": true, "6": true, "7": true, "8": true, "9": true}
@@ -209,15 +236,16 @@ func (s *Supervisor) WindowPromptTo(ctx context.Context, paneID, text string, fi
 }
 
 // windowPrompt is WindowPrompt once may, asked when no one else can type to
-// the agent any more, has nothing against it. Reading the screen takes a
-// moment in which the agent can end, so may is asked again about one that came
-// in its place.
+// the agent any more, has nothing against it. The text is for the agent that is
+// in the pane now: waiting for the others and reading the screen take a moment in
+// which it can end, and one that came in its place gets nothing.
 func (s *Supervisor) windowPrompt(ctx context.Context, paneID, text string, may func(state.Agent) error) (WindowResult, error) {
 	text = strings.TrimSpace(text)
 	if text == "" || len(text) > WindowMaxText {
 		return WindowResult{}, fmt.Errorf("%w: the text must be 1 to %d bytes", ErrWindowInput, WindowMaxText)
 	}
-	if _, _, ok := s.windowAgent(paneID, true); !ok {
+	first, was, ok := s.windowAgent(paneID, true)
+	if !ok {
 		return WindowResult{}, ErrNoSuchAgent
 	}
 	ps := s.paneSend(paneID)
@@ -227,7 +255,11 @@ func (s *Supervisor) windowPrompt(ctx context.Context, paneID, text string, may 
 		ps.Unlock()
 		return WindowResult{}, ErrNoSuchAgent
 	}
-	if err := may(row); err != nil {
+	err := may(row)
+	if err == nil {
+		err = s.stillInWindow(first, was)
+	}
+	if err != nil {
 		ps.Unlock()
 		return WindowResult{}, err
 	}
@@ -255,17 +287,12 @@ func (s *Supervisor) windowPrompt(ctx context.Context, paneID, text string, may 
 		ps.Unlock()
 		return WindowResult{}, err
 	}
-	if now, _, ok := s.windowAgent(paneID, true); !ok {
+	if err := s.stillInWindow(row, coordinator); err != nil {
 		ps.Unlock()
-		return WindowResult{}, ErrNoSuchAgent
-	} else if !now.FirstSeen.Equal(row.FirstSeen) {
-		if err := may(now); err != nil {
-			ps.Unlock()
-			return WindowResult{}, err
-		}
+		return WindowResult{}, err
 	}
 	if coordinator {
-		err := s.prompt(ctx, row, text)
+		_, err := s.herdr.Prompt(ctx, paneID, text) // checked just now
 		ps.Unlock()
 		if err != nil {
 			if errors.Is(err, herdr.ErrAgentBlocked) {
@@ -276,7 +303,7 @@ func (s *Supervisor) windowPrompt(ctx context.Context, paneID, text string, may 
 		return WindowResult{Kind: "prompt", Spoken: "Sent to " + name + "."}, nil
 	}
 	note := clipNote(s.cfg.Redactor.String(text))
-	err := s.typePrompt(ctx, row, text, note)
+	err = s.typePrompt(ctx, row, text, note)
 	ps.Unlock()
 	if err != nil {
 		if errors.Is(err, herdr.ErrAgentBlocked) {
@@ -370,9 +397,9 @@ func (s *Supervisor) WindowKeys(ctx context.Context, paneID string, keys []strin
 	}
 	ps := s.paneSend(paneID)
 	ps.Lock()
-	if _, _, ok := s.windowAgent(paneID, true); !ok {
+	if err := s.stillInWindow(row, coordinator); err != nil {
 		ps.Unlock()
-		return WindowResult{}, ErrNoSuchAgent
+		return WindowResult{}, err
 	}
 	if slices.Contains(keys, "ctrl+c") || slices.Contains(keys, "esc") {
 		s.noteUserStop(paneID)
