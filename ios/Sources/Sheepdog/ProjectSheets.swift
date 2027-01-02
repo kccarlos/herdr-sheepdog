@@ -65,10 +65,14 @@ struct ProjectSheetFrame<Content: View, Foot: View>: View {
             .padding(.top, 24)
             .padding(.bottom, 24)
             .frame(maxWidth: .infinity, alignment: .leading)
+            if textSize.isAccessibilitySize { foot() }
         }
         .scrollDismissesKeyboard(.interactively)
         .background(Theme.surface)
-        .safeAreaInset(edge: .bottom, spacing: 0, content: foot)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            // With large text it would cover half of the sheet: there it is the end of the text.
+            if !textSize.isAccessibilitySize { foot() }
+        }
         .overlay(alignment: .topTrailing) {
             Button { dismiss() } label: {
                 Image(systemName: "xmark")

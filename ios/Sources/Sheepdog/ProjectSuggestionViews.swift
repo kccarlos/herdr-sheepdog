@@ -69,7 +69,7 @@ struct ProjectSuggestionCard: View {
             if isLarge {
                 ZStack(alignment: .topLeading) {
                     words(item, sign: .idle, under: item.line, notes: true, hidesSign: true) { actions.openSuggestion(item.id) }
-                    box.padding(.leading, 3)
+                    box.padding(.leading, 10).padding(.top, 8)
                 }
             } else {
                 HStack(alignment: .top, spacing: 0) {
@@ -96,7 +96,7 @@ struct ProjectSuggestionCard: View {
                             Spacer(minLength: 8)
                             chevron
                         }
-                        .frame(minHeight: hidesSign ? 32 : nil)
+                        .frame(minHeight: hidesSign ? 40 : nil)
                     }
                     Text(item.title).font(.callout.weight(.semibold)).foregroundStyle(Theme.ink)
                     if !under.isEmpty {
@@ -159,7 +159,9 @@ private struct ProjectTickBox: View {
     /// It cannot be ticked now, or only in place of another.
     let isFaint: Bool
     let toggle: () -> Void
-    @ScaledMetric(relativeTo: .body) private var side: CGFloat = 22
+    @ScaledMetric(relativeTo: .body) private var scaled: CGFloat = 22
+    /// It stays within the 44 points of its touch.
+    private var side: CGFloat { min(scaled, 36) }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
