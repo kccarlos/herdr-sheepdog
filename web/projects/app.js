@@ -22,6 +22,7 @@ import { keepLine, markThread, paintDetail, partOf, signNames, threadAt, threadI
 import { KEY, seen } from './mark.js';
 import { lineSign, projectHref, sign, voiceHref } from './parts.js';
 import { projectRows } from './rows.js';
+import { createSay, footOf, sayOffered } from './say.js';
 import * as suggest from './suggest.js';
 import * as html from './view.js';
 
@@ -124,12 +125,14 @@ async function readList() {
 }
 
 const acts = new Map(); // by project: how many acts were answered with the whole project
+let reads = 0;
+const readAs = new Map(); // by project: the number of the reading that it is from
 async function readView(id) {
-  const before = acts.get(id);
+  const before = acts.get(id), no = ++reads;
   const r = await read('/api/projects/' + enc(id));
   const got = await r.json().catch(() => ({}));
   if (acts.get(id) !== before) return; // what an act answered meanwhile is newer
-  if (r.ok) { views.set(id, got); gone.delete(id); if (id === route.id) newest = true; } else if (r.status === 404 || r.status === 500) gone.set(id, got);
+  if (r.ok) { views.set(id, got); readAs.set(id, no); gone.delete(id); if (id === route.id) newest = true; } else if (r.status === 404 || r.status === 500) gone.set(id, got);
 }
 
 /** Reads what the page shows again, at most once a second. */
@@ -617,7 +620,7 @@ function paintPage() {
     put($('menu-body'), () => html.menuHTML(v));
     put($('drop'), () => html.dropHTML(v));
     put($('aside'), () => html.asideHTML(v));
-    beside = JSON.stringify([state.host, v.goal, v.not_started, v.draft, v.events.at(-1)?.n, v.runs.map((r) => [r.status, r.title, r.result?.at, r.checked]), v.lead, v.line_kind, v.results, v.notes.length, v.archived, v.runs.map((r) => [r.done, r.of, r.now, r.ended_by]), v.suggestions, [...ticked], [...starts], state.offline, paired, held(), failed.length, phones, notify.view().act]);
+    beside = JSON.stringify([state.host, v.goal, v.not_started, v.draft, v.events.at(-1)?.n, v.runs.map((r) => [r.status, r.title, r.result?.at, r.checked]), v.lead, v.line_kind, v.results, v.notes.length, v.archived, v.runs.map((r) => [r.done, r.of, r.now, r.ended_by, r.said, r.say, r.earlier]), v.suggestions, [...ticked], [...starts], state.offline, paired, held(), failed.length, phones, notify.view().act]);
   } else { beside = false; put($('aside'), () => ''); }
   paintDock(v);
   const box = $('agent-chat-rows');
@@ -686,7 +689,7 @@ function fit() {
 }
 
 /** Whether the thread that stands alone has anything that only a paired browser may press. */
-const needsPair = () => Boolean($('detail-foot').querySelector('button') || $('detail-ask').querySelector('button'));
+const needsPair = () => Boolean(foot.field || $('detail-foot').querySelector('button') || $('detail-ask').querySelector('button'));
 /** The box that pairs this browser stands where you would act: under the question, or under the form. */
 function paintPair(page) {
   const show = paired === false && (page === 'project' ? !$('page').hidden && (!covered() || needsPair()) : page === 'new' && fromForm);
@@ -788,8 +791,55 @@ function paintThread() {
     detailOf = is;
     lineOfDetail.forget();
   }
+  paintSay(v, run, is);
   if (!two.matches && open) { askedIn.set(open.key, v.id); approvals.saw(open.card); }
   settling($('detail-ask'), !two.matches && open ? marked(open) : '');
+}
+
+// ---------------------------------------------------------------- your words to a thread that ended
+
+const words = createSay({ newId: newIdempotencyKey, host, changed: () => paint(), slowly: SLOW_MS, store: (name, value) => store('session', name, value),
+  send: (key, body) => { const [id, run] = key.split('/'); return act(`/api/projects/${enc(id)}/threads/${enc(run)}/say`, body); } }); // act makes a new Idempotency-Key for each press
+const sayKey = (run) => route.id + '/' + run.id;
+let foot = { field: false, send: false }, footLine = '';
+
+function paintSay(v, run, is) {
+  const box = $('thread-words'), here = document.activeElement === box, offered = run && sayOffered(state.features);
+  foot = { field: false, send: false, line: '', red: false };
+  if (offered) {
+    const key = sayKey(run), had = words.seen(key, run, readAs.get(v.id) || 0);
+    if (had) tell('It opens again with your words.');
+    foot = footOf(run, { ...words.how(key), ...(here && !had && box.of === key && { writing: true }) });
+    if (box.of !== key || box.value !== words.draft(key)) { [box.of, box.value] = [key, words.draft(key)]; growField(box); }
+    box.readOnly = words.busy(key);
+    box.placeholder = 'Message ' + run.title;
+    box.setAttribute('aria-label', 'Message ' + run.title);
+  }
+  const field = foot.field && paired !== false;
+  $('detail-say').hidden = !field && !foot.line;
+  $('thread-field').hidden = !field;
+  $('detail-line').textContent = foot.line;
+  $('detail-line').hidden = !foot.line;
+  $('detail-line').classList.toggle('bad', foot.red);
+  paintThreadSend();
+  if (here && !field) $('detail-title').focus({ preventScroll: true });
+  const line = is + ' ' + foot.line;
+  if (foot.red && line !== footLine) tell(foot.line);
+  footLine = line;
+}
+const threadReady = () => foot.field && foot.send && !state.offline && Boolean($('thread-words').value.trim());
+function paintThreadSend() {
+  const on = threadReady();
+  $('thread-send').classList.toggle('on', on);
+  $('thread-send').setAttribute('aria-disabled', String(!on));
+}
+async function sayToThread() {
+  const v = view(), { run } = threadAt(v, route.part);
+  if (!run || !threadReady()) return;
+  const id = v.id, r = await words.send(sayKey(run), run, () => reads);
+  if (!r) return;
+  if (r.got) took(id, r.got); else if (r.needsPairing) $('pair-code').focus(); else refresh(); // what stands there may be old, or the words are there
+  paint();
 }
 
 // ---------------------------------------------------------------- a new project
@@ -1010,15 +1060,15 @@ const notify = createNotify({ state, refresh, go(to) { // the page of a project 
 } });
 
 function closeMenus(but) {
-  if (but !== 'menu') $('menu').removeAttribute('open');
+  for (const id of ['menu', 'detail-menu']) if (but !== id) $(id).removeAttribute('open');
   if (but !== 'drop' && !$('drop').hidden) drop(false);
 }
 function drop(open) {
   $('drop').hidden = !open;
   $('line-open').setAttribute('aria-expanded', String(open));
 }
-function grow() {
-  const t = $('words');
+const grow = () => growField($('words'));
+function growField(t) {
   if (CSS.supports('field-sizing', 'content')) return;
   t.style.height = 'auto';
   t.style.height = t.scrollHeight + 'px';
@@ -1033,8 +1083,8 @@ function openThread(part) {
 
 onlySteadyTouches(document);
 document.addEventListener('click', (e) => {
-  const b = e.target.closest('button, a'), inMenu = e.target.closest('#menu'), inDrop = e.target.closest('#drop, #line-open');
-  closeMenus(inMenu && !e.target.closest('#menu-body') ? 'menu' : inDrop ? 'drop' : '');
+  const b = e.target.closest('button, a'), inMenu = e.target.closest('#menu, #detail-menu'), inDrop = e.target.closest('#drop, #line-open');
+  closeMenus(inMenu && !e.target.closest('#menu-body, #detail-menu-body') ? inMenu.id : inDrop ? 'drop' : '');
   if (!b || b.disabled) return;
   const card = b.closest('#cards, #heads, #edit-full-answers, #detail-ask');
   if (card && b.matches('[data-decide], [data-pending-id], [data-act="dismiss"]') && tooSoon(card, e)) return e.preventDefault();
@@ -1084,7 +1134,7 @@ for (const id of ['to-list', 'new-cancel', 'archived-link']) {
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || $('chat-picture').open) return;
   if (full.on()) full.close();
-  else if ($('menu').open) { closeMenus(); $('menu').querySelector('summary').focus(); }
+  else if ($('menu').open || $('detail-menu').open) { const m = $($('menu').open ? 'menu' : 'detail-menu'); closeMenus(); m.querySelector('summary').focus(); }
   else if (!$('drop').hidden) { drop(false); $('line-open').focus(); }
   else if (own && inDetail() && two.matches && !$('detail').contains(document.activeElement)) DOES.options(); // one thing at a time, the nearer one first
   else if (route.part && !$('sheet').matches(':modal')) leave();
@@ -1123,11 +1173,15 @@ $('composer').addEventListener('submit', async (e) => {
   say(text, files);
   $('words').focus();
 });
-$('words').addEventListener('keydown', (e) => {
-  if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return; // Enter also picks a word of an input method
-  e.preventDefault();
-  $('composer').requestSubmit();
-});
+for (const [field, form] of [['words', 'composer'], ['thread-words', 'detail-say']]) {
+  $(field).addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing) return; // Enter also picks a word of an input method
+    e.preventDefault();
+    $(form).requestSubmit();
+  });
+}
+$('detail-say').addEventListener('submit', (e) => { e.preventDefault(); sayToThread(); });
+$('thread-words').addEventListener('input', () => { const t = $('thread-words'); growField(t); words.type(t.of, t.value); paint(); });
 $('words').addEventListener('input', () => { grow(); store('session', 'projects.draft.' + route.id, $('words').value); $('send').classList.toggle('on', ready()); });
 $('words').addEventListener('paste', (e) => { if (e.clipboardData?.files.length && !own) { e.preventDefault(); addFiles([...e.clipboardData.files]); } });
 $('attach').addEventListener('click', () => $('file').click());

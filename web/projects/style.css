@@ -9,7 +9,7 @@ textarea { font-family: inherit; }
 :is(textarea, select):focus-visible { outline: 0; box-shadow: none; }
 svg.g { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
 svg.g-right, svg.g-down { width: 13px; height: 13px; stroke-width: 2.4; color: var(--muted); }
-#menu > summary svg.g { width: 20px; height: 20px; stroke-width: 3.4; }
+.menu > summary svg.g { width: 20px; height: 20px; stroke-width: 3.4; }
 #to-list svg.g { width: 21px; height: 21px; stroke-width: 2.1; }
 .sec { margin: 0; font-size: .8125rem; line-height: 1.125rem; }
 .sec span { font-weight: 400; color: var(--muted); }
@@ -301,12 +301,12 @@ details.quiet { display: block; }
 .composer { display: flex; align-items: flex-end; gap: 4px; padding: 0 10px 0 2px; }
 .field { flex: 1; min-width: 0; display: flex; align-items: flex-end; border: 1px solid var(--line); border-radius: 23px; background: var(--card); transition: border-color var(--move); }
 .field:focus-within { border-color: var(--fg); }
-#words { flex: 1; min-width: 0; field-sizing: content; min-height: 44px; max-height: 9.5rem; padding: 11px 0 11px 16px; border: 0; background: none; color: var(--fg); font-size: 1rem; line-height: 1.375rem; resize: none; }
-#words::placeholder, .new ::placeholder, .pairrow ::placeholder { color: var(--muted); opacity: 1; }
-#send { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 50%; }
-#send span { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--bubble); color: var(--muted-deep); transition: background var(--move), color var(--move); }
-#send svg { width: 17px; height: 17px; stroke-width: 2.4; }
-#send.on span { background: var(--fg); color: var(--bg); }
+:is(#words, #thread-words) { flex: 1; min-width: 0; field-sizing: content; min-height: 44px; max-height: 9.5rem; padding: 11px 0 11px 16px; border: 0; background: none; color: var(--fg); font-size: 1rem; line-height: 1.375rem; resize: none; }
+:is(#words, #thread-words)::placeholder, .new ::placeholder, .pairrow ::placeholder { color: var(--muted); opacity: 1; }
+.send { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 50%; }
+.send span { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--bubble); color: var(--muted-deep); transition: background var(--move), color var(--move); }
+.send svg { width: 17px; height: 17px; stroke-width: 2.4; }
+.send.on span { background: var(--fg); color: var(--bg); }
 .shut { margin: 0 12px; padding: 11px 17px; border-radius: 22px; background: var(--code); color: var(--muted-deep); font-size: 1rem; }
 #tray { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px 8px; }
 .chip { display: inline-flex; align-items: center; max-width: 100%; padding-left: 12px; border: 1px solid var(--line); border-radius: 22px; background: var(--card); font-size: .8125rem; }
@@ -367,6 +367,27 @@ details.quiet { display: block; }
 :is(#sheet-close, #detail-close) span { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--code); }
 :is(#sheet-close, #detail-close) svg { width: 15px; height: 15px; stroke-width: 2.4; }
 :is(#sheet-scroll, #detail-scroll) { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 20px 24px; overflow-wrap: anywhere; font-size: .9375rem; line-height: 1.25rem; }
+/* Your words to a thread that ended, as the field of the conversation has them. */
+#detail-say:not([hidden]) { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px calc(18px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+#detail-line { padding: 0 8px; color: var(--muted-deep); font-size: .9375rem; line-height: 1.25rem; overflow-wrap: anywhere; }
+#detail-line.bad { color: var(--danger); }
+#thread-words:read-only { color: var(--muted-deep); }
+#detail-say:not([hidden]) + #detail-foot { border-top: 0; padding-top: 0; }
+#detail-say:not([hidden]):has(+ #detail-foot:not(:empty)) { padding-bottom: 10px; }
+#detail-menu { flex: none; }
+#detail-menu > div > div + div { border-top-width: 1px; }
+.yours { display: flex; flex-direction: column; }
+.yours > .it.user { margin-top: 16px; }
+.yours > .under { align-self: flex-end; margin-top: 6px; font-size: .8125rem; line-height: 1.125rem; text-align: right; }
+.yours > .under.bad { color: var(--danger); }
+.yours > .under a { text-decoration: underline; text-underline-offset: 2px; }
+.before { margin-top: 20px; border-block: 1px solid var(--line); }
+.before > summary { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 7px 0; list-style: none; }
+.before b { display: block; }
+.before small { display: block; color: var(--muted-deep); font-size: .8125rem; line-height: 1.125rem; }
+.before[open] > summary svg { transform: rotate(180deg); }
+.before > div { padding-bottom: 16px; }
+.before > div > .part:first-child { margin-top: 8px; }
 :is(#sheet-error, #detail-error):empty, #detail-pair:not(:has(.pair:not([hidden]))) { display: none; }
 #detail-error { flex: none; padding: 8px 20px 0; font-size: .9375rem; line-height: 1.25rem; }
 #detail-pair { flex: none; border-top: 1px solid var(--line); }
@@ -375,7 +396,7 @@ details.quiet { display: block; }
 #detail-foot:empty { display: none; }
 #detail-foot .pill { flex: 1 1 0; min-width: max-content; padding-inline: 8px; }
 #detail-foot > p { flex: 1 0 100%; color: var(--muted-deep); font-size: .9375rem; line-height: 1.25rem; }
-body:has(#call-else > #vc:not([hidden])) #detail-foot { padding-bottom: 12px; } /* the call stands under it */
+body:has(#call-else > #vc:not([hidden])) :is(#detail-foot, #detail-say:not([hidden])) { padding-bottom: 12px; } /* the call stands under it */
 /* The question of this thread: the page says who asks. */
 #detail-ask:empty { display: none; }
 #detail-ask { margin: 10px -8px 16px; }

@@ -75,9 +75,13 @@ const DONE = ['returned', 'silent', 'stopped', 'failed', 'closed'];
 export const AGENT = { claude: 'Claude Code', codex: 'Codex' };
 export const isOpen = (run) => !DONE.includes(run.status);
 
+/** Its result is from after your last words to it. An earlier one is not what it is at. */
+export const isNew = (run) => Boolean(run.result) && !run.earlier;
+
 export function runSign(run) {
   const look = { working: 'working', starting: 'starting', waiting: 'needs_you', asked: 'lead', blocked: 'lead', silent: 'quiet', returned: 'returned', failed: 'failed', stopped: 'stopped', closed: 'stopped' }[run.status];
-  return sign(run.checked && /^(returned|closed)$/.test(run.status) ? 'checked' : run.status === 'closed' && run.result ? 'returned' : look || 'working', run);
+  const over = !run.earlier && /^(returned|closed)$/.test(run.status);
+  return sign(over && run.checked ? 'checked' : over && run.result ? 'returned' : look || 'working', run);
 }
 
 /** Who ended it, as far as Sheepdog knows. */
@@ -93,8 +97,8 @@ export function runSays(run) {
     case 'failed': return 'Stopped with an error';
     case 'stopped': return 'Stopped' + ender(run);
     case 'returned': case 'closed':
-      if (run.checked) return 'Done';
-      return run.result ? 'Returned ' + clock(Date.parse(run.result.at)) : 'Closed' + ender(run);
+      if (run.checked && !run.earlier) return 'Done';
+      return isNew(run) ? 'Returned ' + clock(Date.parse(run.result.at)) : 'Closed' + ender(run);
     default: return run.status;
   }
 }

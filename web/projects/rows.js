@@ -77,7 +77,7 @@ export function resultCard(id, run) {
 export function story(view, items, more, cards = () => ({})) {
   const runs = new Map(view.runs.map((r) => [r.id, r])), id = view.id;
   const title = (ev) => runs.get(ev.run)?.title || '';
-  const last = new Map(view.events.filter((e) => e.kind === 'returned').map((e) => [e.run, e.n]));
+  const newest = (kind) => new Map(view.events.filter((e) => e.kind === kind).map((e) => [e.run, e.n])), last = newest('returned'), wrote = newest('reopened');
   const out = [];
   let started = null, under = ''; // the threads that were started there, still growing; what waits for your words
   const asks = new Map(); // by thread: its question without an answer; also every question by its number
@@ -138,8 +138,11 @@ export function story(view, items, more, cards = () => ({})) {
       case 'stopped':
         say('ev-row', run ? quiet(to, sign('stopped'), endedBy(ev, name, 'stopped')) : small(plain(ev.say)));
         break;
+      case 'reopened': // your words to a thread that had ended
+        say('ev-row', run ? quiet(to, glyph('speech'), 'You wrote to ' + name) : small(plain(ev.say)));
+        break;
       case 'closed':
-        if (!run?.result) say('ev-small', small(run && ev.by ? endedBy(ev, run.title, 'closed') : plain(ev.say)));
+        if (!run?.result || (run.earlier && ev.n > wrote.get(ev.run))) say('ev-small', small(run && ev.by ? endedBy(ev, run.title, 'closed') : plain(ev.say)));
         break;
       case 'decision': break; // it is on the card until it is answered
       case 'decided': {
@@ -161,10 +164,10 @@ export function story(view, items, more, cards = () => ({})) {
       default: say('ev-small', small(plain(ev.say) || 'Something new happened here.'));
     }
   }
-  let wrote = false; // whether you have written since
+  let since = false; // whether you have written since
   for (const it of [...out].reverse()) {
-    if (it.kind === 'user') wrote = true;
-    else if (it.of) it.html = liveRows(view, it.id, it.of, wrote);
+    if (it.kind === 'user') since = true;
+    else if (it.of) it.html = liveRows(view, it.id, it.of, since);
   }
   return out;
 }

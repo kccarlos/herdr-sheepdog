@@ -4,7 +4,7 @@
 
 import { esc } from '../static/markdown.js';
 import { clock, dayOf } from '../voice/model.js';
-import { AGENT, glyph, isOpen, runSays, runSign, sentence, short, sign, threadHref } from './parts.js';
+import { AGENT, glyph, isNew, isOpen, runSays, runSign, sentence, short, sign, threadHref } from './parts.js';
 
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 export const NO_ANSWER = 'No answer. Looking again…';
@@ -79,7 +79,7 @@ const MOST = 3; // rows before "2 more"
 export function liveRows(view, key, runs, wrote) {
   const rows = (list) => list.map((r) => liveRow(view.id, r)).join('');
   if (wrote && runs.length > 1 && !runs.some(isOpen)) {
-    const bad = runs.filter((r) => !r.result && /^(silent|failed|stopped|closed)$/.test(r.status)).length, checked = runs.every((r) => r.checked);
+    const bad = runs.filter((r) => !isNew(r) && /^(silent|failed|stopped|closed)$/.test(r.status)).length, checked = runs.every((r) => r.checked);
     return `<details class="quiet" data-d="${esc(key)}"><summary data-f="${esc(key)}">${sign(bad ? 'failed' : checked ? 'checked' : 'returned')}<span class="grow">${runs.length} threads, ${bad ? bad + ' did not finish' : checked ? 'all done' : 'all returned'}</span>${glyph('right')}</summary>${rows(runs)}</details>`;
   }
   if (runs.length <= MOST + 1) return rows(runs);

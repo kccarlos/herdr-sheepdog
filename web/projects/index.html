@@ -105,7 +105,7 @@
         <form id="composer" class="composer">
           <button type="button" id="attach" class="ib" aria-label="Add a picture or a file"><svg class="g" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
           <input type="file" id="file" multiple hidden>
-          <div class="field"><textarea id="words" rows="1" aria-label="Message the lead" enterkeyhint="send"></textarea><button id="send" aria-label="Send"><span><svg class="g" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></span></button></div>
+          <div class="field"><textarea id="words" rows="1" aria-label="Message the lead" enterkeyhint="send"></textarea><button id="send" class="send" aria-label="Send"><span><svg class="g" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></span></button></div>
         </form>
         <p id="shut" class="shut" hidden></p>
       </div>
@@ -117,13 +117,17 @@
 
   <section id="detail" aria-labelledby="detail-title" hidden>
     <a id="detail-back" href="#"><svg class="g" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span id="detail-back-name" class="cut"></span><span id="detail-back-sign"></span></a>
-    <div class="shead"><h1 id="detail-title" tabindex="-1"></h1><button type="button" id="detail-close" class="ib" aria-label="Close this thread"><span><svg class="g" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></span></button></div>
+    <div class="shead"><h1 id="detail-title" tabindex="-1"></h1><details id="detail-menu" class="menu" hidden><summary class="ib" aria-label="More about this thread"><svg class="g" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01"/></svg></summary><div id="detail-menu-body"></div></details><button type="button" id="detail-close" class="ib" aria-label="Close this thread"><span><svg class="g" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg></span></button></div>
     <div id="detail-scroll">
       <div id="detail-ask"></div>
       <div id="detail-body"></div>
     </div>
     <p id="detail-error" class="bad" role="alert"></p>
     <div id="detail-pair"></div>
+    <form id="detail-say" hidden>
+      <p id="detail-line"></p>
+      <div id="thread-field" class="field"><textarea id="thread-words" rows="1" aria-describedby="detail-line" enterkeyhint="send"></textarea><button id="thread-send" class="send" aria-label="Send"><span><svg class="g" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></span></button></div>
+    </form>
     <div id="detail-foot"></div>
   </section>
 

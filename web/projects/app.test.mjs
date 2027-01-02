@@ -52,7 +52,7 @@ async function boot(t, net, hash, { width = 360, earlier } = {}) {
     if (path === '/api/auth/challenge') return reply(200, { daemon_id: 'D1', nonce: 'n' });
     if (path === '/api/auth/session') { signedIn = true; return reply(200, {}); }
     if (init.method) { net.posts.push([path, JSON.parse(init.body)]); return reply(...await net.answer(path)); }
-    if (path === '/api/hello') return reply(200, { computer: { id: 'D1', name: net.host || 'Mac' } });
+    if (path === '/api/hello') return reply(200, { computer: { id: 'D1', name: net.host || 'Mac' }, features: net.features });
     if (path === '/api/state') return reply(200, { projects: net.views, agents: [], questions: net.questions || [] });
     if (path === '/api/projects') return reply(200, { projects: net.views, archived: [] });
     if (/^\/api\/pending\/.*\/edit$/.test(path)) return reply(200, net.full);
@@ -571,4 +571,67 @@ test('what a thread refuses stands in the thread', async (t) => {
   page.press({ act: 'thread-stop', run: 't4' });
   await page.settle();
   assert.equal(page.els['detail-error'].textContent, 'It has just ended.');
+});
+
+const reopen = JSON.parse(readFileSync(new URL('../../internal/projects/testdata/view-reopened.json', import.meta.url), 'utf8'));
+const ID = /^[\w-]{22}$/;
+/** A thread t1 that ended, and one t2, beside what the computer answers. */
+const closed = (more, more2) => project('pa', { runs: [{ ...reopen.runs[0], said: undefined, earlier: undefined, ...more }, { ...reopen.runs[0], id: 't2', title: 'Check the links', said: undefined, earlier: undefined, ...more2 }] });
+const opens = (body) => closed({ status: 'starting', say: undefined, pane_id: '', ended: null, said: { id: body.id, n: 1, at: sample.last_at, text: body.text, state: 'waits' } });
+const typeIn = (page, words) => { page.els['thread-words'].value = words; page.els['thread-words'].on.input({}); };
+const sendIt = async (page) => { page.els['detail-say'].on.submit({ preventDefault() {} }); await page.settle(); };
+const says = (net) => net.posts.filter(([to]) => to.endsWith('/threads/t1/say'));
+
+// Catches: words that are taken over from one thread into another, sent twice, or still in the field once they went.
+test('words to a thread that ended go once, each thread has its own, and the page shows that they wait', async (t) => {
+  let answer;
+  const net = { views: [closed()], answer: () => new Promise((r) => { answer = r; }) }, page = await boot(t, net, '#pa/t1', { width: 900 }), { els } = page;
+  assert.deepEqual([els['detail-say'].hidden, els['detail-line'].textContent, els['thread-words'].placeholder, els['detail-foot'].innerHTML], [false, 'Done.', 'Message Build the new theme', '']);
+  typeIn(page, 'Look again');
+  await page.follow('#pa/t2');
+  assert.deepEqual([els['thread-words'].value, els['thread-words'].placeholder], ['', 'Message Check the links']);
+  await page.follow('#pa/t1');
+  assert.equal(els['thread-words'].value, 'Look again');
+  assert.equal(page.field.value, '', 'the lead’s field has its own');
+  await sendIt(page);
+  await sendIt(page);
+  assert.equal(els['thread-words'].readOnly, true);
+  assert.equal(says(net).length, 1);
+  const [[, body]] = says(net);
+  assert.match(body.id, ID);
+  net.views = [opens(body)];
+  answer([200, net.views[0]]);
+  await page.settle();
+  assert.deepEqual([els['detail-say'].hidden, els['thread-words'].value], [true, '']);
+  assert.match(els['detail-body'].innerHTML, /Opening it again[^]*Look again[^]*Waits until it is ready[^]*Earlier result/);
+  assert.match(els['detail-foot'].innerHTML, /data-act="thread-stop"/);
+  // It does not go: the words are back, and can be sent again as the same message.
+  net.views = [closed({ said: { ...net.views[0].runs[0].said, state: 'failed', why: 'Codex is not installed on this computer.' } })];
+  await page.news();
+  assert.deepEqual([els['thread-words'].value, els['detail-line'].textContent], ['Look again', 'Not sent: Codex is not installed on this computer.']);
+  await sendIt(page);
+  assert.equal(says(net)[1][1].id, body.id);
+});
+
+test('a lost answer: the words stay, the page looks, and nothing is sent by itself', async (t) => {
+  const net = { views: [closed()], answer: () => Promise.reject(new Error('gone')) }, page = await boot(t, net, '#pa/t1', { width: 900 }), { els } = page;
+  let read;
+  typeIn(page, 'Look again');
+  net.hold = new Promise((r) => { read = r; });
+  await sendIt(page);
+  assert.deepEqual([els['detail-line'].textContent, els['thread-words'].value, els['thread-words'].readOnly], ['No answer. Looking again…', 'Look again', true]);
+  net.hold = null;
+  read();
+  await page.news();
+  assert.deepEqual([els['detail-line'].textContent, els['thread-words'].readOnly, says(net).length], ['Not sent: Mac did not answer.', false, 1]);
+  net.views = [opens(says(net)[0][1])]; // it had arrived after all
+  await page.news();
+  assert.deepEqual([els['detail-say'].hidden, els['thread-words'].value], [true, '']);
+});
+
+test('an older computer has no field at a thread', async (t) => {
+  const net = { views: [closed({ say: undefined })] }, page = await boot(t, net, '#pa/t1', { width: 900 });
+  assert.equal(page.els['detail-say'].hidden, true);
+  const other = await boot(t, { views: [closed()], features: ['projects'] }, '#pa/t1', { width: 900 });
+  assert.equal(other.els['detail-say'].hidden, true);
 });

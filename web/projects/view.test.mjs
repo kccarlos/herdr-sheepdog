@@ -22,7 +22,7 @@ test('nothing an agent wrote becomes markup, whatever field it is in', () => {
     rows.push(...projectRows({ items: [], known: true, sent: [] }, { view: { ...all, events } }));
   }
   const out = [v.listHTML(heads, { cards: true, now }), v.listHTML(heads, { now }), v.lineHTML(all), v.menuHTML(all), v.dropHTML(all), v.asideHTML(all), v.resultsHTML(all), v.noticeHTML(stopped),
-    ...all.runs.flatMap((r) => [v.threadHTML(r, { files: evil, open: 'files', asks: [{ kind: 'asked', say: evil }] }), v.threadHTML(r.result ? { ...r, result: { ...r.result, links: [evil, `https://github.com/a/b/pull/1/${evil}`, `https://${evil}/a/b/pull/1`] } } : r, { open: 'pulls' }), v.threadFoot({ ...r, id: evil })]),
+    ...all.runs.flatMap((r) => [v.threadHTML(r, { files: evil, open: 'files', events: [{ kind: 'asked', say: evil }] }), v.threadHTML(r.result ? { ...r, result: { ...r.result, links: [evil, `https://github.com/a/b/pull/1/${evil}`, `https://${evil}/a/b/pull/1`] } } : r, { open: 'pulls' }), v.threadFoot({ ...r, id: evil })]),
     ...[{}, { own: true }, { locked: true }, { answer: { option: 0, error: evil } }].map((how) => v.decisionCard(evil, all.decisions[0], how)),
     v.folderOptions(v.foldersOf({ folders: [{ path: evil }, { path: '/x' }] }, [{ name: evil, folder: '/x' }])), v.emptyHTML({ folder: evil }, evil), v.refusalHTML({ code: 'folder_taken', error: evil, fix: evil }, '/x', [{ id: evil, name: evil, folder: '/x' }]),
     ...[offered, begun].flatMap((x) => x.suggestions.flatMap((card) => [suggest.cardHTML(x, { ...card, blocked: evil }), suggest.cardHTML(x, card, { says: evil }), suggest.oldCardHTML(x, card), ...card.items.flatMap((item) => [suggest.briefHTML({ card, item: { ...item, kind: evil, model: evil } }), suggest.briefFoot({ card, item: { ...item, failed: { why: evil } } })])])),
@@ -170,7 +170,7 @@ test('a usage limit is said once in the line and once with the program in the ca
 });
 
 test('a thread that ended says when, by whom and what is missing', () => {
-  const text = (h) => h.replace(/<[^>]+>/g, ''), run = { ...view.runs[0], status: 'stopped', started: '2027-01-02T10:00:00Z', ended: '2027-01-02T10:30:00Z', result: null, checked: null };
+  const text = (h) => h.replace(/<[^>]+>/g, ''), run = { ...view.runs[0], say: undefined, status: 'stopped', started: '2027-01-02T10:00:00Z', ended: '2027-01-02T10:30:00Z', result: null, checked: null };
   const says = (more) => text(v.threadHTML({ ...run, ...more }).split('</p>')[0]), foot = (more) => text(v.threadFoot({ ...run, ...more }, { alive: false }));
   assert.match(says({ ended_by: 'owner' }), /^Stopped by you .* · worked 30 min$/);
   assert.match(says({ ended_by: 'lead' }), /^Stopped by the lead /);

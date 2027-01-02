@@ -10,6 +10,7 @@ import { keepWords } from '../voice/approvals.js';
 import { put, questionCard } from '../voice/screens.js';
 import { nameSign } from './links.js';
 import { projectHref, sign } from './parts.js';
+import { threadMenu } from './say.js';
 import { briefFoot, briefHTML, suggestionOf } from './suggest.js';
 import { threadFoot, threadHTML } from './view.js';
 
@@ -55,10 +56,12 @@ export function paintDetail($, { v, name, read, run, offer, mine, beside, others
     if (offer) return briefHTML(offer);
     if (!run) return read ? GONE : READING;
     const files = [run.pane_id, run.branch ? '' : v.lead.pane_id].find(alive) || '';
-    const asks = v.events.filter((e) => e.run === run.id && (e.kind === 'asked' || e.kind === 'told'));
-    return threadHTML(run, { alive: alive(run.pane_id), files, asks, open, question: mine && !mine.done ? { at: mine.card.pending.created_at, there: beside } : null });
+    return threadHTML(run, { alive: alive(run.pane_id), files, events: v.events.filter((e) => e.run === run.id), open, hold: v.hold, question: mine && !mine.done ? { at: mine.card.pending.created_at, there: beside } : null });
   });
   put($('detail-foot'), () => (run ? threadFoot(run, { alive: alive(run.pane_id), busy, archived: v.archived }) : offer && !v.archived ? briefFoot(offer, start) : ''));
+  const more = run ? threadMenu(run, { alive: alive(run.pane_id), busy, archived: v.archived }) : '';
+  put($('detail-menu-body'), () => more);
+  $('detail-menu').hidden = !more;
   if (had && !root.contains(document.activeElement)) $('detail-title').focus({ preventScroll: true }); // what had it is gone
 }
 

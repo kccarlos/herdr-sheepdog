@@ -2,8 +2,10 @@
 // node --test covers it (view.test.mjs); app.js puts it on the page.
 
 import { esc } from '../static/markdown.js';
+import { itemHTML } from '../voice/chat.js';
 import { ago, clock, dayOf } from '../voice/model.js';
-import { AGENT, glyph, isOpen, lineSign, projectHref, pullsOf, runSays, runSign, sentence, short, sign, sorted, threadHref, voiceHref } from './parts.js';
+import { AGENT, glyph, isNew, isOpen, lineSign, projectHref, pullsOf, runSays, runSign, sentence, short, sign, sorted, threadHref, voiceHref } from './parts.js';
+import { underHTML, wordsOf } from './say.js';
 
 export { sentence, short, sorted } from './parts.js';
 
@@ -168,7 +170,7 @@ export function fieldOf(view, { asksLead = false } = {}) {
 
 /** Every thread: what is open, then the newest results. */
 export function threadRows(view) {
-  const ended = (r) => Date.parse(r.result?.at || r.ended || r.started);
+  const ended = (r) => Date.parse((isNew(r) && r.result.at) || r.ended || r.said?.at || r.started);
   const runs = [...view.runs.filter(isOpen), ...view.runs.filter((r) => !isOpen(r)).sort((a, b) => ended(b) - ended(a))];
   return runs.map((r) => `<a class="trow" href="${threadHref(view.id, r.id)}" data-k="r-${esc(r.id)}">${runSign(r)}<span class="grow"><b class="cut">${esc(r.title)}</b><span class="cut${r.status === 'waiting' ? ' warn' : ''}">${esc(runSays(r))}</span></span>${glyph('right')}</a>`).join('');
 }
@@ -182,14 +184,22 @@ const para = (words, cls = '') => (words ? `<p${cls && ` class="${cls}"`}>${esc(
 const bullets = (list) => (list?.length ? `<ul class="dots">${list.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '');
 const long = (from, to) => { const m = Math.max(1, Math.round((Date.parse(to) - Date.parse(from)) / MIN)); return m < 90 ? `${m} min` : `${Math.round(m / 60)} h`; };
 
-/** What a thread is at: [the words, what goes with them]. */
-function stateOf(run) {
-  const worked = run.ended ? `worked ${long(run.started, run.ended)}` : AGENT[run.kind] || run.kind, ended = run.ended ? ' ' + at(run.ended) : '', says = runSays(run);
-  if (run.result && /^(returned|closed)$/.test(run.status)) return [`${run.checked ? 'Done' : 'Returned'} ${at(run.result.at)}`, 'took ' + long(run.started, run.result.at)];
+/** Since when it is at this work: its start, or your last words to it that went. */
+function begunAt(run, events) {
+  const before = (t) => t && !(isNew(run) && Date.parse(t) > Date.parse(run.result.at)) && t;
+  return (/^(sent|unsure)$/.test(run.said?.state) && before(run.said.at)) || events.findLast((e) => e.kind === 'reopened' && before(e.at))?.at || run.started;
+}
+
+/** What a thread is at: [the words, what goes with them]. hold: of its project. */
+function stateOf(run, events, hold) {
+  const over = run.ended || (!isOpen(run) && events.findLast((e) => /^(silent|stopped|failed|closed)$/.test(e.kind))?.at) || '', from = begunAt(run, events);
+  const worked = over ? `worked ${long(from, over)}` : AGENT[run.kind] || run.kind, ended = over ? ' ' + at(over) : '', says = runSays(run);
+  if (isNew(run) && /^(returned|closed)$/.test(run.status)) return [`${run.checked ? 'Done' : 'Returned'} ${at(run.result.at)}`, 'took ' + long(from, run.result.at)];
+  if (run.status === 'starting' && run.said?.state === 'waits') return [hold && hold !== 'unsure' ? 'Continue first.' : 'Opening it again', ''];
   switch (run.status) {
-    case 'working': return run.of ? [`${run.done} of ${run.of}`, 'working since ' + at(run.started)] : ['Working since ' + at(run.started), AGENT[run.kind] || run.kind];
+    case 'working': return run.of ? [`${run.done} of ${run.of}`, 'working since ' + at(from)] : ['Working since ' + at(from), AGENT[run.kind] || run.kind];
     case 'waiting': return [says, run.of ? `step ${Math.min(run.done + 1, run.of)} of ${run.of}` : ''];
-    case 'silent': return [run.ended ? 'Quiet since' + ended : says, worked];
+    case 'silent': return over ? ['Quiet since' + ended, 'no result'] : [says, worked];
     case 'failed': case 'stopped': case 'closed': return [says + ended, worked];
     default: return [says, AGENT[run.kind] || run.kind];
   }
@@ -208,25 +218,36 @@ function pillsHTML(r, files, open) {
   return `<div class="tags">${paths.length ? pill('files', 'doc', count(paths.length, 'file', 'files')) : ''}${pulls.length > 1 ? pill('pulls', 'pull', pulls.length + ' pull requests') : one ? out(one, 'tag', `<span>${glyph('pull')}<b>${esc(one.words)}</b>${glyph('out')}</span>`) : ''}</div><div id="tag-list"${list ? '' : ' hidden'}>${list}</div>`;
 }
 
+/** What a thread brought back, and what the lead said to it. */
+const resultHTML = (run, files, open) => { const r = run.result; return pillsHTML(r, files, open) + section('It says', `${para(r.text, 'big')}${bullets(r.points)}`) + section('It did not do', r.not_done.length === 1 ? para(sentence(r.not_done[0])) : bullets(r.not_done.map(upper))) + section('It asks the lead', para(r.question))
+  + section('Checked by the lead', run.checked && para(run.checked.text || 'Yes'))
+  + section('Links', pullsOf(r.links).rest.map((l) => (/^https?:\/\//i.test(l) ? `<p><a class="act" href="${esc(l)}" target="_blank" rel="noopener noreferrer">${esc(l)}</a></p>` : para(l))).join('')); };
+
+/** The result from before your words: one row that opens. */
+function earlierHTML(run, files, open) {
+  const r = run.result, n = new Set(r.paths).size, { pulls } = pullsOf(r.links);
+  const brought = [n && count(n, 'file', 'files'), pulls.length > 1 ? pulls.length + ' pull requests' : pulls[0]?.words].filter(Boolean).join(', ');
+  return `<details class="before" data-d="before"><summary data-f="before"><span class="grow"><b>Earlier result</b><small>${esc([at(r.at), run.checked ? 'checked by the lead' : 'not checked', brought].filter(Boolean).join(' · '))}</small></span>${glyph('down')}</summary><div>${resultHTML(run, files, open)}</div></details>`;
+}
+
 /** One thread. alive: its agent still runs; files: the agent in whose folder they
- * are, or ''; asks: its events asked and told, for what it asked the lead; question:
+ * are, or ''; events: its own, for when it ended and what it asked the lead; question:
  * { at, there }, its open question, there: whose card stands in the conversation beside
- * it; open: which list of its result is open. */
-export function threadHTML(run, { alive = true, files = '', asks = [], question = null, open = '', now = Date.now() } = {}) {
-  const r = run.result, [what, more] = stateOf(run), mine = run.status === 'waiting';
+ * it; open: which list of its result is open; hold: of its project. */
+export function threadHTML(run, { alive = true, files = '', events = [], question = null, open = '', hold = '', now = Date.now() } = {}) {
+  const words = wordsOf(run), r = words && run.said.state !== 'failed' ? null : isNew(run) && run.result, [what, more] = stateOf(run, events, hold), mine = run.status === 'waiting';
   const line = `${mine ? `<b class="warn">${esc(what)}</b>` : esc(what)}${more && `<span class="mu"> · ${esc(more)}</span>`}${mine && question?.at ? `<span class="mu"> · <time>${ago(question.at, now)}</time></span>` : ''}`;
   const state = `<p class="state">${runSign(run)}<span>${line}</span></p>${question?.there ? act('to-question', 'Answer it in the conversation', 'act to-question') : ''}`;
   const brief = section('What the lead asked for', `${para(run.brief)}${bullets(run.points)}`);
   const steps = section('Steps', run.steps.length && !r ? `<ol class="steps-of">${run.steps.map((s) => { const now = !s.done && s.text === run.now; return `<li class="${s.done ? '' : now ? 'now' : 'mu'}">${sign(s.done ? 'checked' : now && mine ? 'needs_you' : 'idle')}<span><span class="sr">${s.done ? 'Done: ' : now ? 'Now: ' : 'To come: '}</span>${esc(s.text)}</span></li>`; }).join('')}</ol>` : '');
-  const questions = asks.flatMap((e, i) => (e.kind === 'asked' ? [[e.say.slice(e.say.indexOf(' asked the lead: ') + 17), asks.slice(i + 1).some((x) => x.kind === 'told')]] : []));
+  const asks = events.filter((e) => e.kind === 'asked' || e.kind === 'told'), questions = asks.flatMap((e, i) => (e.kind === 'asked' ? [[e.say.slice(e.say.indexOf(' asked the lead: ') + 17), asks.slice(i + 1).some((x) => x.kind === 'told')]] : []));
   const asked = section('It asked the lead', questions.map(([words, answered]) => para(words) + para(answered ? 'The lead answered.' : 'No answer yet.', 'mu')).join(''))
     + (run.why && /^(blocked|failed)$/.test(run.status) ? section(run.status === 'blocked' ? 'Why it is stuck' : 'What happened', para(run.why)) : '');
-  const own = run.branch ? section('Works on its own copy', `<p class="branch">${glyph('branch')}<code>${esc(run.branch)}</code></p>${gitHTML(r?.facts?.git)}`) : '';
-  if (!r) return `${state}${brief}${steps}${asked}${own}${alive || run.status === 'starting' ? '' : para('Its terminal is closed.', 'mu closed')}`;
-  return state + pillsHTML(r, files, open) + section('It says', `${para(r.text, 'big')}${bullets(r.points)}`) + section('It did not do', r.not_done.length === 1 ? para(sentence(r.not_done[0])) : bullets(r.not_done.map(upper))) + section('It asks the lead', para(r.question))
-    + section('Checked by the lead', run.checked && para(run.checked.text || 'Yes'))
-    + section('Links', pullsOf(r.links).rest.map((l) => (/^https?:\/\//i.test(l) ? `<p><a class="act" href="${esc(l)}" target="_blank" rel="noopener noreferrer">${esc(l)}</a></p>` : para(l))).join(''))
-    + asked + brief + own + (alive ? '' : para('Its terminal is closed.', 'mu closed'));
+  const own = run.branch ? section('Works on its own copy', `<p class="branch">${glyph('branch')}<code>${esc(run.branch)}</code></p>${gitHTML(run.result?.facts?.git)}`) : '';
+  const closed = alive || run.status === 'starting' || run.say ? '' : para('Its terminal is closed.', 'mu closed'); // the foot says what can be done
+  const yours = words ? `<div class="yours"><div class="it user">${itemHTML({ kind: 'user', text: words.text })}</div>${underHTML(run, words, alive)}</div>` : '';
+  if (r) return state + yours + resultHTML(run, files, open) + asked + brief + own + closed;
+  return state + yours + (run.result ? earlierHTML(run, files, open) : '') + brief + steps + asked + own + closed;
 }
 
 function gitHTML(git) {
@@ -244,9 +265,11 @@ function fileRow(path, facts, pane) {
 
 /** What is missing at a thread that ended, and its buttons. archived: nothing starts or stops. */
 export function threadFoot(run, { alive = true, busy = '', archived = false } = {}) {
-  const off = busy ? ' disabled' : '';
+  if (run.say && !isOpen(run)) return ''; // the field, and "…"
+  const off = busy ? ' disabled' : '', soon = !alive && run.said?.state === 'waits'; // its terminal comes
   const lacks = isOpen(run) || run.checked ? '' : run.result ? 'The lead has not checked this yet.' : run.status === 'silent' ? 'It ended its turn and said nothing.' : 'It has no result.';
-  return para(lacks) + (alive ? link(voiceHref(run.pane_id), glyph('speech') + 'Chat') + link(voiceHref(run.pane_id, 'term'), glyph('term') + 'Terminal') : '')
+  return para(lacks) + (alive ? link(voiceHref(run.pane_id), glyph('speech') + 'Chat') + link(voiceHref(run.pane_id, 'term'), glyph('term') + 'Terminal')
+    : soon ? `<button class="pill" disabled>${glyph('speech')}Chat</button><button class="pill" disabled>${glyph('term')}Terminal</button>` : '')
     + (archived ? '' : isOpen(run) ? act('thread-stop', glyph('stop') + (busy === 'thread-stop' ? 'Stopping…' : 'Stop'), 'pill', ` data-run="${esc(run.id)}"${off}`)
       : alive && run.status !== 'closed' ? act('thread-close', glyph('stop') + 'End agent', 'pill', ` data-run="${esc(run.id)}"${off} title="Its work and its files stay."`) : '');
 }
