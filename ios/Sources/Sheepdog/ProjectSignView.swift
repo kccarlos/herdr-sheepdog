@@ -144,6 +144,8 @@ struct ProjectTextButton: View {
 /// chosen one is dark while it is on its way.
 struct ProjectPillStyle: ButtonStyle {
     var isChosen = false
+    /// One of three in a row: its words stay in one line.
+    var isTight = false
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
@@ -153,7 +155,8 @@ struct ProjectPillStyle: ButtonStyle {
             .font(.callout.weight(.medium))
             .foregroundStyle(isDark ? Theme.surface : Theme.ink)
             .multilineTextAlignment(.center)
-            .padding(.horizontal, 16)
+            .fixedSize(horizontal: isTight, vertical: false)
+            .padding(.horizontal, isTight ? 10 : 16)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity, minHeight: 44)
             .background(shape.fill(isDark ? Theme.ink : Theme.pillFill))

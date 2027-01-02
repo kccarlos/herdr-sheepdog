@@ -186,6 +186,9 @@ final class ProjectSuggestionsTests: XCTestCase {
         let old = try XCTUnwrap(ProjectBrief.find("s3", in: detail))
         XCTAssertFalse(ProjectBrief.canStart(old.card, old.item))
         XCTAssertNil(ProjectBrief.note(old.card, old.item, says: ""))
+        var earlier = card
+        earlier.isOld = true
+        XCTAssertNil(ProjectBrief.note(earlier, item, says: ""), "why it cannot start now is no matter any more")
         XCTAssertEqual(item.filesTitle, "Changes these files")
         XCTAssertEqual(ProjectSuggestion(id: "s", title: "T", files: ["a"]).filesTitle, "Files to look at")
         XCTAssertEqual(item.aboutWords, "About “Make the pictures smaller”: ")

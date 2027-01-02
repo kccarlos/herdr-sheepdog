@@ -130,7 +130,6 @@ struct ProjectThreadSheet: View {
     let close: () -> Void
     @State private var stopping = false
     @State private var error: String?
-    @Environment(\.dynamicTypeSize) private var textSize
     @EnvironmentObject private var model: SessionViewModel
     @State private var file: ChatFile?
     /// Its computer can show files.
@@ -362,8 +361,18 @@ struct ProjectThreadSheet: View {
     // MARK: - Buttons
 
     private func buttons(_ thread: ProjectThread) -> some View {
-        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
-        return ProjectSheetFoot(note: thread.endNote) { layout {
+        ProjectSheetFoot(note: thread.endNote) {
+            // Each in one line: beside each other, or where that is too wide below each other.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { pills(thread) }
+                VStack(spacing: 8) { pills(thread) }
+            }
+            .buttonStyle(ProjectPillStyle(isTight: true))
+        }
+    }
+
+    private func pills(_ thread: ProjectThread) -> some View {
+        Group {
             Button { open(.chat) } label: { Label("Chat", systemImage: "bubble.left") }
                 .disabled(agent == nil)
                 .accessibilityIdentifier("project.thread.chat")
@@ -376,7 +385,6 @@ struct ProjectThreadSheet: View {
                     .accessibilityIdentifier("project.thread.stop")
             }
         }
-        .buttonStyle(ProjectPillStyle()) }
     }
 
     private func stop(_ thread: ProjectThread) {

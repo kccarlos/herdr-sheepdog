@@ -165,6 +165,7 @@ struct ProjectPageView: View {
                     }
                 }
                 .accessibilityHidden(threadsOpen)
+                .environment(\.chatIsCovered, threadsOpen)
                 if threadsOpen { threads }
             }
             .frame(maxHeight: .infinity)
@@ -239,7 +240,7 @@ struct ProjectPageView: View {
                 chat: page.chat, source: model.projectChatSource(route), agent: "The lead", isWorking: page.head?.lead.state == .working,
                 needsTerminal: nil, terminalShows: false, openTerminal: {}, noChat: {},
                 files: model.browserServices(scope: .agent(paneID: page.head?.lead.paneID ?? ""), changesPane: nil, computer: model.other(than: route.computerID)),
-                folderName: page.head.map { FilePath.name(of: $0.folder) } ?? name, isProject: true, quote: quote
+                folderName: page.head.map { FilePath.name(of: $0.folder) } ?? name, isProject: true, offline: model.offlineLine(route.computerID), quote: quote
             )
         }
     }

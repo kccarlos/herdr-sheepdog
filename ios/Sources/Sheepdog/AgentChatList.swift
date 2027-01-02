@@ -23,7 +23,16 @@ struct AgentChatList: UIViewControllerRepresentable {
         return list
     }
 
-    func updateUIViewController(_ list: AgentChatListController, context: Context) { list.take(self) }
+    func updateUIViewController(_ list: AgentChatListController, context: Context) {
+        list.take(self)
+        list.view.accessibilityElementsHidden = context.environment.chatIsCovered
+    }
+}
+
+extension EnvironmentValues {
+    /// Something lies over the chat. `accessibilityHidden` does not reach the cells of a UIKit list: VoiceOver
+    /// found the row under the finger in the chat, not the one it was on.
+    @Entry var chatIsCovered = false
 }
 
 /// Says when its rows get another width, and when a layout pass is over.
