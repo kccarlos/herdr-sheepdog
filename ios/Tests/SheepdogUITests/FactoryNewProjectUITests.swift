@@ -64,7 +64,7 @@ final class FactoryNewProjectUITests: UITestCase {
         // No voice session has started: the daemon's features come from /api/hello.
         expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: newAgent)
         waitForExpectations(timeout: 5)
-        XCTAssertEqual(newFactory.label, "New factory project")
+        XCTAssertEqual(newFactory.label, "New factory project, Agree on a plan, then agents build it.")
         XCTAssertFalse(app.buttons["new.project"].firstMatch.isEnabled, "this computer's Sheepdog is from before projects")
         let sheet = app.descendants(matching: .any)["factoryNewProject.sheet"].firstMatch
         tapMenuItem(app, menu: "toolbar.new", item: "new.factoryProject", until: sheet)
@@ -181,7 +181,7 @@ final class FactoryNewProjectUITests: UITestCase {
     func testFailedChecksAndStartShowAboveTheKeyboard() throws {
         let stub = try StubDaemon(.computer(name: "Work Mac", agents: "[]", questions: "[]", factory: "[]"))
         stub.helloFeatures = ["agent-actions"]
-        stub.spacesError = (401, #"{"error":"unauthorized"}"#)
+        stub.spacesError = (502, #"{"error":"herdr does not answer"}"#)
         stub.spacesJSON = Self.spacesWithMixedFolders
         stub.checkHandler = { _ in (200, Self.failingChecks) }
         let host = try stub.start(); defer { stub.stop() }
@@ -202,7 +202,7 @@ final class FactoryNewProjectUITests: UITestCase {
         let sheet = app.descendants(matching: .any)["factoryNewProject.sheet"].firstMatch
         tapMenuItem(app, menu: "toolbar.new", item: "new.factoryProject", until: sheet)
         XCTAssertTrue(app.staticTexts["An agent, the coordinator, talks it over with you. Then it plans the tasks, and other agents build and review them."].exists)
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'turned this phone down'")).firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'herdr cannot be reached on Work Mac'")).firstMatch.waitForExistence(timeout: 10))
         stub.spacesError = nil
         tapWhenTappable(app.buttons["Try again"].firstMatch, "Try again (folders)")
         tapWhenTappable(scrollToVisible(app, app.buttons["notes"].firstMatch), "notes git folder")

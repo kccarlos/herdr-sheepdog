@@ -44,7 +44,8 @@ struct FactoryNewProjectSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
+        let reading = Reading(computer: computerID, isUsable: isUsable)
+        return NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: isTight ? 8 : 12) {
                     if dynamicTypeSize.isAccessibilitySize {
@@ -113,10 +114,10 @@ struct FactoryNewProjectSheet: View {
             computerID = model.firstComputer(.factory)
         }
         .onChange(of: computerID) { old, new in if old != nil, old != new { leave() } }
-        .task(id: Reading(computer: computerID, isUsable: isUsable)) {
+        .task(id: reading) {
             // The folders that were read stay while the computer is away.
             if case .success = spaces { return }
-            if isUsable { await loadSpaces() }
+            if reading.isUsable { await loadSpaces() }
         }
         .onDisappear { recheck?.cancel() }
         .task(id: unavailable || !isUsable ? nil : form.folderToCheck) {

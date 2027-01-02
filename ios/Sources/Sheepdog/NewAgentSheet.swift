@@ -29,6 +29,7 @@ struct NewAgentSheet: View {
     @State private var load: Load = .loading
     /// One column for the row icons, growing with the text.
     @ScaledMetric(relativeTo: .body) private var iconWidth: CGFloat = 20
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var path = NavigationPath()
     /// The computer it starts on: its spaces are listed. Nil after that one was unpaired.
     @State private var computer: String?
@@ -43,7 +44,8 @@ struct NewAgentSheet: View {
     private var isUsable: Bool { model.startComputers(.agent).computer(computer).map { $0.reason == nil } ?? false }
 
     var body: some View {
-        NavigationStack(path: $path) {
+        let reading = Reading(computer: computer, isUsable: isUsable)
+        return NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
                     SheetLabel("Where", step: "Step 1 of 2")
@@ -94,10 +96,11 @@ struct NewAgentSheet: View {
             draft = model.agentDrafts.newAgent(computer: computer ?? model.currentComputerID)
         }
         .onChange(of: computer) { old, new in if let old, old != new { leave() } }
-        .task(id: Reading(computer: computer, isUsable: isUsable)) {
-            // Spaces that were read stay while the computer is away.
+        .task(id: reading) {
+            // Spaces that were read stay while the computer is away. `reading`: what it was started for, not
+            // what came since, which has a task of its own.
             if case .loaded = load { return }
-            if isUsable { await fetch() }
+            if reading.isUsable { await fetch() }
         }
     }
 
@@ -245,7 +248,7 @@ struct NewAgentSheet: View {
                     Text(detail)
                         .font(.footnote)
                         .foregroundStyle(Theme.muted)
-                        .lineLimit(2)
+                        .lineLimit(textSize.isAccessibilitySize ? nil : 2)
                 }
             }
             .multilineTextAlignment(.leading)

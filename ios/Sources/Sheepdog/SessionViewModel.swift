@@ -501,6 +501,7 @@ final class SessionViewModel: ObservableObject {
         voice = VoiceEngine(endpoint: endpoint, talkMode: settings.talkMode, keepListeningWhenLocked: settings.keepListeningWhenLocked)
         computerCount = settings.computers.count
         #if DEBUG
+        if DebugLaunch.resetState { settings.defaults.removeObject(forKey: StartMemory.key) }
         if DebugLaunch.resetHints || DebugLaunch.resetState {
             for key in VoiceEngine.hintKeys {
                 UserDefaults.standard.removeObject(forKey: key)

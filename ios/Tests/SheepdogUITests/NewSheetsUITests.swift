@@ -121,7 +121,8 @@ final class NewSheetsUITests: UITestCase {
         tapWhenTappable(app.buttons["project.send"].firstMatch, "Send")
         XCTAssertTrue(any(app, "project.row.leave").waitForExistence(timeout: 15), "the conversation has begun")
         XCTAssertFalse(any(app, "project.begin").exists)
-        XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Look at the recent work'")).count, 1, "the message stands once")
+        XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "identifier BEGINSWITH 'agentChat.' AND label CONTAINS 'Look at the recent work'")).count, 1,
+                       "the message stands once")
         XCTAssertEqual(daemon.posted("/say").count, 2, "one for each tap")
     }
 }

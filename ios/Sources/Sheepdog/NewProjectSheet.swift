@@ -7,6 +7,7 @@ import SwiftUI
 struct NewProjectSheet: View {
     @EnvironmentObject private var model: SessionViewModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var textSize
 
     private enum Page: Hashable { case folders, browse }
     private enum Field { case name, goal }
@@ -57,9 +58,14 @@ struct NewProjectSheet: View {
     }
 
     var body: some View {
-        NavigationStack(path: $path) {
+        let reading = Reading(computer: computerID, isUsable: isUsable)
+        return NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
+                    // Between two buttons there is no room for it.
+                    if textSize.isAccessibilitySize {
+                        Text("New project").font(.title2.weight(.bold)).fontDesign(.rounded).accessibilityAddTraits(.isHeader)
+                    }
                     VStack(alignment: .leading, spacing: 8) {
                         SheetLabel("Name").accessibilityHidden(true)
                         nameField
@@ -97,7 +103,7 @@ struct NewProjectSheet: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .sheetPaper()
-            .navigationTitle("New project")
+            .navigationTitle(textSize.isAccessibilitySize ? "" : "New project")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -138,7 +144,7 @@ struct NewProjectSheet: View {
             focus = .name
         }
         .onChange(of: computerID) { old, new in if let old, old != new { leave(old) } }
-        .task(id: Reading(computer: computerID, isUsable: isUsable)) { if isUsable { await readSpaces() } }
+        .task(id: reading) { if reading.isUsable { await readSpaces() } }
         .task(id: Guess(name: name, folders: folders)) { await guess() }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("newProject.sheet")
@@ -181,7 +187,7 @@ struct NewProjectSheet: View {
         TextField("", text: Bindable(draft).text, prompt: Text("For example: Move the garden site to the new theme and check every page.").foregroundStyle(Theme.muted), axis: .vertical)
             .font(.body)
             // It shrinks with the keyboard up, so that "Where" stays in view.
-            .lineLimit(focus == nil ? 2 ... 10 : 2 ... 4)
+            .lineLimit((textSize.isAccessibilitySize && goal.isEmpty ? 6 : 2) ... (focus == nil || textSize.isAccessibilitySize ? 10 : 4))
             .focused($focus, equals: .goal)
             .padding(14)
             .modifier(FieldFrame(isFocused: focus == .goal, isWrong: goalIsTooLong))

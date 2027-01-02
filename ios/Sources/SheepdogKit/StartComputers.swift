@@ -173,7 +173,7 @@ public final class StartMemory {
         var facts: [String: StartFacts] = [:]
     }
 
-    static let key = "start.memory"
+    public nonisolated static let key = "start.memory"
     static let folderLimit = 12
 
     private var kept: Kept { didSet { if kept != oldValue { defaults.set(try? JSONEncoder().encode(kept), forKey: Self.key) } } }

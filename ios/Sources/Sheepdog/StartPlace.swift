@@ -75,7 +75,8 @@ struct PlaceRow: View {
         let isLarge = textSize.isAccessibilitySize
         let layout = isLarge ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
         HStack(spacing: 12) {
-            Image(systemName: symbol).foregroundStyle(isOff ? Theme.muted : Theme.ink).frame(minWidth: 20)
+            // The words need the room of the largest text, the signs do not.
+            Image(systemName: symbol).dynamicTypeSize(...DynamicTypeSize.xxxLarge).foregroundStyle(isOff ? Theme.muted : Theme.ink).frame(minWidth: 20)
             layout {
                 Text(title).foregroundStyle(isOff ? Theme.muted : Theme.ink).lineLimit(isLarge ? nil : 1).layoutPriority(1)
                 if !isLarge { Spacer(minLength: 8) }
@@ -84,7 +85,7 @@ struct PlaceRow: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if let chevron { Image(systemName: chevron).font(.footnote.weight(.semibold)).foregroundStyle(Theme.chevron) }
+            if let chevron { Image(systemName: chevron).dynamicTypeSize(...DynamicTypeSize.xxxLarge).font(.footnote.weight(.semibold)).foregroundStyle(Theme.chevron) }
         }
         .font(.body)
         .padding(.horizontal, 14)

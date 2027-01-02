@@ -55,7 +55,7 @@ struct ProjectFolderPage: View {
             if folder.id != folders.first?.id { Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 46) }
             Button { choose(folder) } label: {
                 HStack(spacing: 12) {
-                    Image(systemName: "folder").foregroundStyle(folder.isTaken ? Theme.muted : Theme.ink).frame(minWidth: 20)
+                    Image(systemName: "folder").dynamicTypeSize(...DynamicTypeSize.xxxLarge).foregroundStyle(folder.isTaken ? Theme.muted : Theme.ink).frame(minWidth: 20)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(folder.name).font(.body.weight(folder.isTaken ? .regular : .semibold)).foregroundStyle(folder.isTaken ? Theme.muted : Theme.ink)
                         Text(folder.detail).font(.footnote).foregroundStyle(Theme.muted)

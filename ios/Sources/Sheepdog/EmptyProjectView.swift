@@ -27,7 +27,7 @@ struct EmptyProjectView: View {
                         (Text("Your first message starts an agent in ") + Text(folder).font(.callout.monospaced()) + Text(" on \(computerName). Nothing runs until then."))
                             .font(.subheadline)
                             .foregroundStyle(Theme.muted)
-                            .frame(maxWidth: isLarge ? .infinity : 290, alignment: isLarge ? .leading : .center)
+                            .frame(maxWidth: isLarge ? .infinity : 330, alignment: isLarge ? .leading : .center)
                         starters.padding(.top, 12)
                     }
                 }
