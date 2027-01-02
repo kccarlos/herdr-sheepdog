@@ -37,14 +37,14 @@ function cardRow(view, card, item, { ticks, busy, shut }) {
   const run = view.runs.find((r) => r.id === item.run), to = suggestionHref(view.id, item.id);
   const words = (lines, cls = '') => `<a class="sb${cls}" href="${to}" data-k="${to}"><span class="grow"><b>${esc(item.title)}</b>${lines}</span>${glyph('right')}</a>`;
   const line = item.line ? `<span class="sl">${esc(item.line)}</span>` : '';
-  if (run) return `<div class="sr live">${runSign(run)}${words(`<small${run.status === 'waiting' ? ' class="warn"' : ''}>${esc(runSays(run))}</small>`)}</div>`;
-  if (item.run) return `<div class="sr live">${sign('stopped')}<span class="sb"><span class="grow"><b>${esc(item.title)}</b><small>Closed</small></span></span></div>`; // too long ago to be in the record
-  if (card.old) return `<div class="sr">${words(line, ' bare')}</div>`;
-  if (busy && ticks.includes(item.id)) return `<div class="sr live">${sign('starting')}${words('<small>Starting</small>')}</div>`;
+  if (run) return `<div class="sgr going">${runSign(run)}${words(`<small${run.status === 'waiting' ? ' class="warn"' : ''}>${esc(runSays(run))}</small>`)}</div>`;
+  if (item.run) return `<div class="sgr going">${sign('stopped')}<span class="sb"><span class="grow"><b>${esc(item.title)}</b><small>Closed</small></span></span></div>`; // too long ago to be in the record
+  if (card.old) return `<div class="sgr">${words(line, ' bare')}</div>`;
+  if (busy && ticks.includes(item.id)) return `<div class="sgr going">${sign('starting')}${words('<small>Starting</small>')}</div>`;
   const on = ticks.includes(item.id), none = Boolean(item.blocked || !card.room);
   const box = `<button class="tk${on ? ' on' : none || ticks.length >= card.room ? ' no' : ''}" role="checkbox" aria-checked="${on}" aria-label="${esc(item.title)}" data-act="tick" data-card="${Number(card.n)}" data-item="${esc(item.id)}" data-f="tick-${esc(item.id)}"${none || busy || shut ? ' disabled' : ''}><span>${on ? glyph('tick') : ''}</span></button>`;
   const more = item.blocked ? `<small>${esc(item.blocked)}</small>` : item.failed ? `<small class="bad">Did not start. ${esc(sentence(item.failed.why))}</small>` : '';
-  return `<div class="sr">${box}${words(line + more)}</div>`;
+  return `<div class="sgr">${box}${words(line + more)}</div>`;
 }
 
 /** The card. ticks: what was ticked here, or undefined; busy: a start is on its

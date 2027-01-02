@@ -70,7 +70,7 @@ function listCard(head, answer, now) {
   const own = d && (!head.asks || !head.asks.question_id);
   const body = !own ? `<p class="t">${esc(head.asks?.title || 'The lead')} waits for your answer.</p>` + link(to, 'See the question')
     : `<p class="t">${esc(d.text)}</p>${d.reason ? `<p class="why">${esc(d.reason)}</p>` : ''}` + (d.options.length > MOST ? link(to, `See ${d.options.length} answers`) : options(head.id, d, answer)) + trouble(answer);
-  return `<section class="ask" data-card="${esc(head.id)}/${own ? d.n : ''}" aria-label="${esc(head.name)} needs you"><div class="h">${sign('needs_you')}<a class="who" href="${to}" data-k="c-${esc(head.id)}"><b>${esc(head.name)}</b><span class="mu">${esc(more)}</span>${glyph('right')}</a>${own ? `<time>${ago(d.at, now)}</time>` : ''}</div>${body}</section>`;
+  return `<section class="ask" data-card="${esc(head.id)}/${own ? d.n : ''}" aria-label="${esc(head.name)} needs you"><div class="h">${sign('needs_you')}<a class="who" href="${to}" data-k="c-${esc(head.id)}"><b class="cut">${esc(head.name)}</b><span class="mu">${esc(more)}</span>${glyph('right')}</a>${own ? `<time>${ago(d.at, now)}</time>` : ''}</div>${body}</section>`;
 }
 
 // ---------------------------------------------------------------- a decision
@@ -294,10 +294,11 @@ export function guessFolder(places, name, used) {
 /** At which field of the form a refusal stands. */
 export const fieldOfRefusal = (code) => ({ folder: 'folder', folder_taken: 'folder', factory_running: 'folder', not_kind: 'more' }[code] || 'goal');
 
-/** A refusal with its way out. heads: to open the project that has the folder. */
-export function refusalHTML({ code, error, fix }, folder, heads = []) {
+/** A refusal with its way out. lost: no answer came, and error begins with the
+ * computer's name, as it is written. heads: to open the project that has the folder. */
+export function refusalHTML({ code, error, fix, lost }, folder, heads = []) {
   const there = code === 'folder_taken' && heads.find((h) => h.folder === folder);
-  return `${sign('failed')}<div><p class="t">${esc(code === 'factory_running' ? 'Already a factory project.' : sentence(error))}</p>${code === 'factory_running' ? para(sentence(error)) : ''}${code === 'folder_taken' ? '<p>Two leads in one folder would undo each other’s work.</p>' : ''}${para(fix && sentence(fix))}`
+  return `${sign('failed')}<div><p class="t">${esc(code === 'factory_running' ? 'Already a factory project.' : lost ? error : sentence(error))}</p>${code === 'factory_running' ? para(sentence(error)) : ''}${code === 'folder_taken' ? '<p>Two leads in one folder would undo each other’s work.</p>' : ''}${para(fix && sentence(fix))}`
     + (there ? link(projectHref(there.id), 'Open ' + esc(there.name), 'act') : code === 'too_many_projects' ? link('/projects', 'Show the projects', 'act') : '') + '</div>';
 }
 

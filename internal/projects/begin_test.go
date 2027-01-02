@@ -2,6 +2,7 @@ package projects
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -100,8 +101,7 @@ func TestProjectWithoutAGoalWaits(t *testing.T) {
 func TestFirstMessageIsTheGoal(t *testing.T) {
 	r := newRig(t)
 	r.unstarted()
-	r.restart()
-	r.tick(time.Minute)
+	r.restart() // all of it in one second
 	if _, err := r.say(strings.Repeat("ö", MaxWordsText+1)); codeOf(err) != CodeBadInput {
 		t.Errorf("a goal above the limit = %v", err)
 	}
@@ -209,6 +209,60 @@ func TestFirstMessageIsKeptWhenTheLeadDoesNotStart(t *testing.T) {
 	r.tick(0)
 	if got := r.sent("l1"); len(got) != 1 || !strings.Contains(got[0], firstWords) {
 		t.Errorf("after Continue the lead got %q", got)
+	}
+}
+
+// Guards against a Stop all that outlives the start it stopped, when the daemon
+// ends in between: the next first message would start a lead that is held.
+func TestStopDuringAStartThatTheDaemonDidNotFinish(t *testing.T) {
+	r := newRig(t)
+	r.unstarted()
+	file := filepath.Join(r.dir, r.id, recordFile)
+	var disk []byte
+	r.onStart = func(StartSpec) error {
+		r.act(Act{Verb: ActStop})
+		var err error
+		disk, err = os.ReadFile(file)
+		return errors.Join(err, errors.New("the daemon ends here"))
+	}
+	_, _ = r.say(firstWords)
+	if err := os.WriteFile(file, disk, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if p := r.onDisk(); p.Hold != HoldStopped || !p.notStarted() {
+		t.Fatalf("the daemon left hold %q, words %+v", p.Hold, p.Words)
+	}
+	r.onStart = nil
+	r.restart()
+	r.waitsToBegin(firstWords)
+	if _, err := r.say(firstWords); err != nil {
+		t.Fatal(err)
+	}
+	if v := r.view(); v.Hold != "" || v.Stop != nil {
+		t.Errorf("the lead starts with hold %q, stop %+v", v.Hold, v.Stop)
+	}
+}
+
+// Guards against "it started" for a repeat of the goal when the lead ended before it got it.
+func TestFirstMessageAgainWhenTheLeadIsGone(t *testing.T) {
+	r := newRig(t)
+	r.unstarted()
+	r.tick(time.Second)
+	if _, err := r.say(firstWords); err != nil {
+		t.Fatal(err)
+	}
+	pane := r.pane("l1")
+	r.mu.Lock()
+	delete(r.agents, pane)
+	r.mu.Unlock()
+	r.tick(2 * launchWait)
+	if _, err := r.say(firstWords); codeOf(err) != CodeLeadGone {
+		t.Fatalf("the same words to a lead that is gone = %v", err)
+	}
+	r.act(Act{Verb: ActLead, Target: HowReopen})
+	r.tick(0)
+	if got := strings.Join(r.sent("l1"), ""); !strings.Contains(got, firstWords) || len(r.project().Words) != 1 {
+		t.Errorf("opened again the lead got %q", got)
 	}
 }
 

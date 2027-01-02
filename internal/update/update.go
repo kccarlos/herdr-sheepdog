@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -61,6 +62,18 @@ func Semver(v string) (out [3]int, ok bool) {
 		out[i] = n
 	}
 	return out, true
+}
+
+// pseudo is the end of the version Go gives a build after a tag, which counts
+// to the next patch: v0.2.42-0.20270102070000-5c9f7ad41995 comes after v0.2.41.
+var pseudo = regexp.MustCompile(`-0\.\d{14}-[0-9a-f]{12}(\+.*)?$`)
+
+// Base is the release the build v is based on: v itself when it is one.
+func Base(v string) (out [3]int, ok bool) {
+	if out, ok = Semver(v); ok && out[2] > 0 && pseudo.MatchString(strings.TrimSpace(v)) {
+		out[2]--
+	}
+	return out, ok
 }
 
 // IsRelease reports whether v is a released version: a plain vX.Y.Z (a
@@ -209,7 +222,7 @@ func Compute(current string, c Cache, how string) Status {
 	s.Latest, s.URL = c.Tag, c.URL
 	// A test build (v0.2.31-12-g91fb033bb) counts as the release it is based
 	// on; v0.0.0-… is based on none.
-	if cv, ok := Semver(current); ok && cv != [3]int{} {
+	if cv, ok := Base(current); ok && cv != [3]int{} {
 		if lv, ok := Semver(c.Tag); ok && Newer(lv, cv) {
 			s.Available = true
 		}

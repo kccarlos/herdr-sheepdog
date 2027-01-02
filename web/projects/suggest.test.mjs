@@ -83,3 +83,12 @@ test('threads that all ended fold once you wrote again, and say done only after 
   assert.match(says(['a', 'b', 'c', 'd', 'e'].map((id) => run(id)), false), /2 more/);
   assert.doesNotMatch(says(['a', 'b', 'c', 'd'].map((id) => run(id)), false), /more/); // one more row is no longer than the line
 });
+
+test('a row takes no class that /voice hides or marks, as its stylesheet is on this page too', () => {
+  const css = readFileSync(new URL('../voice/app.css', import.meta.url), 'utf8');
+  const taken = new Set([...css.matchAll(/(?:^|[,}]\s*)\.([\w-]+)(?:::before)?(?=\s*[{,])/gm)].map((m) => m[1]));
+  for (const cls of ['sr', 'live']) assert.ok(taken.has(cls), cls); // or this test sees nothing
+  const rows = [cardHTML(view, card), cardHTML(view, card, { busy: ['s4'] }), cardHTML({ ...started, runs: [] }, started.suggestions[1]), oldCardHTML(started, started.suggestions[0])].join('').match(/<div class="[^"]+"/g);
+  assert.ok(rows.length > 9);
+  for (const row of rows) assert.deepEqual(row.slice(12, -1).split(' ').filter((c) => taken.has(c)), [], row);
+});

@@ -508,27 +508,32 @@ func TestTheYesOutlivesTheNextMessage(t *testing.T) {
 	r.ok("l1", VerbStart, "", "s1")
 }
 
-// Guards against a lead that is faster than herdr's answer: the held message
-// is typed, but the host does not say so yet.
-func TestCommandBeforeTheHeldMessageIsNoted(t *testing.T) {
-	r := newRig(t)
-	hold := func(text string) {
-		t.Helper()
-		r.works("l1")
-		if _, err := r.say(text); err != nil {
-			t.Fatal(err)
-		}
-		r.rest("l1")
+// heldLate is the lead's turn that words of the owner began: they were held,
+// and are typed now. The host says so only after so many looks.
+func (r *rig) heldLate(text string, looks int) {
+	r.Helper()
+	r.works("l1")
+	if _, err := r.say(text); err != nil {
+		r.Fatal(err)
 	}
-	r.card("Links")
-	hold("Yes, the links.")
-	r.heldGoesLate(r.pane("l1"), 3)
-	r.ok("l1", VerbStart, "", "s1")
 	r.rest("l1")
-	r.tick(0)
+	r.heldGoesLate(r.pane("l1"), looks)
+}
 
-	hold("What is next?")
-	r.heldGoesLate(r.pane("l1"), 1)
+// Guards against a lead that is faster than herdr's answer, and hears that
+// nobody said yes.
+func TestStartBeforeTheHeldYesIsNoted(t *testing.T) {
+	r := newRig(t)
+	r.card("Links")
+	r.heldLate("Yes, the links.", 3)
+	r.ok("l1", VerbStart, "", "s1")
+}
+
+// Guards against the same haste that cuts the suggestions of one turn into two
+// cards, the first of them old at once.
+func TestOneCardBeforeTheHeldMessageIsNoted(t *testing.T) {
+	r := newRig(t)
+	r.heldLate("What is next?", 1)
 	r.suggest("Pictures", "Forms")
 	r.rest("l1")
 	r.tick(0)

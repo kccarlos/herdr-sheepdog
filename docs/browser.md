@@ -254,7 +254,8 @@ without one.
   named and whether they are there. **Results and notes** in the menu has them all, and the
   facts that every thread gets.
 - **The list** has first what waits for you, then what works, then the rest. On the Voice and
-  Factory pages the link **Projects** has a sign when one needs you, waits for you or is new.
+  Factory pages the link **Projects** has a sign when one needs you, waits for you or is new. On
+  the Voice page the **⋯** button that hides the link has it too when one needs you or waits for you.
 - **Short lines** between the messages say what the lead answered a thread (press for all of
   it), what you chose and on which device, and who stopped a thread. A project that is ready
   has a green tick until you open it, here or on your phone.

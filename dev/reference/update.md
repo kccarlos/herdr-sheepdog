@@ -19,7 +19,9 @@ release is found even when an app release is the newest overall. The answer goes
 `<data_dir>/update-check.json`; a cache younger than a day is used as it is, so a daemon that
 restarts often asks GitHub at most once a day. A failed check keeps the last answer.
 `update.Compute` compares with the running version. A test build (`v0.2.31-12-g91fb033bb`, from
-`git describe`) counts as the release it is based on: 0.2.40 is offered to it, 0.2.31 is not. A build
+`git describe`) counts as the release it is based on: 0.2.40 is offered to it, 0.2.31 is not. Go's own
+version of a build counts to the next patch (`v0.2.42-0.<time>-<commit>` comes after 0.2.41), so
+`update.Base` takes one off: 0.2.42 is offered to it. A build
 without a release version (`dev`, a commit, `v0.0.0-…`) never reports an update. This only offers:
 nothing is installed before `sheepdog update` or the Update button.
 

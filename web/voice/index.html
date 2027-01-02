@@ -92,7 +92,7 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
       <button id="back" class="ib back" data-go="now" aria-label="Back"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span id="back-n"></span></button>
       <h1 id="chat-title" class="grow" tabindex="-1">Conversation</h1>
       <details id="menu" class="menu">
-        <summary class="ib" aria-label="More"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></svg></summary>
+        <summary class="ib"><span class="sr">More</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/></svg><span id="menu-mark"></span></summary>
         <div>
           <button id="btn-new-conversation">New conversation</button>
           <button id="btn-hold" aria-pressed="false">Hold to talk</button>

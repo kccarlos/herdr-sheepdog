@@ -101,6 +101,16 @@ func TestComputeSkipsDevAndPseudoVersions(t *testing.T) {
 			t.Errorf("%q must not report an update", cur)
 		}
 	}
+	// Catches: Go's own version of a build, which counts to the next patch, taken for that release.
+	c.Tag = "v0.2.42"
+	for cur, want := range map[string]bool{
+		"v0.2.42-0.20270102070000-5c9f7ad41995": true, "v0.2.42-0.20270102070000-5c9f7ad41995+dirty": true,
+		"v0.2.43-0.20270102070000-5c9f7ad41995": false, "v0.0.0-20270102070000-5c9f7ad41995": false, "v0.0.1-0.20270102070000-5c9f7ad41995": false,
+	} {
+		if Compute(cur, c, "").Available != want {
+			t.Errorf("%q: an update is %v", cur, !want)
+		}
+	}
 	if s := Compute("v0.9.0", Cache{}, ""); s.Available || s.Latest != "" {
 		t.Errorf("no cache: %+v", s)
 	}

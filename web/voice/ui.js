@@ -377,7 +377,7 @@ export function createUI({ calls, state, approvals, openCard, misread, say, load
     $('btn-connect').hidden = !state.userDisconnected || typed || strip() !== null || noVoice || Boolean(offer && !wide.matches);
     $('btn-connect').setAttribute('aria-label', offer ? 'Talk to Sheepdog' : 'Talk');
     $('btn-hold').hidden = noVoice;
-    showMark($('projects-link'), state.appState?.projects);
+    showMark($('projects-link'), state.appState?.projects, $('menu-mark'));
     if (state.appState?.demo) for (const id of ['settings-link', 'assistants-link', 'add-menu', 'factory-link']) $(id).hidden = true; // the demo has neither Setup nor herdr
     $('app-main').classList.toggle('voiceless', noVoice); // no T and M among the keys
     $('app-main').classList.toggle('nobody', (!aim || Boolean(state.appState?.demo)) && nobodyAnswers(state.appState)); // a real agent still takes words
