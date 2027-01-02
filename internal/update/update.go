@@ -176,7 +176,8 @@ func writeJSON(path string, v any) error {
 type Status struct {
 	// Current is the running version; Latest the newest release known
 	// ("" before the first check). Available: Latest is newer than
-	// Current (never for a development build).
+	// Current, or than the release a test build is based on (never for a
+	// build without a release version, such as dev).
 	Current   string `json:"current"`
 	Latest    string `json:"latest,omitempty"`
 	Available bool   `json:"available"`
@@ -206,7 +207,9 @@ func Compute(current string, c Cache, how string) Status {
 		return s
 	}
 	s.Latest, s.URL = c.Tag, c.URL
-	if cv, ok := Semver(current); ok && IsRelease(current) {
+	// A test build (v0.2.31-12-g91fb033bb) counts as the release it is based
+	// on; v0.0.0-… is based on none.
+	if cv, ok := Semver(current); ok && cv != [3]int{} {
 		if lv, ok := Semver(c.Tag); ok && Newer(lv, cv) {
 			s.Available = true
 		}

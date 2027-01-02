@@ -1059,7 +1059,7 @@ control messages; the daemon resamples for GPT-Live (which runs at
   the update notice (omitted when the daemon does not track updates):
   `{current, latest, available, how, url, restart_pending, restart_to,
   auto_restart, can_install, state, error}`. `available`: `latest` is a newer `v*` release than
-  `current` (never for a development build); `how` is the upgrade command
+  `current` (a test build counts as the release it is based on; never for `dev`); `how` is the upgrade command
   for the install method; `restart_pending`: the program on disk is not the
   one running ("update installed, restart to finish"), `restart_to` its
   version; `can_install`: `POST /api/update` can install it (not a source
