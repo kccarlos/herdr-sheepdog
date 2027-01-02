@@ -134,3 +134,52 @@ final class ThreadLinksTests: XCTestCase {
         XCTAssertLessThan(took, .seconds(1), "not optimized here; 20 ms is for the app")
     }
 }
+
+#if os(iOS)
+import SwiftUI
+import UIKit
+@testable import Sheepdog
+
+/// The names as the chat draws them.
+@MainActor
+final class ThreadLinksDrawTests: XCTestCase {
+    private let source = "I gave t3 \"New header\" the menu and the header is fine."
+
+    /// Where the place the reader is at stands, in a text so wide; nil when nothing is marked as that place.
+    private func place(of word: String, at n: Int, width: CGFloat) -> CGRect? {
+        let links = ThreadLinks(in: [.paragraph(source)], names: [.init(id: "t3", title: "New header")])
+        let names = ChatNames(links: links, looks: ["t3": .init(sign: sign, drop: 2, state: "done")])
+        let text = Text(MarkdownRenderer.inline(source), finding: ChatFound(want: ChatFind.wanted(word), at: n), names: names, source: source, isBold: false)
+        var found: CGRect?
+        let view = text.font(.body).fixedSize(horizontal: false, vertical: true).frame(width: width, alignment: .leading)
+            .overlayPreferenceValue(Text.LayoutKey.self) { texts in
+                GeometryReader { proxy in
+                    let _ = (found = FoundHere.place(texts, proxy))
+                    Color.clear
+                }
+            }
+        XCTAssertNotNil(ImageRenderer(content: view).cgImage)
+        return found
+    }
+
+    private var sign: Image {
+        Image(uiImage: UIGraphicsImageRenderer(size: CGSize(width: 19, height: 15)).image { $0.fill(CGRect(x: 0, y: 0, width: 15, height: 15)) })
+    }
+
+    /// Catches a sign at the end of a line with its name on the next one.
+    func testTheSignStaysWithTheFirstWord() throws {
+        for width in stride(from: CGFloat(90), through: 400, by: 3) {
+            let name = try XCTUnwrap(place(of: "new", at: 0, width: width), "\(width)")
+            XCTAssertGreaterThan(name.minX, 18, "at \(width) the name begins a line without its sign")
+        }
+    }
+
+    /// Catches find that counts the signs, and a place in the words a link takes away, which is then nowhere.
+    func testFindStillHasItsPlaces() throws {
+        let first = try XCTUnwrap(place(of: "header", at: 0, width: 2000)), second = try XCTUnwrap(place(of: "header", at: 1, width: 2000))
+        XCTAssertLessThan(first.maxX + 50, second.minX)
+        let number = try XCTUnwrap(place(of: "t3", at: 0, width: 2000)), name = try XCTUnwrap(place(of: "new header", at: 0, width: 2000))
+        XCTAssertEqual(number.minX, name.minX, accuracy: 0.5, "the number went into the link")
+    }
+}
+#endif
