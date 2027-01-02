@@ -243,7 +243,7 @@ func (e *Engine) recover(en *entry, p *Project) error {
 			p.fail(r, "Sheepdog stopped while it was starting.", e.now())
 			changed, work = true, true
 		}
-		if isOpen(r.Phase) {
+		if isOpen(r.Phase) && !p.notStarted() {
 			work = true
 		}
 	}
@@ -353,7 +353,7 @@ func (p *Project) lead() *Run {
 
 // notStarted: the owner has said nothing yet. The lead is in the record, without
 // a terminal.
-func (p *Project) notStarted() bool { return len(p.Words) == 0 }
+func (p *Project) notStarted() bool { return len(p.Words) == 0 && p.Goal == "" }
 
 func leadNumber(run string) int {
 	n, _ := strconv.Atoi(strings.TrimPrefix(run, "l"))

@@ -310,6 +310,17 @@ func (e *Engine) say(ctx context.Context, dev, id string, w HeldWords) (Said, er
 		}
 	}
 	if p.again(text) {
+		err := e.change(id, 0, func(en *entry, p *Project) error { // after a restart the lead waits for its owner
+			if p.Hold == "" || p.Hold == HoldStopped {
+				return errSame
+			}
+			p.heardOut(en, HeldWords{}, e.now(), e.clock())
+			return nil
+		})
+		if err != nil {
+			return Said{}, err
+		}
+		e.wake()
 		return Said{Kind: SaidHeld, Started: true}, nil
 	}
 
