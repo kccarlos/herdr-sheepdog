@@ -140,6 +140,7 @@ struct IPadSidebar: View {
     @Environment(SceneUI.self) private var ui
     private let scenes = SceneCoordinator.shared
     @Environment(\.sceneID) private var sceneID
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var hold = ListHold()
     @AccessibilityFocusState private var voiceOver: String?
 
@@ -301,7 +302,7 @@ struct IPadSidebar: View {
             if let kept, model.isComputerExpanded(computer.id) {
                 ForEach(SidebarSections.Computer.computer(id: computer.id, name: computer.name, agents: kept.agents).spaces) { space in
                     spaceHeading(space, linked: false)
-                    ForEach(space.agents) { keptRow($0, on: remote ? computer.id : nil) }
+                    ForEach(space.agents) { keptRow($0, on: remote ? computer.id : nil, asOf: kept.asOf) }
                 }
             } else if model.isComputerExpanded(computer.id) {
                 if let detail = computer.factorySectionDetail {
@@ -358,7 +359,7 @@ struct IPadSidebar: View {
             Button { model.setPinned(agent, !agent.isPinned, computer: computer) } label: {
                 Label(agent.isPinned ? "Unpin" : "Pin to top", systemImage: agent.isPinned ? "pin.slash" : "pin")
             }
-            if agent.group == .done, !agent.isUnread {
+            if agent.canMarkUnread {
                 Button { model.markUnread(agent, computer: computer) } label: { Label("Mark as unread", systemImage: "circle") }
             }
         }
@@ -443,80 +444,88 @@ struct IPadSidebar: View {
         let selected = !remote && ui.detail.panes.contains(agent.paneID)
         let blocked = !row.isClosed && agent.shownState == .blocked
         let onCall = !row.isClosed && model.calls.isOnCall(with: agent.paneID, computer: remote ? "" : nil)
-        let step = row.isClosed ? "" : agent.shownPlan.map { ", step \($0.count)" } ?? ""
-        let state = row.isClosed ? StillRow.closed : blocked ? "waiting on you" : Theme.word(for: agent.shownState)
-        return Button {
-            // Another agent has its pane by now: that one was not tapped.
-            guard !row.isReplaced else { return }
-            withAnimation(Theme.ease) {
-                if remote {
-                    // Another computer's agent: All agents shows it, with Talk to.
-                    ui.detail = .allAgents
-                } else {
-                    ui.show(agent.paneID)
+        let step = row.isClosed ? "" : agent.shownPlan.map { ", step \($0.count)" } ?? agent.shownFailed.map { ", \($0.failedWords)" } ?? ""
+        return LimitClock(limit: agent.shownLimit) { clock in
+            let state = row.isClosed ? StillRow.closed : blocked ? "waiting on you" : agent.spokenState(clock)
+            Button {
+                // Another agent has its pane by now: that one was not tapped.
+                guard !row.isReplaced else { return }
+                withAnimation(Theme.ease) {
+                    if remote {
+                        // Another computer's agent: All agents shows it, with Talk to.
+                        ui.detail = .allAgents
+                    } else {
+                        ui.show(agent.paneID)
+                    }
+                    ui.detailPath = NavigationPath()
+                    if portrait { ui.columns = .detailOnly }
                 }
-                ui.detailPath = NavigationPath()
-                if portrait { ui.columns = .detailOnly }
-            }
-        } label: {
-            HStack(spacing: 10) {
-                if onCall {
-                    AgentSquare(name: agent.displayName, size: 22)
-                } else {
-                    Circle().fill(row.isClosed ? Color.clear : Theme.color(for: agent.shownState)).frame(width: 8, height: 8)
-                        .overlay { if row.isClosed { Circle().strokeBorder(Theme.muted, lineWidth: 1.5) } }
-                        .padding(.horizontal, 7)
-                }
-                Text(agent.alias)
-                    .font(.body.weight(selected || onCall ? .semibold : .regular))
-                    .foregroundStyle(row.isClosed ? Theme.muted : Theme.ink)
-                    .lineLimit(2)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if row.isClosed {
-                    Text(StillRow.closed).font(.caption).foregroundStyle(Theme.muted)
-                } else if onCall {
-                    Text(VoiceCallWords.onACall.lowercased())
-                        .font(.caption)
-                        .foregroundStyle(Theme.muted)
-                } else if blocked {
-                    Image(systemName: "hand.raised")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(Theme.blockedText)
-                    Text("waiting")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Theme.blockedText)
-                } else {
-                    if let plan = agent.shownPlan { Text(plan.count).font(.caption).foregroundStyle(Theme.muted) }
-                    TimelineView(.minutes(since: agent.stateSince)) { context in
-                        Text(agent.timeInState(at: DemoClock.shifted(context.date)) ?? Theme.word(for: agent.shownState))
+            } label: {
+                HStack(spacing: 10) {
+                    if onCall {
+                        AgentSquare(name: agent.displayName, size: 22)
+                    } else {
+                        AgentDot(agent: agent, isClosed: row.isClosed).padding(.horizontal, 7)
+                    }
+                    Text(agent.alias)
+                        .font(.body.weight(selected || onCall ? .semibold : .regular))
+                        .foregroundStyle(row.isClosed ? Theme.muted : Theme.ink)
+                        .lineLimit(textSize.isAccessibilitySize ? nil : 1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if row.isClosed {
+                        Text(StillRow.closed).font(.caption).foregroundStyle(Theme.muted)
+                    } else if onCall {
+                        Text(VoiceCallWords.onACall.lowercased())
                             .font(.caption)
                             .foregroundStyle(Theme.muted)
-                            .contentTransition(.numericText())
+                    } else if blocked {
+                        Image(systemName: "hand.raised")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Theme.blockedText)
+                        Text("waiting")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Theme.blockedText)
+                    } else if let words = agent.standing.words(isLong: textSize.isAccessibilitySize, clock) {
+                        Text(words)
+                            .font(.caption)
+                            .foregroundStyle(Theme.textColor(for: agent.standing, at: clock.now))
+                            .fixedSize(horizontal: !textSize.isAccessibilitySize, vertical: true)
+                            .contentTransition(.opacity)
+                    } else {
+                        if let plan = agent.shownPlan { Text(plan.count).font(.caption).foregroundStyle(Theme.muted) }
+                        TimelineView(.minutes(since: agent.stateSince)) { context in
+                            Text([agent.shownFailed?.failedShort, agent.timeInState(at: DemoClock.shifted(context.date)) ?? Theme.word(for: agent.shownState)]
+                                .compactMap { $0 }.joined(separator: " · "))
+                                .font(.caption)
+                                .foregroundStyle(Theme.muted)
+                                .contentTransition(.numericText())
+                        }
                     }
                 }
+                .padding(.horizontal, 10)
+                .frame(minHeight: 44)
+                .keepsHeight("agent.\(key)")
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(onCall ? Theme.Call.ground : selected ? Theme.line : .clear))
+                .contentShape(.hoverEffect, RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .hoverEffect(.highlight)
+                .transformEnvironment(\.colorScheme) { if onCall { $0 = .dark } }
             }
-            .padding(.horizontal, 10)
-            .frame(minHeight: 44)
-            .keepsHeight("agent.\(key)")
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(onCall ? Theme.Call.ground : selected ? Theme.line : .clear))
-            .contentShape(.hoverEffect, RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .hoverEffect(.highlight)
-            .transformEnvironment(\.colorScheme) { if onCall { $0 = .dark } }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(agent.alias), \(onCall ? "on a call, " : "")\(state)\(step)")
+            .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+            .accessibilityIdentifier(remote ? "computerLabel.sidebarAgent.\(agent.alias)" : "sidebar.agent.\(agent.alias)")
+            .accessibilityFocused($voiceOver, equals: key)
         }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(agent.alias), \(onCall ? "on a call, " : "")\(state)\(step)")
-        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityIdentifier(remote ? "computerLabel.sidebarAgent.\(agent.alias)" : "sidebar.agent.\(agent.alias)")
-        .accessibilityFocused($voiceOver, equals: key)
     }
 
     /// An agent as it was last seen (`KeptFlock`): to look at.
-    private func keptRow(_ agent: Agent, on computer: String?) -> some View {
+    private func keptRow(_ agent: Agent, on computer: String?, asOf: Date) -> some View {
         let remote = computer != nil, key = RowMoves.key(agent.paneID, computer)
         let selected = !remote && ui.detail.panes.contains(agent.paneID)
-        let word = agent.shownState == .blocked ? "waiting" : Theme.word(for: agent.shownState).lowercased()
+        let standing = agent.standing.words(WordClock(now: asOf))
+        let word = agent.shownState == .blocked ? "waiting" : standing ?? Theme.word(for: agent.shownState).lowercased()
         let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
         return Button {
             guard !hold.row(agent, on: computer).isReplaced else { return }
@@ -530,7 +539,7 @@ struct IPadSidebar: View {
                 HollowDot().padding(.horizontal, 7)
                 Text(agent.alias)
                     .font(.body.weight(selected ? .semibold : .regular))
-                    .lineLimit(2)
+                    .lineLimit(textSize.isAccessibilitySize ? nil : 1)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Text(word).font(.caption)
             }
@@ -544,7 +553,7 @@ struct IPadSidebar: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Offline. \(agent.alias), was \(word).")
+        .accessibilityLabel("Offline. \(agent.alias), was \(word.lowercased()).")
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier("sidebar.kept.\(agent.alias)")
         .accessibilityFocused($voiceOver, equals: key)

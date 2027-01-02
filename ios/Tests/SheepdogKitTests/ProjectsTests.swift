@@ -122,9 +122,11 @@ final class ProjectsTests: XCTestCase {
         XCTAssertEqual(list.waitingCount, 0)
     }
 
-    func testAPushOpensItsProject() {
-        let push = PushPayload(userInfo: ["sheepdog": ["kind": "project", "project": "p3k9", "pane_id": "w3:p6", "computer": "home"]])
+    func testAPushOpensItsProject() throws {
+        let sent = try XCTUnwrap(JSONSerialization.jsonObject(with: ProjectSamples.data("push")) as? [String: Any])
+        let push = PushPayload(userInfo: sent)
         XCTAssertEqual(push?.projectID, "p3k9")
+        XCTAssertEqual(push?.paneID, "w3:p6", "what an app without projects opens")
         XCTAssertEqual(push?.computer, "home")
         XCTAssertNil(PushPayload(userInfo: ["sheepdog": ["kind": "done", "project": "label", "pane_id": "w3:p6"]])?.projectID)
     }
@@ -139,6 +141,8 @@ final class ProjectsTests: XCTestCase {
         XCTAssertEqual(body(.archive(false)), ["on": false])
         XCTAssertEqual(body(.settings(name: " ", atOnce: 2)), ["at_once": 2])
         XCTAssertEqual(ProjectAct.deleteNote(2).request.method, "DELETE")
+        XCTAssertEqual(ProjectAct.opened(Date(timeIntervalSince1970: 0)).request.path, "opened")
+        XCTAssertEqual(body(.opened(Date(timeIntervalSince1970: 0))), ["ready_at": "1970-01-01T00:00:00.000Z"])
         XCTAssertEqual(ProjectAct.stopThread("t/1").request.path, "threads/t%2F1/stop")
         XCTAssertEqual(ProjectAct.choose(1, option: 0).key, ProjectAct.dismiss(1).key, "one answer for each question")
         XCTAssertEqual(ProjectStart(folder: "/f", goal: " Do it. ", name: " ").body as NSDictionary, ["folder": "/f", "goal": "Do it."])
@@ -158,5 +162,6 @@ final class ProjectsTests: XCTestCase {
         XCTAssertTrue(seen.isNew(head, on: "work"), "another computer can have the same id")
         head.readyAt = head.readyAt?.addingTimeInterval(60)
         XCTAssertTrue(seen.isNew(head, on: "home"), "ready again is new again")
+        XCTAssertFalse(try seen.isNew(ProjectSamples.head("head-opened"), on: "home"), "it was opened on another device")
     }
 }

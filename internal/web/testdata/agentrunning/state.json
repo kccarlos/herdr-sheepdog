@@ -1,0 +1,185 @@
+{
+  "agents": [
+    {
+      "pane_id": "w1:p1",
+      "alias": "garden",
+      "kind": "claude",
+      "workspace": "w1",
+      "state": "done",
+      "state_since": "2027-01-01T23:49:14Z",
+      "attention": {
+        "group": "done",
+        "unread": true,
+        "pinned": false,
+        "turn": 3,
+        "seen": 2,
+        "muted": false,
+        "shared": true,
+        "still_running": true
+      },
+      "running": {
+        "commands": 1,
+        "agents": 0
+      }
+    },
+    {
+      "pane_id": "w1:p2",
+      "alias": "birds",
+      "kind": "claude",
+      "workspace": "w1",
+      "state": "working",
+      "state_since": "2027-01-01T23:50:07Z",
+      "attention": {
+        "group": "working",
+        "unread": false,
+        "pinned": false,
+        "turn": 3,
+        "seen": 3,
+        "muted": false,
+        "shared": true
+      },
+      "running": {
+        "commands": 0,
+        "agents": 2
+      }
+    },
+    {
+      "pane_id": "w2:p1",
+      "alias": "gate",
+      "kind": "claude",
+      "workspace": "w2",
+      "state": "blocked",
+      "state_since": "2027-01-01T23:51:00Z",
+      "attention": {
+        "group": "needs_you",
+        "unread": false,
+        "pinned": false,
+        "turn": 3,
+        "seen": 3,
+        "muted": false,
+        "shared": true
+      },
+      "running": {
+        "commands": 1,
+        "agents": 0
+      }
+    },
+    {
+      "pane_id": "w2:p2",
+      "alias": "hedge",
+      "kind": "claude",
+      "workspace": "w2",
+      "state": "idle",
+      "state_since": "2027-01-01T23:40:00Z",
+      "attention": {
+        "group": "done",
+        "unread": false,
+        "pinned": false,
+        "turn": 3,
+        "seen": 3,
+        "muted": false,
+        "shared": true,
+        "put_away": true
+      },
+      "running": {
+        "commands": 1,
+        "agents": 1
+      }
+    },
+    {
+      "pane_id": "w3:p1",
+      "alias": "plums",
+      "kind": "claude",
+      "workspace": "w3",
+      "state": "done",
+      "state_since": "2027-01-01T22:10:00Z",
+      "attention": {
+        "group": "done",
+        "unread": true,
+        "pinned": false,
+        "turn": 3,
+        "seen": 2,
+        "muted": false,
+        "shared": true
+      },
+      "usage_limit": {
+        "which": "session",
+        "resets": "Jan 2, 3pm",
+        "resets_at": "2027-01-02T23:00:00Z"
+      },
+      "running": {
+        "commands": 1,
+        "agents": 0
+      }
+    },
+    {
+      "pane_id": "w3:p2",
+      "alias": "seeds",
+      "kind": "claude",
+      "workspace": "w3",
+      "state": "idle",
+      "state_since": "2027-01-01T22:20:00Z",
+      "attention": {
+        "group": "done",
+        "unread": false,
+        "pinned": false,
+        "turn": 3,
+        "seen": 3,
+        "muted": false,
+        "shared": true
+      },
+      "usage_limit": {
+        "which": "week",
+        "resets": "3pm"
+      }
+    },
+    {
+      "pane_id": "w3:p3",
+      "alias": "rain",
+      "kind": "claude",
+      "workspace": "w3",
+      "state": "idle",
+      "state_since": "2027-01-01T22:30:00Z",
+      "attention": {
+        "group": "done",
+        "unread": false,
+        "pinned": false,
+        "turn": 3,
+        "seen": 3,
+        "muted": false,
+        "shared": true
+      },
+      "usage_limit": {
+        "which": "credit"
+      }
+    },
+    {
+      "pane_id": "w3:p4",
+      "alias": "path",
+      "kind": "claude",
+      "workspace": "w3",
+      "state": "idle",
+      "state_since": "2027-01-01T22:30:00Z",
+      "attention": {
+        "group": "done",
+        "unread": false,
+        "pinned": false,
+        "turn": 3,
+        "seen": 3,
+        "muted": false,
+        "shared": true
+      },
+      "failed": {
+        "commands": 1,
+        "agents": 0
+      }
+    }
+  ],
+  "attention_counts": {
+    "needs_you": 1,
+    "working": 1,
+    "done_unread": 2,
+    "put_away": 1,
+    "still_running": 1
+  }
+}

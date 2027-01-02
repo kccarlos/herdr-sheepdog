@@ -55,6 +55,9 @@ private struct AgentWindowView: View {
     @State private var picks: [AgentCommand] = []
     /// Whether it can hold a message.
     @State private var holdElsewhere = false
+    /// Whether it says what its agents still run, and has the page Usage.
+    @State private var runningElsewhere = false
+    @State private var usageElsewhere = false
 
     var body: some View {
         let inputs = inputs
@@ -71,6 +74,8 @@ private struct AgentWindowView: View {
                 if coordinator == nil, let computer {
                     chatElsewhere = await model.chatOffered(on: computer)
                     holdElsewhere = await model.holdOffered(on: computer)
+                    runningElsewhere = await model.runningOffered(on: computer)
+                    usageElsewhere = await model.usagePageAvailable(on: computer)
                 }
             }
             .task(id: agent.paneID) { model.lookAtCode(agent, computer: computer) }
@@ -120,6 +125,8 @@ private struct AgentWindowView: View {
             chatOffered: coordinator == nil && chatOffered,
             picks: picks,
             holdOffered: coordinator == nil && (computer == nil ? model.holdAvailable : holdElsewhere),
+            runningOffered: coordinator == nil && chatOffered && !live.isViewOnly && (computer == nil ? model.runningAvailable : runningElsewhere),
+            usageOffered: computer == nil ? model.usagePageAvailable : usageElsewhere,
             // Not yet for a project's lead.
             call: coordinator == nil && offline == nil ? model.calls.offer(live, computer: computer) : nil,
             computerName: model.computerName(computer),
@@ -176,6 +183,8 @@ private struct AgentWindowContent: View, Equatable {
     /// A file is on its way: the message waits for its path.
     @State private var attaching = false
     @State private var browser: BrowserTab?
+    /// The list of what the agent started.
+    @State private var work = BackgroundWork()
     /// Terminal or chat.
     @State private var choice: AgentWindowChoice
     @State private var terminalHeight = TerminalHeight()
@@ -349,6 +358,8 @@ private struct AgentWindowContent: View, Equatable {
             .takes("controls", $taken)
         }
         .onChange(of: promptFocused) { window.chat.find.fieldFocused(promptFocused) }
+        // The list of what runs would lie over the place.
+        .onChange(of: finds) { if finds { work.close() } }
         .allowsHitTesting(!arrives)
         .task {
             guard arrives else { return }
@@ -446,7 +457,7 @@ private struct AgentWindowContent: View, Equatable {
     private var computerLine: String? { inputs.computerLine }
 
     private var header: some View {
-        AgentWindowHeader(name: name, state: live.shownState, isOffline: inputs.offline != nil,
+        AgentWindowHeader(name: name, state: live.dotState, standing: live.standing, isOffline: inputs.offline != nil,
                           line: inputs.isReconnecting ? computerLine : live.headerLine(place: computerLine), pullRequest: live.pullRequest)
             .equatable()
     }
@@ -463,6 +474,8 @@ private struct AgentWindowContent: View, Equatable {
             actionsAvailable: inputs.actionsAvailable,
             filesAvailable: inputs.filesAvailable,
             changesAvailable: computer == nil,
+            hasBackground: inputs.runningOffered,
+            backgroundLine: inputs.offline == nil ? live.shownRunning?.short(still: live.turnIsOver) : nil,
             working: live.state == .working,
             showScreen: inputs.showScreen != nil,
             showsChat: inputs.chatOffered ? showsChat : nil,
@@ -498,6 +511,10 @@ private struct AgentWindowContent: View, Equatable {
             Haptics.tap()
         case .changes: browser = .changes
         case .files: browser = .files
+        case .background:
+            // The list lies over the chat.
+            if !showsChat { show(.chat, remembered: false) }
+            withAnimation(Theme.ease(reduceMotion: reduceMotion)) { work.open() }
         case let .shell(cwd): openWindow(.shell(cwd: cwd))
         case .resetTextSize: window.resetFontSize()
         case let .action(action): self.action = action
@@ -523,21 +540,23 @@ private struct AgentWindowContent: View, Equatable {
                 if let leading = pane.leading { leading }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            VStack(spacing: 0) {
-                HStack(spacing: 6) {
-                    if inputs.offline != nil { HollowDot() } else { Circle().fill(Theme.color(for: live.shownState)).frame(width: 8, height: 8) }
-                    Text(name)
-                        .font(.headline)
-                        .foregroundStyle(Theme.ink)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+            LimitClock(limit: live.shownLimit) { clock in
+                VStack(spacing: 0) {
+                    HStack(spacing: 6) {
+                        if inputs.offline != nil { HollowDot() } else { AgentDot(agent: live) }
+                        Text(name)
+                            .font(.headline)
+                            .foregroundStyle(Theme.ink)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    AgentCodeLine(line: inputs.isReconnecting ? computerLine : live.headerLine(place: computerLine ?? live.workspaceLabel), pullRequest: live.pullRequest)
                 }
-                AgentCodeLine(line: inputs.isReconnecting ? computerLine : live.headerLine(place: computerLine ?? live.workspaceLabel), pullRequest: live.pullRequest)
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel([name, inputs.offline == nil ? live.spokenState(clock) : nil, live.codeLine].compactMap { $0 }.joined(separator: ", "))
+                .accessibilityIdentifier("agentScreen.header")
             }
             .layoutPriority(1)
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel([name, inputs.offline == nil ? Theme.word(for: live.shownState) : nil, live.codeLine].compactMap { $0 }.joined(separator: ", "))
-            .accessibilityIdentifier("agentScreen.header")
             HStack(spacing: 2) {
                 if let onClose = pane.onClose {
                     paneButton("xmark", label: "Close this pane", id: "pane.close", weight: .semibold, color: Theme.muted, action: onClose)
@@ -603,6 +622,8 @@ private struct AgentWindowContent: View, Equatable {
                         openTerminal: { show(.terminal, remembered: false) }, noChat: { choice.noChat() }, viewOnly: live.isViewOnly,
                         files: model.browserServices(scope: .agent(paneID: agent.paneID), changesPane: nil, computer: computer),
                         folderName: live.cwd.map(FilePath.name(of:)) ?? name, plan: inputs.offline == nil ? model.agentPlanSource(live, computer: computer) : nil,
+                        work: inputs.runningOffered
+                            ? model.backgroundWorkSource(live, computer: computer, work: work, isOffline: inputs.offline != nil, asOf: inputs.listAsOf) : nil,
                         offline: inputs.offline, computer: inputs.computerName, offlineHeight: offlineHeight, takesFind: pane?.takesKeys ?? true, quote: { quote($0) }
                     )
                 }
@@ -714,6 +735,13 @@ private struct AgentWindowContent: View, Equatable {
                 KeyBar(window: window, agent: live, question: approval.flatMap { $0.isSettled ? nil : $0.pending.id }, onMore: { showsMoreKeys = true })
                     .dynamicTypeSize(...(coordinator == nil ? DynamicTypeSize.accessibility5 : .xxxLarge))
             }
+            if coordinator == nil, let limit = live.shownLimit {
+                UsageLimitCard(limit: limit, name: name, kind: live.kind, asOf: inputs.offline == nil ? nil : inputs.listAsOf,
+                               usage: inputs.usageOffered ? computer ?? model.currentComputerID : nil)
+                    .frame(maxWidth: 620)
+                    .frame(maxWidth: .infinity)
+                    .transition(.opacity)
+            }
             if coordinator == nil, let held = live.heldMessage {
                 HeldMessageCard(held: held, busy: window.sending, isOffline: inputs.offline != nil) { act(on: held, $0) }
             }
@@ -788,6 +816,13 @@ private struct AgentWindowContent: View, Equatable {
         .padding(.bottom, 6)
         .background(Color(.systemBackground).opacity(0.001))
         .overlay(alignment: .top) { Divider() }
+        .animation(reduceMotion ? nil : Theme.ease, value: live.shownLimit == nil)
+        .onChange(of: live.shownLimit == nil) {
+            // Once, when it comes while the page is open.
+            guard coordinator == nil, let limit = live.shownLimit else { return }
+            let notice = UsageLimitNotice(limit, name: name, kind: live.kind, WordClock(now: DemoClock.now()))
+            AccessibilityNotification.Announcement("\(notice.title). \(notice.text)").post()
+        }
         .onChange(of: notKept) { if notKept != nil { AccessibilityNotification.Announcement(Self.notKeptWords).post() } }
         .onChange(of: window.inputError) { if let error = window.inputError { AccessibilityNotification.Announcement(error).post() } }
     }

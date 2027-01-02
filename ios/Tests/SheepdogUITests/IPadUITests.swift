@@ -292,8 +292,12 @@ final class IPadUITests: UITestCase {
         XCTAssertTrue(element(app, "sidebar.agent.claude-auth").waitForExistence(timeout: 10))
         app.typeKey("1", modifierFlags: .command)
         XCTAssertTrue(app.collectionViews["agentChat.list"].waitForExistence(timeout: 15), "its chat")
-        app.typeKey("f", modifierFlags: .command)
-        XCTAssertTrue(app.textFields["chatFind.field"].waitForExistence(timeout: 10), "⌘F with one pane")
+        // iOS now and then keeps the first ⌘F of an app for itself (`ChatFindKey`), also after another key: once more then.
+        for _ in 0 ..< 2 where !app.textFields["chatFind.field"].exists {
+            app.typeKey("f", modifierFlags: .command)
+            _ = app.textFields["chatFind.field"].waitForExistence(timeout: 5)
+        }
+        XCTAssertTrue(app.textFields["chatFind.field"].exists, "⌘F with one pane")
         XCTAssertEqual(app.collectionViews["agentChat.list"].frame.maxX - app.buttons["chatFind.done"].frame.maxX, 20, accuracy: 1, "the iPad's margin")
         app.typeKey(".", modifierFlags: .command) // `AgentChatUITests`: XCTest sends no Esc
         XCTAssertTrue(app.textFields["chatFind.field"].waitForNonExistence(timeout: 10), "⌘. closes it")

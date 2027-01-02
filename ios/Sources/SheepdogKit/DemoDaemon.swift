@@ -45,7 +45,10 @@ public final class DemoDaemon: @unchecked Sendable {
 
     /// A state for a board (`-sheepdogDemoBoard`); nil is the script alone.
     public var board: DemoBoard? {
-        didSet { if board == .keys { lock.withLock { world.seedKeys() } } }
+        didSet {
+            if board == .keys { lock.withLock { world.seedKeys() } }
+            if board == .running { lock.withLock { world.seedRunning() } }
+        }
     }
 
     private var usage = DemoUsage()
@@ -198,7 +201,8 @@ public final class DemoDaemon: @unchecked Sendable {
             return json([
                 "name": "sheepdog", "version": "demo", "voice_name": "Sheepdog", "auth": "none", "ws": "/ws",
                 "audio": ["in_hz": 16000, "out_hz": 24000, "format": "pcm16le mono"],
-                "features": [AgentChat.feature, AgentSearch.feature] + (board == .usage ? [AgentAction.usagePageFeature] : []),
+                "features": [AgentChat.feature, AgentSearch.feature] + (board == .usage ? [AgentAction.usagePageFeature] : [])
+                    + (board == .running ? [RunningCounts.feature] : []),
             ])
         case ("GET", "/api/state"):
             var state = world.state(mutes: spaces.mutes)
@@ -322,6 +326,7 @@ public final class DemoDaemon: @unchecked Sendable {
                 if parts.last == "screen", let screen = world.screen(paneID: pane) {
                     return encoded(screen)
                 }
+                if parts.last == "running", method == "GET" { return encoded(["items": DemoRunning.items(pane, start: world.start)]) }
                 if parts.last == "message", let text = world.agents.first(where: { $0.paneID == pane })?.lastWorkerMessage?.lastAssistant {
                     return json(["text": text])
                 }

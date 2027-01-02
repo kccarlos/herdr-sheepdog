@@ -29,9 +29,9 @@ extension SessionViewModel {
         }
     }
 
-    /// Mark as unread: only for a read, finished agent.
+    /// Mark as unread: only for a read, finished agent, also while something of it runs on.
     func markUnread(_ agent: Agent, computer: String? = nil) {
-        guard agent.hasAttention, agent.group == .done, !agent.isUnread else { return }
+        guard agent.canMarkUnread else { return }
         let pane = agent.paneID, on = other(computer)
         agentsModel.change(on: on) { $0.markUnread(pane, at: Date()) }
         agentsModel.forgetSeen(on: on, pane)

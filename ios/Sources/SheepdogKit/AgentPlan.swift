@@ -67,7 +67,7 @@ extension AgentPlan {
 
 extension Agent {
     /// Its plan while the list has it under Working: an agent that works can stand under Needs you.
-    public var shownPlan: AgentPlan? { group == .working ? plan : nil }
+    public var shownPlan: AgentPlan? { group == .working && !isStillRunning ? plan : nil }
 }
 
 /// The line under an agent's title.

@@ -30,6 +30,8 @@
     "pending-edit",
     "held-message",
     "agent-plan",
+    "agent-running",
+    "usage-limit",
     "cards",
     "folders",
     "folders.create",

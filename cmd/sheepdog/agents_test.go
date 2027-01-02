@@ -197,7 +197,7 @@ func TestAgentsCleanWhatAgentsWrote(t *testing.T) {
 	b.Reset()
 	list[0].Since = nil
 	readView{projectsView{out: &b}}.agents(list, agentsNow)
-	want := "needs_you\ta[2J b c\ta[2J b c\ta[2J b c\t\ta[2J b c\nworking\ta[2J b c\t\ta[2J b c\t\t1 of 2 · a[2J b c\n"
+	want := "needs_you\ta[2J b c\ta[2J b c\ta[2J b c\t\ta[2J b c\t\t\nworking\ta[2J b c\t\ta[2J b c\t\t1 of 2 · a[2J b c\t\t\n"
 	if b.String() != want {
 		t.Errorf("plain: %q, want %q", b.String(), want)
 	}
@@ -280,7 +280,7 @@ func TestAgentsCommand(t *testing.T) {
 		{"agents SHOP", 0, "needs_you\tShop tests\t", "", ""},
 		{"agents w1:p5", 0, "idle\topen\tCodex\tapi\t" + since("13:52:05"), "", ""},
 		{"agents pay --plain", 0, "working\tpayments\tClaude Code\tshop\t" + since("14:30:05"), "", ""},
-		{"agents deploy", 0, "unknown\tdeploy\tClaude Code\tweb\t\t\n", "", ""},
+		{"agents deploy", 0, "unknown\tdeploy\tClaude Code\tweb\t\t\t\t\n", "", ""},
 		{"agents open", 0, "Your browser", "", "/voice"},
 		{"agents open payments", 0, "Your browser", "", "/voice#agent/w1:p2"},
 		{"agents open open", 0, "Your browser", "", "/voice#agent/w1:p5"},
@@ -376,4 +376,132 @@ func TestDrawScreenFits(t *testing.T) {
 	if got := strings.ReplaceAll(b.String(), "\x1b[K\n", "|"); got != "\x1b[H1|2|3||  foot|\x1b[J" {
 		t.Errorf("%q", got)
 	}
+}
+
+// Catches "Done" for an agent whose build still runs, and for one that stopped at
+// its usage limit. The first six fields of a script's line stay what they were.
+func TestAgentsThatAreNotSimplyDone(t *testing.T) {
+	with := func(pane, more string) func(string) string {
+		return func(s string) string {
+			return strings.Replace(s, `{"pane_id":"`+pane+`",`, `{"pane_id":"`+pane+`",`+more+`,`, 1)
+		}
+	}
+	state := sevenAgents
+	for _, add := range []func(string) string{
+		with("w1:p4", `"running":{"commands":1,"agents":0}`),                                                                      // done
+		with("w1:p5", `"usage_limit":{"which":"session","resets_at":"2027-01-01T16:10:00Z"},"running":{"commands":2,"agents":1}`), // idle
+		with("w1:p2", `"running":{"commands":0,"agents":2}`),                                                                      // its step says what it does
+		with("w1:p8", `"running":{"commands":1,"agents":0}`),                                                                      // put away
+	} {
+		state = add(state)
+	}
+	list := agentsOf(t, state)
+	got := readShown(80, true, func(v readView) { v.agents(list, agentsNow) })
+	_, got, _ = strings.Cut(got, "  ●")
+	sameText(t, "list", "  ●"+got, `  ●  migrate     Done, 1 command still runs · api
+  ●  payments    Working · 2 min · shop
+     3 of 7 · Write the tests
+
+  -  e2e         Usage limit until 16:10 · api
+     2 commands and 1 sub-agent still run
+
+  -  deploy      State not known · web
+  -  photos      Later · pictures
+  -  old         Put away · web
+
+  → sheepdog agents open shop
+`)
+	for _, c := range []struct{ more, shown, below, runs, until string }{
+		{`"usage_limit":{"resets":"3pm"}`, "Usage limit", "", "", "unknown"},
+		{`"usage_limit":{"which":"session","resets":"5pm","resets_at":"2027-01-01T17:00:00Z"}`, "Usage limit until 17:00", "", "", "2027-01-01T17:00:00Z"},
+		{`"usage_limit":{"resets_at":"2027-01-01T14:00:00Z"}`, "Limit is over", "", "", "2027-01-01T14:00:00Z"},
+		{`"usage_limit":{"which":"credit"}`, "Out of credit", "", "", "unknown"},
+		{`"running":{"commands":0,"agents":2}`, "Done, 2 sub-agents still run", "", "2", ""},
+		{`"failed":{"commands":1,"agents":0}`, "Done · 18 min", "1 command failed", "", ""},
+		{`"failed":{"commands":1,"agents":0},"running":{"commands":1,"agents":1}`, "Done, 1 command and 1 sub-agent still run", "", "2", ""},
+	} {
+		for _, a := range agentsOf(t, with("w1:p4", c.more)(sevenAgents)) {
+			if a.ID != "w1:p4" {
+				continue
+			}
+			if got, more := a.stands(agentsNow), a.more(); got != c.shown || more != c.below {
+				t.Errorf("%s: %q, %q", c.more, got, more)
+			}
+			var out bytes.Buffer
+			readView{projectsView{out: &out}}.agentRow(a)
+			if f := strings.Split(strings.TrimSuffix(out.String(), "\n"), "\t"); len(f) != 8 || f[0] != "done" || f[5] != "" || f[6] != c.runs || f[7] != c.until {
+				t.Errorf("%s: fields %q", c.more, f)
+			}
+		}
+	}
+}
+
+func TestOneAgentWithBackgroundWorkOrALimit(t *testing.T) {
+	state := strings.Replace(sevenAgents, `{"pane_id":"w1:p4",`, `{"pane_id":"w1:p4","running":{"commands":1,"agents":0},`, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/agents/w1:p4/running" {
+			t.Errorf("asked for %s", r.URL.Path)
+		}
+		items := `{"kind":"command","title":"Build the app for release","state":"running","began":"2027-01-01T14:20:05Z"},
+ {"kind":"command","title":"Run the browser\u001b tests","state":"failed","ended":"2027-01-01T14:12:00Z"},
+ {"kind":"agent","title":"Find every caller","state":"done","ended":"2027-01-01T14:10:00Z"}`
+		for range 9 {
+			items += `,{"kind":"command","title":"Copy the test database","state":"unknown"}`
+		}
+		_, _ = fmt.Fprintln(w, `{"items":[`+items+`]}`)
+	}))
+	defer srv.Close()
+	one := func(state string) agentLine {
+		for _, a := range agentsOf(t, state) {
+			if a.ID == "w1:p4" {
+				return a
+			}
+		}
+		t.Fatal("it is gone")
+		return agentLine{}
+	}
+	a := one(state)
+	a.jobs = readJobs(context.Background(), srv.URL, a)
+	if len(a.jobs) != 1+endedShown {
+		t.Errorf("%d things", len(a.jobs))
+	}
+	a.jobs = a.jobs[:4]
+	show := func(a agentLine) string {
+		return readShown(80, true, func(v readView) { v.agent(a, []agentLine{a}, agentsNow) })
+	}
+	sameText(t, "still runs", show(a), `▐•▾•▌ migrate is done, 1 command still runs
+
+  ●  Build the app for release
+     Command · 12 min
+
+  ✗  Run the browser tests
+     Command · failed 14:12
+
+  ✓  Find every caller
+     Sub-agent · done 14:10
+
+  -  Copy the test database
+     Command · state not known
+
+  agent       Antigravity
+  folder      /c/api
+`)
+	limited := func(l string) string {
+		return show(one(strings.Replace(sevenAgents, `{"pane_id":"w1:p4",`, `{"pane_id":"w1:p4","usage_limit":`+l+`,`, 1)))
+	}
+	sameText(t, "limit", limited(`{"which":"session","resets_at":"2027-01-01T16:10:00Z"}`), `▐•▾•▌ migrate is at its usage limit until 16:10
+
+  The 5-hour limit is used up. migrate will not go on by itself.
+
+  agent       Antigravity
+  folder      /c/api
+
+  See what is left:
+  → sheepdog usage agy
+`)
+	sameText(t, "over", limited(`{"which":"session","resets_at":"2027-01-01T14:10:00Z"}`), `▐•▾•▌ The limit of migrate is over
+
+  Write to it to go on:
+  → sheepdog agents open migrate
+`)
 }

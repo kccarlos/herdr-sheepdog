@@ -1295,6 +1295,68 @@ test("an agent's own plan is a line on its page that opens the steps, and goes w
   assert.equal(line(), false, 'all done');
 });
 
+test("what still runs is read only while its list is open, closes the plan's, and a late answer opens nothing", async (t) => {
+  const page = await agentPage(t, { kind: 'claude', plan: { step: 2, total: 3, text: 'Write the tests' }, running: { commands: 1, agents: 1 } });
+  const at = '/api/agents/m%3Apay/running', job = (id, state) => ({ id, kind: 'command', title: 'Build ' + id, state, began: '2027-01-01T10:00:00Z' });
+  page.net.at = { [at]: { items: [job('a', 'running'), job('b', 'done')] }, [at + '?id=b']: { items: [{ ...job('b', 'done'), command: 'make b', output: 'all built' }] }, '/api/agents/m%3Apay/plan': { state: 'live', steps: [{ text: 'Read', state: 'now' }] } };
+  const asked = () => (page.net.asked || []).filter((u) => u === at).length, el = (id) => page.els[id];
+  const again = async (change = {}) => { Object.assign(page.net.agents[0], change); page.look(); await page.settled(); };
+  await again();
+  assert.equal(el('run-line').hidden, true, 'a computer without the feature');
+  page.state.features = ['agent-plan', 'agent-running'];
+  await again();
+  assert.deepEqual([el('run-line').hidden, el('run-words').textContent, asked()], [false, '2 run', 0]);
+  el('plan-line').on.click({});
+  await page.settled();
+  assert.equal(el('plan-steps').hidden, false);
+  el('run-line').on.click({});
+  await page.settled();
+  assert.deepEqual([el('plan-steps').hidden, el('run-list').hidden, asked()], [true, false, 1]);
+  assert.match(el('run-list').innerHTML, /Build a.*<h3>Ended<\/h3>.*Build b/s);
+  page.click({ run: 'a' });
+  assert.deepEqual([el('run-one').hidden, el('agent-chat').hidden, el('agent-plan').hidden, el('run-title').textContent], [false, true, true, 'Build a']);
+  page.press('Escape');
+  page.click({ run: 'b' });
+  assert.equal(el('run-note').textContent + el('run-note').innerHTML, '', 'not that there is no output: it was not asked for yet');
+  await page.settled();
+  assert.deepEqual([el('run-command').hidden, el('run-command').innerHTML, el('run-out').hidden, el('run-out').innerHTML], [false, 'make b', false, 'all built']);
+  page.press('Escape');
+  page.click({ run: 'a' });
+  await page.settled();
+  assert.match(el('run-note').innerHTML, /Could not read this/);
+  await again({ state: 'done', plan: undefined, running: undefined });
+  page.press('Escape');
+  assert.deepEqual([el('run-one').hidden, el('run-list').hidden, el('run-words').textContent], [true, false, 'Background work'], 'the open list stays when nothing runs any more');
+  page.press('Escape');
+  assert.equal(el('agent-plan').hidden, true);
+  const n = asked();
+  await again({ running: { commands: 1, agents: 0 } });
+  assert.deepEqual([asked(), el('run-words').textContent], [n, '1 command still runs']);
+  el('run-line').on.click({});
+  el('run-line').on.click({});
+  await page.settled();
+  assert.equal(el('run-list').hidden, true);
+});
+
+test('the words of a usage limit change at its time without a new state, and never without a connection', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2027-01-08T14:20:00Z') });
+  const page = await agentPage(t, { kind: 'claude', state: 'done', attention: { group: 'done' }, usage_limit: { which: 'session', resets_at: '2027-01-08T14:30:00Z' } });
+  const says = () => page.els['limit-title'].textContent;
+  page.look();
+  await page.settled();
+  assert.match(says(), /^Usage limit until/);
+  page.state.offline = true;
+  page.state.lookedAt = Date.parse('2027-01-08T15:00:00Z'); // no read comes between
+  t.mock.timers.setTime(Date.parse('2027-01-08T14:31:00Z'));
+  page.net.tick();
+  page.open('m:docs');
+  page.open();
+  assert.match(says(), /^Usage limit until/);
+  page.state.offline = false;
+  page.net.tick();
+  assert.equal(says(), 'The limit is over');
+});
+
 test('the steps of a stopped agent are asked for once more when the request is lost, and not for ever', async (t) => {
   const page = await agentPage(t, { state: 'working' });
   const at = '/api/agents/m%3Apay/plan', found = { state: 'stopped', steps: [{ text: 'Read the code', state: 'done' }, { text: 'Write the tests', state: 'open' }] };

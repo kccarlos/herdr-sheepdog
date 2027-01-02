@@ -116,10 +116,11 @@ func (s *Supervisor) HandleTransition(ctx context.Context, t herdr.Transition) {
 	}
 	if !pureRename && (gone || t.To == herdr.StateWorking) {
 		s.noteTurnEnd(t.PaneID, nil)
+		s.noteUsageLimit(t.PaneID, nil)
 	}
 	s.poke(t.PaneID)
 	if !pureRename && (gone || t.To != herdr.StateIdle && t.To != herdr.StateDone) {
-		s.dropFinish(t.PaneID)
+		s.dropFinish(t.PaneID, t.To == herdr.StateWorking && !gone)
 	}
 	var roots workerlog.ProcessRoots
 	if !t.Closed && !t.Released && t.To != herdr.StateUnknown {
@@ -204,7 +205,11 @@ func (s *Supervisor) HandleTransition(ctx context.Context, t herdr.Transition) {
 		// a block"). A new block adds a journal entry first, so its
 		// announce turn hears what the worker last wrote.
 		if from != herdr.StateBlocked {
-			s.recordJournal(ctx, row, roots, string(herdr.StateBlocked), false)
+			// Claude Code asks what to do at a usage limit.
+			if stop := s.recordJournal(ctx, row, roots, string(herdr.StateBlocked), false); stop != nil {
+				s.noteUsageLimit(t.PaneID, stop)
+			}
+			s.StillRuns(t.PaneID)
 			if r, ok := s.store.Get(t.PaneID); ok {
 				row = r
 			}
@@ -263,6 +268,10 @@ func (s *Supervisor) HandleTransition(ctx context.Context, t herdr.Transition) {
 			// seen at rest has no news (its transcript is history).
 			stopErr = s.recordJournal(ctx, row, roots, string(t.To), finish)
 			s.noteTurnEnd(t.PaneID, stopErr)
+			if stopErr != nil {
+				s.noteUsageLimit(t.PaneID, stopErr)
+			}
+			s.StillRuns(t.PaneID)
 			s.poke(t.PaneID)
 		}
 		if !seenAgain {

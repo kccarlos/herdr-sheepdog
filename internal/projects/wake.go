@@ -4,8 +4,11 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/kccarlos/herdr-sheepdog/internal/factory/flow"
 )
 
 // draft is one text for a run, made under the mutex.
@@ -108,6 +111,7 @@ func (e *Engine) send(ctx context.Context, id, run string, owner bool, build fun
 			return nil
 		}
 		en.live(run).sent, en.live(run).failed = began, 0
+		en.live(run).stopBy = "" // it goes on
 		if r.Role == RoleLead {
 			en.wake = d.wake && state == DeliverySent
 		}
@@ -269,7 +273,10 @@ func (e *Engine) threadDraft(_ *entry, p *Project, r *Run, n int64) (draft, erro
 	case remind && !d.brief:
 		d.text += e.remindText(r)
 	}
-	was := *r
+	was, asked := *r, int64(0)
+	if was.Phase == PhaseAsked {
+		asked = p.asked(r.ID)
+	}
 	// It works from now on: its own report may come before Deliver returns.
 	r.Phase, r.Why, r.Nudged = PhaseWorking, "", remind && len(tells) == 0
 	d.back = func(r *Run) {
@@ -284,6 +291,8 @@ func (e *Engine) threadDraft(_ *entry, p *Project, r *Run, n int64) (draft, erro
 				say = "The lead answered " + r.Title + "."
 			}
 			p.event(EventTold, r.ID, say, e.now())
+			ev := &p.Events[len(p.Events)-1]
+			ev.Text, ev.Answers = flow.CapRunes(strings.Join(tells, "\n"), MaxTell), asked
 		}
 	}
 	return d, nil

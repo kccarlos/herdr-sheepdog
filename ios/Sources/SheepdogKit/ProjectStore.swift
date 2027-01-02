@@ -1,8 +1,9 @@
 import Foundation
 import Observation
 
-/// Which ready projects were opened on this device: a green tick until then, a grey ring after. The
-/// contract has no such state for a person, so each device keeps its own.
+/// Which ready projects were opened: a green tick until then, a grey ring after. The computer keeps it for
+/// all devices (`ProjectHead.opened`); what this one opened is kept here too, for a computer with an older
+/// Sheepdog and one that did not answer.
 @MainActor
 @Observable
 public final class ProjectsSeen {
@@ -17,9 +18,9 @@ public final class ProjectsSeen {
         at = defaults.dictionary(forKey: Self.key) as? [String: Double] ?? [:]
     }
 
-    /// It is ready, and nobody has opened it here since.
+    /// It is ready, and was not opened since, here or on another device.
     public func isNew(_ head: ProjectHead, on computer: String) -> Bool {
-        guard head.isReady, let ready = head.readyAt else { return false }
+        guard head.isReady, !head.opened, let ready = head.readyAt else { return false }
         return (at["\(computer)|\(head.id)"] ?? 0) < ready.timeIntervalSince1970
     }
 
@@ -59,6 +60,8 @@ public final class ProjectStore {
     /// Counts the acts of each project: a read that began before one ended can be older than its answer.
     @ObservationIgnored private var acts: [String: Int] = [:]
     @ObservationIgnored private var knownIDs: Set<String>?
+    /// The `readyAt` of each project that the computer was told is opened.
+    @ObservationIgnored private var toldOpened: [String: Date] = [:]
 
     init(model: ComputerModel, scheduler: LinkScheduler) {
         self.model = model
@@ -199,6 +202,20 @@ public final class ProjectStore {
         acts[id, default: 0] += 1
         take(detail)
         Task { await model.refresh() }
+    }
+
+    /// The project is on the screen: what is ready there is not new on another device. Nobody waits for it.
+    public func opened(_ head: ProjectHead) async {
+        guard head.isReady, !head.opened, let ready = head.readyAt, toldOpened[head.id] != ready else { return }
+        toldOpened[head.id] = ready
+        do {
+            try await act(head.id, .opened(ready))
+        } catch {
+            // An older Sheepdog does not know it, and is not asked again. Any other time may go better.
+            let status: Int? = if case let .rejected(status, _)? = error as? DaemonError { status } else { (error as? ProjectRefusal)?.status }
+            if status == 404 || status == 405 { return }
+            toldOpened[head.id] = nil
+        }
     }
 
     /// The act, or another answer to the same question, is on its way.

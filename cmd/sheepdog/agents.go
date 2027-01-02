@@ -40,8 +40,9 @@ reached by its id.
 --watch draws it again on every change, until Ctrl+C.
 --plain prints one line for each, as in a pipe, with tabs between: the state
 (needs_you, working, done, idle, unknown, later, put_away), the name, the
-program, the folder, since when, and the question or the step. --json prints the
-same as a record.
+program, the folder, since when, the question or the step, how many things it started
+run, and until when its usage limit holds ("unknown" without a time). --json prints
+the same as a record.
 Exit status: 0 shown, 1 error, 2 wrong flag, 3 sheepdog is not running.`)
 }
 
@@ -173,6 +174,7 @@ func runAgents(ctx context.Context, args []string, stdout, stderr io.Writer) int
 	case *c.json:
 		return printAny(stdout, one)
 	}
+	one.jobs = readJobs(ctx, v.base, one)
 	v.agent(one, list, time.Now())
 	return 0
 }
@@ -226,7 +228,13 @@ type agentLine struct {
 	Answers  []string   `json:"answers,omitempty"`
 	Step     string     `json:"step,omitempty"`
 	Words    string     `json:"last_words,omitempty"`
+	// Running is what it started that runs, Failed what of it failed after its
+	// turn; Limit, that the turn stopped at the usage limit of its plan.
+	Running *agentRuns  `json:"running,omitempty"`
+	Failed  *agentRuns  `json:"failed,omitempty"`
+	Limit   *agentLimit `json:"usage_limit,omitempty"`
 
+	jobs           []agentJob // only for the one that is shown (readJobs)
 	pinned, unread bool
 }
 
@@ -261,6 +269,9 @@ type stateAnswer struct {
 			Total int    `json:"total"`
 			Text  string `json:"text"`
 		} `json:"plan"`
+		Running    *agentRuns  `json:"running"`
+		Failed     *agentRuns  `json:"failed"`
+		UsageLimit *agentLimit `json:"usage_limit"`
 	} `json:"agents"`
 	Questions     []stateQuestion `json:"questions"`
 	TickQuestions []stateQuestion `json:"tick_questions"`
@@ -369,6 +380,15 @@ func (s stateAnswer) lines() []agentLine {
 		if p := a.Plan; p != nil && l.State == agentWorking {
 			l.Step = style.Clean(fmt.Sprintf("%d of %d · %s", p.Step, p.Total, p.Text))
 		}
+		if !a.Running.none() {
+			l.Running = a.Running
+		}
+		if !a.Failed.none() {
+			l.Failed = a.Failed
+		}
+		if u := a.UsageLimit; u != nil {
+			l.Limit = &agentLimit{Which: style.Clean(u.Which), Resets: style.Clean(u.Resets), ResetsAt: u.ResetsAt}
+		}
 		if n := len(a.Journal); n > 0 {
 			l.Words = style.Clean(a.Journal[n-1].LastAssistant)
 		}
@@ -384,14 +404,29 @@ func (s stateAnswer) lines() []agentLine {
 			}
 			return 1
 		}
-		return cmp.Or(a.rank()-b.rank(), first(a.pinned, b.pinned), first(a.unread, b.unread), strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)))
+		return cmp.Or(a.rank()-b.rank(), first(a.pinned, b.pinned), first(a.unread && !a.stillRuns(), b.unread && !b.stillRuns()), strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)))
 	})
 	return out
 }
 
 func (a agentLine) rank() int {
+	state := a.State
+	if a.stillRuns() {
+		state = agentWorking
+	}
+	return stateRank(state)
+}
+
+func (a agentLine) sign() style.Sign {
+	if a.limited() {
+		return style.Skip
+	}
+	return agentStates[a.rank()].sign
+}
+
+func stateRank(state string) int {
 	for i, s := range agentStates {
-		if s.state == a.State {
+		if s.state == state {
 			return i
 		}
 	}
@@ -401,7 +436,14 @@ func (a agentLine) rank() int {
 // stands is "Working · 2 min". A state that is not known, or that the person
 // chose, has no time.
 func (a agentLine) stands(now time.Time) string {
-	word := agentStates[a.rank()].word
+	word := agentStates[stateRank(a.State)].word
+	switch { // without a time, which would be read as that of the command or the limit
+	case a.limited():
+		word = a.Limit.words(now)
+		return strings.ToUpper(word[:1]) + word[1:]
+	case a.stillRuns():
+		return "Done, " + a.Running.run(true)
+	}
 	if a.Since == nil || a.State == agentLater || a.State == agentPutAway {
 		return word
 	}
@@ -447,7 +489,8 @@ func (v readView) agentRow(a agentLine) {
 	if a.Since != nil {
 		since = a.Since.Format(time.RFC3339)
 	}
-	v.tabs(a.State, a.Name, a.Program, a.Folder, since, cmp.Or(a.Question, a.Step))
+	runs, until := a.columns()
+	v.tabs(a.State, a.Name, a.Program, a.Folder, since, cmp.Or(a.Question, a.Step), runs, until)
 }
 
 func (v readView) agents(list []agentLine, now time.Time) {
@@ -473,16 +516,13 @@ func (v readView) agents(list []agentLine, now time.Time) {
 	need := 0
 	var rows []style.Row
 	for _, a := range list {
-		r := style.Row{Sign: agentStates[a.rank()].sign, Name: a.Name, Text: a.stands(now), Strong: true}
+		r := style.Row{Sign: a.sign(), Name: a.Name, Text: a.stands(now), Strong: true}
 		if a.Folder != "" {
 			r.Text += " · " + a.Folder
 		}
-		switch a.State {
-		case agentNeedsYou:
+		if r.More = a.more(); a.State == agentNeedsYou {
 			need++
 			r.More = a.Question
-		case agentWorking:
-			r.More = a.Step
 		}
 		rows = append(rows, r)
 	}
@@ -546,13 +586,22 @@ func (v readView) agent(a agentLine, all []agentLine, now time.Time) {
 	}
 	v.o.Column = 14
 	about := [][2]string{{"agent", a.Program}, {"folder", cmp.Or(a.Path, a.Folder)}}
+	switch {
+	case a.limited():
+		v.limit(a, all, about, now)
+		return
+	case a.atRest() && len(a.jobs) > 0:
+		v.background(a, now)
+		v.o.Pairs(filled(about))
+		return
+	}
 	if a.State != agentNeedsYou {
 		title := a.Name + " is " + strings.ReplaceAll(a.State, "_", " ")
 		if a.State == agentUnknown || a.State == agentLater {
 			title = a.Name // the row says it
 		}
 		v.o.Title(title)
-		v.o.Rows([]style.Row{{Sign: agentStates[a.rank()].sign, Name: a.stands(now), More: cmp.Or(a.Question, a.Words), Strong: true}})
+		v.o.Rows([]style.Row{{Sign: a.sign(), Name: a.stands(now), More: cmp.Or(a.Question, a.Words), Strong: true}})
 		v.o.Gap()
 		if a.Step != "" {
 			about = slices.Insert(about, 0, [2]string{"step", a.Step})
@@ -593,9 +642,10 @@ func (c *readCommand) watch(ctx context.Context, v readView, name string) int {
 	defer beat.Stop()
 	var list []agentLine
 	var last string
+	var jobs []agentJob
 	var gone time.Time // since when it does not answer
 	for read := true; ; {
-		now := time.Now()
+		now, fresh := time.Now(), read
 		if read {
 			got, err := readAgents(ctx, v.base)
 			switch {
@@ -624,6 +674,10 @@ func (c *readCommand) watch(ctx context.Context, v readView, name string) int {
 				if !ok {
 					return 1
 				}
+				if fresh {
+					jobs = readJobs(ctx, v.base, one)
+				}
+				one.jobs = jobs
 				page.agent(one, list, now)
 			}
 			if text := b.String(); text != last {

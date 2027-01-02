@@ -198,7 +198,7 @@ enum DebugLaunch {
     /// waiting and one working (`DemoWorld.seedAttention`), for the unread,
     /// pin and mute tests and screenshots.
     static var demoAttention: Bool { arguments.contains("-sheepdogDemoAttention") }
-    /// `-sheepdogDemoBoard offline|keys|usage|calm`: the demo in the state a board shows (`DemoBoard`).
+    /// `-sheepdogDemoBoard offline|keys|usage|calm|running`: the demo in the state a board shows (`DemoBoard`).
     static var demoBoard: DemoBoard? {
         guard let i = arguments.firstIndex(of: "-sheepdogDemoBoard"), i + 1 < arguments.count else { return nil }
         return DemoBoard(rawValue: arguments[i + 1])

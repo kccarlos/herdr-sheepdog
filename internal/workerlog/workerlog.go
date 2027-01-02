@@ -31,6 +31,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Reasons a session cannot be read (the reason of the supervisor's
@@ -287,6 +288,10 @@ type Options struct {
 	// ProcStart returns when a process started, in the form of Claude Code's
 	// procStart, "" when unknown. Nil uses the host OS.
 	ProcStart func(pid int) string
+	// Alive reports whether a process runs. Nil uses the host OS.
+	Alive func(pid int) bool
+	// Now is the clock. Nil is time.Now.
+	Now func() time.Time
 }
 
 // Reader reads transcripts incrementally, one cursor per pane. It is
@@ -294,6 +299,7 @@ type Options struct {
 type Reader struct {
 	opts Options
 	rows func(context.Context) []procRow // procTable; tests count and make up
+	wrap func(io.ReaderAt) io.ReaderAt   // nil; tests count what is read of a transcript
 
 	mu       sync.Mutex
 	cursors  map[string]*cursor
@@ -305,6 +311,7 @@ type Reader struct {
 	stores   map[string]grokStore  // by path (grokstore.go)
 	agents   map[string]agentCalls // of sub-agents, by path (command.go)
 	pictures chan struct{}         // one for each being read (Picture)
+	starts   map[int]procBegan     // of processes, by pid (running.go)
 	agyMu    sync.Mutex            // of agyFiles, held while one is read
 	agyFiles map[string]*agyFile   // by path (chat_formats.go)
 }
@@ -320,6 +327,7 @@ type cursor struct {
 	acc            *accumulator
 	bytes, skipped int64
 	plan           planReader // nil for a format without one
+	jobs           jobReader  // the same (running.go)
 }
 
 // ClaudeHome is Claude Code's own folder, ~/.claude unless it was moved.
@@ -478,7 +486,7 @@ func (r *Reader) follow(pane string, res Resolved) (*cursor, error) {
 	r.mu.Lock()
 	cur := r.cursors[pane]
 	if cur == nil || cur.session != sessionKey || !sameCursorFile(cur.path, res.Path, fh.info) || cur.began != fh.began || cur.offset > size {
-		cur = &cursor{session: sessionKey, began: fh.began, plan: newPlanReader(res.Format)}
+		cur = &cursor{session: sessionKey, began: fh.began, plan: newPlanReader(res.Format), jobs: newJobReader(res.Format)}
 		r.cursors[pane] = cur
 	}
 	cur.path = res.Path
@@ -487,6 +495,11 @@ func (r *Reader) follow(pane string, res Resolved) (*cursor, error) {
 	start, align := cur.offset, false
 	if start == 0 && size > TailWindow || size-start > MaxBacklog {
 		skipTo := size - TailWindow
+		if cur.jobs != nil {
+			if err := cur.jobsBefore(fh, start, skipTo, size); err != nil {
+				return nil, missing(ReasonUnreadable, err)
+			}
+		}
 		cur.skipped += cur.bytes + skipTo - start
 		cur.acc, cur.bytes = nil, 0
 		start, align = skipTo, true
@@ -497,9 +510,14 @@ func (r *Reader) follow(pane string, res Resolved) (*cursor, error) {
 	if cur.acc == nil {
 		cur.acc = newAccumulator(res.Format, res.Path, maxText)
 	}
-	line := cur.acc.line
-	if cur.plan != nil {
-		line = func(b []byte) { cur.acc.line(b); cur.plan.line(b) }
+	line := func(b []byte) {
+		cur.acc.line(b)
+		if cur.plan != nil {
+			cur.plan.line(b)
+		}
+		if cur.jobs != nil {
+			cur.jobs.line(b)
+		}
 	}
 	consumed, err := scan(io.NewSectionReader(fh, start, size-start), align, line)
 	cur.offset = start + consumed

@@ -44,6 +44,10 @@ func (s *Supervisor) notify(a announcement, kept []state.Promise, text string) {
 		Text:     s.cfg.Redactor.String(text),
 		NeedsYou: blocked,
 	}
+	if a.event == brain.PromiseEventDone && !a.failed {
+		_, w := s.backgroundOf(a.row.PaneID)
+		n.Since = restsSince(a.row, w)
+	}
 	switch {
 	case a.pending != "":
 		n.Kind = push.KindApproval

@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/redact"
 )
@@ -34,6 +35,45 @@ type TurnError struct {
 	Code     string
 	ResetsAt string
 	Message  string
+	// ResetAfter is how long after the error the limit ends, 0 when the program
+	// gave no number.
+	ResetAfter time.Duration
+	// At is when the program wrote it, zero when its record does not say.
+	At time.Time
+}
+
+// at is e, written at the time stamp of its line.
+func (e *TurnError) at(stamp string) *TurnError {
+	if e != nil {
+		e.At, _ = time.Parse(time.RFC3339, stamp)
+	}
+	return e
+}
+
+// UsageLimit reports whether the turn stopped at the usage limit of a plan, and
+// at which: "session" (a few hours), "week", "month", "credit" when there is no
+// credit left, or "" when the program does not say.
+func (e *TurnError) UsageLimit() (which string, ok bool) {
+	if e == nil || e.Kind != StopQuota {
+		return "", false
+	}
+	if e.noCredit() {
+		return "credit", true
+	}
+	if m := reWhichLimit.FindStringSubmatch(e.Message); m != nil {
+		switch {
+		case m[1] != "":
+			return "session", true
+		case m[2] != "":
+			return "week", true
+		}
+		return "month", true
+	}
+	return "", true
+}
+
+func (e *TurnError) noCredit() bool {
+	return e.Code == "billing_error" || e.Status == 402 || strings.Contains(strings.ToLower(e.Message), "credit")
 }
 
 // Summary returns a short, ear-safe verb phrase ("stopped because …") with
@@ -44,7 +84,7 @@ func (e *TurnError) Summary() string {
 	}
 	switch e.Kind {
 	case StopQuota:
-		if e.Code == "billing_error" || e.Status == 402 || strings.Contains(strings.ToLower(e.Message), "credit") {
+		if e.noCredit() {
 			return "stopped because its credit balance is too low"
 		}
 		if e.ResetsAt != "" {
@@ -103,6 +143,7 @@ var (
 	rePipeEpoch      = regexp.MustCompile(`\|\d{9,}\b`)
 	reResetsAt       = regexp.MustCompile(`(?i)\bresets(?:\s+at)?\s+([^\n·|]+)`)
 	reTryAgain       = regexp.MustCompile(`(?i)\btry again\s+((?:in|at)\s+[^\n.]+)`)
+	reWhichLimit     = regexp.MustCompile(`(?i)\b(?:(session|5-hour)|(week(?:ly)?)|(month(?:ly)?))\b[^.·|\n]{0,20}\blimit`)
 	reTrailingParens = regexp.MustCompile(`\s*\([^)]*\)\s*$`)
 )
 
@@ -142,11 +183,12 @@ func ClassifyError(status int, code, rawMsg string, resetAfterSec int) *TurnErro
 
 	kind := classifyStopKind(status, code, msg)
 	return &TurnError{
-		Kind:     kind,
-		Status:   status,
-		Code:     code,
-		ResetsAt: resetsAt,
-		Message:  msg,
+		Kind:       kind,
+		Status:     status,
+		Code:       code,
+		ResetsAt:   resetsAt,
+		Message:    msg,
+		ResetAfter: time.Duration(max(0, resetAfterSec)) * time.Second,
 	}
 }
 
@@ -258,6 +300,7 @@ func classifyStopKind(status int, code, msg string) StopKind {
 		strings.Contains(lm, "usage limit") ||
 		strings.Contains(lm, "plan limit") ||
 		strings.Contains(lm, "5-hour limit") ||
+		strings.Contains(lm, "session limit") || // "You've hit your session limit", Claude Code 2.1.358
 		strings.Contains(lm, "weekly limit") ||
 		strings.Contains(lm, "monthly limit") ||
 		strings.Contains(lm, "credit balance") ||

@@ -146,6 +146,8 @@ public struct StillRow: Equatable, Sendable {
     // Its lines: the words go on, but no line comes that was not there.
     public var task: String? { was.cardLine == nil ? nil : agent.cardLine }
     public var plan: AgentPlan? { was.shownPlan == nil ? nil : agent.shownPlan }
+    public var work: String? { was.workLine == nil ? nil : agent.workLine }
+    public var failed: String? { was.shownFailed == nil ? nil : agent.shownFailed?.failedWords }
     public var codeParts: [String] { was.codeParts.isEmpty ? [] : agent.codeParts }
     /// "Sheepdog can't read this screen", with its button.
     public var saysUnreadScreen: Bool { was.lastBlock?.unread == true && agent.lastBlock?.unread == true }

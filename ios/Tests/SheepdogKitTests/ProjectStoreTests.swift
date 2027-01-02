@@ -71,7 +71,7 @@ private final class FakeProjects: ComputerRequests, ProjectRequests, @unchecked 
     }
 
     func act(project id: String, _ act: ProjectAct) async throws -> ProjectDetail {
-        try note(act.key)
+        if case let .opened(ready) = act { try note("opened \(Int(ready.timeIntervalSince1970))") } else { try note(act.key) }
         return detail
     }
 
@@ -224,5 +224,34 @@ final class ProjectStoreTests: XCTestCase {
         daemon.failure = ProjectRefusal(status: 404, code: "unknown_project", message: "That project is not here any more.")
         await store.read("p")
         XCTAssertEqual(store.gone, ["p"])
+    }
+
+    /// Catches a result that stays new on the other devices, and a computer that is asked again and again.
+    func testTheComputerIsToldOnceWhatWasOpened() async {
+        await online()
+        var head = ProjectHead(id: "p", name: "Garden site", lineKind: .ready, readyAt: Date(timeIntervalSince1970: 60))
+        daemon.failure = DaemonError.timedOut(endpoint: "home")
+        await store.opened(head)
+        daemon.failure = nil
+        await store.opened(head)
+        await store.opened(head)
+        XCTAssertEqual(daemon.count("opened 60"), 2, "again after it did not answer, then never")
+        head.readyAt = Date(timeIntervalSince1970: 120)
+        daemon.failure = DaemonError.rejected(status: 404, message: "")
+        await store.opened(head)
+        await store.opened(head)
+        XCTAssertEqual(daemon.count("opened 120"), 1, "an older Sheepdog does not know it")
+        head.readyAt = Date(timeIntervalSince1970: 150)
+        for status in [429, 503] {
+            daemon.failure = DaemonError.rejected(status: status, message: "")
+            await store.opened(head)
+        }
+        daemon.failure = nil
+        await store.opened(head)
+        XCTAssertEqual(daemon.count("opened 150"), 3, "a computer that had no time is told again")
+        head.readyAt = Date(timeIntervalSince1970: 180)
+        head.opened = true
+        await store.opened(head)
+        XCTAssertEqual(daemon.count("opened 180"), 0, "another device was first")
     }
 }

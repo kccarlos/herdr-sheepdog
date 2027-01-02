@@ -1,0 +1,296 @@
+[
+  {
+    "name": "the lead's answer to a thread, in its own words",
+    "events": [
+      {
+        "n": 1,
+        "at": "2027-01-02T10:45:00Z",
+        "kind": "asked",
+        "run": "t5",
+        "say": "Try the contact form asked the lead: May I send one test message?"
+      },
+      {
+        "n": 2,
+        "at": "2027-01-02T10:46:00Z",
+        "kind": "told",
+        "run": "t5",
+        "say": "The lead answered Try the contact form.",
+        "text": "Yes, one. Write \"test\" as the name.",
+        "answers": 1
+      }
+    ],
+    "words": "Try the contact form asked, the lead answered",
+    "under": "Yes, one. Write \"test\" as the name."
+  },
+  {
+    "name": "an answer of an older daemon has no words",
+    "events": [
+      {
+        "n": 1,
+        "at": "2027-01-02T10:45:00Z",
+        "kind": "asked",
+        "run": "t5",
+        "say": "Try the contact form asked the lead: May I send one test message?"
+      },
+      {
+        "n": 2,
+        "at": "2027-01-02T10:46:00Z",
+        "kind": "told",
+        "run": "t5",
+        "say": "The lead answered Try the contact form."
+      }
+    ],
+    "words": "Try the contact form asked, the lead answered"
+  },
+  {
+    "name": "words nobody asked for are no answer",
+    "events": [
+      {
+        "n": 1,
+        "at": "2027-01-02T10:45:00Z",
+        "kind": "asked",
+        "run": "t5",
+        "say": "Try the contact form asked the lead: May I send one test message?"
+      },
+      {
+        "n": 2,
+        "at": "2027-01-02T10:46:00Z",
+        "kind": "returned",
+        "run": "t5",
+        "say": "Try the contact form returned."
+      },
+      {
+        "n": 3,
+        "at": "2027-01-02T10:47:00Z",
+        "kind": "told",
+        "run": "t5",
+        "say": "The lead wrote to Try the contact form.",
+        "text": "Now try it on a phone."
+      }
+    ],
+    "words": "The lead wrote to Try the contact form"
+  },
+  {
+    "name": "a question that came before the answer to the one before is open",
+    "events": [
+      {
+        "n": 1,
+        "at": "2027-01-02T10:45:00Z",
+        "kind": "asked",
+        "run": "t5",
+        "say": "Try the contact form asked the lead: May I send one test message?"
+      },
+      {
+        "n": 2,
+        "at": "2027-01-02T10:46:00Z",
+        "kind": "asked",
+        "run": "t5",
+        "say": "Try the contact form asked the lead: And one on a phone?"
+      },
+      {
+        "n": 3,
+        "at": "2027-01-02T10:47:00Z",
+        "kind": "told",
+        "run": "t5",
+        "say": "The lead answered Try the contact form.",
+        "text": "Yes, one. Write \"test\" as the name.",
+        "answers": 1
+      }
+    ],
+    "words": "Try the contact form asked the lead"
+  },
+  {
+    "name": "an answer names its question, also when two are open",
+    "events": [
+      {
+        "n": 1,
+        "at": "2027-01-02T10:45:00Z",
+        "kind": "decision",
+        "run": "",
+        "say": "Keep the blog?",
+        "decision": 1
+      },
+      {
+        "n": 2,
+        "at": "2027-01-02T10:46:00Z",
+        "kind": "decision",
+        "run": "",
+        "say": "Drop the map?",
+        "decision": 2
+      },
+      {
+        "n": 3,
+        "at": "2027-01-02T10:47:00Z",
+        "kind": "decided",
+        "run": "",
+        "say": "You chose Keep.",
+        "decision": 1,
+        "device": "iPhone"
+      }
+    ],
+    "words": "You chose Keep, on iPhone",
+    "under": "Keep the blog?"
+  },
+  {
+    "name": "an answer in own words",
+    "events": [
+      {
+        "n": 1,
+        "at": "2027-01-02T10:45:00Z",
+        "kind": "decision",
+        "run": "",
+        "say": "Keep the blog?",
+        "decision": 1
+      },
+      {
+        "n": 2,
+        "at": "2027-01-02T10:46:00Z",
+        "kind": "decision",
+        "run": "",
+        "say": "Drop the map?",
+        "decision": 2
+      },
+      {
+        "n": 3,
+        "at": "2027-01-02T10:47:00Z",
+        "kind": "decided",
+        "run": "",
+        "say": "You answered: Only until May.",
+        "decision": 2,
+        "device": "iPhone"
+      }
+    ],
+    "words": "You answered, on iPhone: Only until May",
+    "under": "Drop the map?"
+  },
+  {
+    "name": "a question that was dismissed",
+    "events": [
+      {
+        "n": 1,
+        "at": "2027-01-02T10:45:00Z",
+        "kind": "decision",
+        "run": "",
+        "say": "Keep the blog?",
+        "decision": 1
+      },
+      {
+        "n": 2,
+        "at": "2027-01-02T10:46:00Z",
+        "kind": "decided",
+        "run": "",
+        "say": "You dismissed the question: Keep the blog?",
+        "decision": 1,
+        "device": "Work laptop"
+      }
+    ],
+    "words": "You dismissed the question, on Work laptop",
+    "under": "Keep the blog?"
+  },
+  {
+    "name": "an answer by voice has no device",
+    "events": [
+      {
+        "n": 1,
+        "at": "2027-01-02T10:45:00Z",
+        "kind": "decision",
+        "run": "",
+        "say": "Keep the blog?",
+        "decision": 1
+      },
+      {
+        "n": 2,
+        "at": "2027-01-02T10:46:00Z",
+        "kind": "decided",
+        "run": "",
+        "say": "You chose Keep.",
+        "decision": 1
+      }
+    ],
+    "words": "You chose Keep",
+    "under": "Keep the blog?"
+  },
+  {
+    "name": "stopped by the owner",
+    "events": [
+      {
+        "n": 1,
+        "at": "2027-01-02T10:45:00Z",
+        "kind": "stopped",
+        "run": "t3",
+        "say": "New header was stopped.",
+        "by": "owner"
+      }
+    ],
+    "words": "You stopped New header"
+  },
+  {
+    "name": "stopped by the lead",
+    "events": [
+      {
+        "n": 1,
+        "at": "2027-01-02T10:45:00Z",
+        "kind": "stopped",
+        "run": "t3",
+        "say": "New header was stopped.",
+        "by": "l1"
+      }
+    ],
+    "words": "The lead stopped New header"
+  },
+  {
+    "name": "stopped, and nobody knows by whom",
+    "events": [
+      {
+        "n": 1,
+        "at": "2027-01-02T10:45:00Z",
+        "kind": "stopped",
+        "run": "t3",
+        "say": "New header was stopped."
+      }
+    ],
+    "words": "New header was stopped"
+  },
+  {
+    "name": "closed by the owner",
+    "events": [
+      {
+        "n": 1,
+        "at": "2027-01-02T10:45:00Z",
+        "kind": "closed",
+        "run": "t3",
+        "say": "New header was closed.",
+        "by": "owner"
+      }
+    ],
+    "words": "You closed New header"
+  },
+  {
+    "name": "closed by the lead",
+    "events": [
+      {
+        "n": 1,
+        "at": "2027-01-02T10:45:00Z",
+        "kind": "closed",
+        "run": "t3",
+        "say": "New header was closed.",
+        "by": "l2"
+      }
+    ],
+    "words": "The lead closed New header"
+  },
+  {
+    "name": "its agent ended, and nobody closed it here",
+    "events": [
+      {
+        "n": 1,
+        "at": "2027-01-02T10:45:00Z",
+        "kind": "closed",
+        "run": "t3",
+        "say": "New header was closed.",
+        "by": "t3"
+      }
+    ],
+    "words": "New header ended"
+  }
+]

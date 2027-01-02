@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/factory"
 	"github.com/kccarlos/herdr-sheepdog/internal/projects"
@@ -187,6 +188,8 @@ func projectAct(verb string, r *http.Request) (projects.Act, error) {
 		Text    string `json:"text"`
 		Dismiss bool   `json:"dismiss"`
 		Pinned  *bool  `json:"pinned"`
+
+		ReadyAt time.Time `json:"ready_at"`
 	}
 	switch verb {
 	case projects.ActStop, projects.ActContinue, projects.ActThreadStop, projects.ActThreadClose, projects.ActNoteDelete:
@@ -216,6 +219,10 @@ func projectAct(verb string, r *http.Request) (projects.Act, error) {
 		}
 		bad = bad || given != 1
 		act.Option, act.Text, act.On = in.Option, in.Text, in.Dismiss
+	case projects.ActOpened:
+		want = `{"ready_at": "…"}`
+		bad = bad || in.ReadyAt.IsZero()
+		act.At = in.ReadyAt
 	case projects.ActNote:
 		want = `{"text": "…"}`
 		act.Text, act.On = in.Text, in.Pinned != nil && *in.Pinned

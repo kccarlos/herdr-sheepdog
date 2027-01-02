@@ -22,9 +22,11 @@ const (
 )
 
 const (
-	// questionWait and finishWait are the longest that an alert waits.
+	// questionWait and FinishWait are the longest that an alert waits. A finish
+	// waits from the end of the turn, also when it was held back before it came
+	// here (Notification.Since).
 	questionWait = 2 * time.Minute
-	finishWait   = 15 * time.Minute
+	FinishWait   = 15 * time.Minute
 	// holdTick is how often the waiting alerts are looked at, and presenceEvery
 	// how often the computer is asked whether somebody is there.
 	holdTick      = time.Second
@@ -50,6 +52,9 @@ type Host struct {
 	// FinishStands reports whether the pane's agent is still at rest and
 	// nobody has seen what it finished.
 	FinishStands func(ctx context.Context, pane string) bool
+	// StillRuns is a sentence on what the pane's agent left running, "" for
+	// nothing. Nil: nobody knows.
+	StillRuns func(pane string) string
 	// Here asks the computer whether the user is there, CanTell whether it
 	// could know. Each takes 2 seconds at most.
 	Here    func(ctx context.Context) presence.State
@@ -82,7 +87,7 @@ func (n Notification) waits() time.Duration {
 	case n.Kind == KindDevicePaired || n.Kind == KindAssistantConnected:
 		return 0
 	case n.isFinish():
-		return finishWait
+		return FinishWait
 	}
 	return questionWait
 }
@@ -142,6 +147,9 @@ func (s *Sender) keepBack(n Notification, devs []Device) []Device {
 		return devs
 	}
 	now := s.cfg.Now()
+	if n.isFinish() && !n.Since.IsZero() && n.Since.Before(now) {
+		now = n.Since
+	}
 	phones := map[string]bool{}
 	rest := slices.DeleteFunc(slices.Clone(devs), func(d Device) bool {
 		if d.When != WhenAway {

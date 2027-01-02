@@ -181,8 +181,9 @@ public struct SpaceMute: Codable, Equatable, Sendable {
 }
 
 extension Agent {
-    /// The group the list puts the agent in: the daemon's, else by state.
-    public var group: AgentGroup { attention?.group ?? AgentGroup(state: state) }
+    /// The group the list puts the agent in: the daemon's, else by state. An agent that is done while
+    /// something it started runs on stands under Working.
+    public var group: AgentGroup { isStillRunning ? .working : attention?.group ?? AgentGroup(state: state) }
     /// The state to show: blocked too while the daemon lists a done or idle
     /// agent under Needs you for a screen Sheepdog could not read.
     /// A session that runs without a known state is running, not unknown,

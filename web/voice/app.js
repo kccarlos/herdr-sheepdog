@@ -1615,6 +1615,7 @@ async function init() {
       e.preventDefault();
       return ui.full.close();
     }
+    if (e.key === 'Escape' && !e.defaultPrevented && !asked() && !shortcutsDialog?.open && calls?.size() !== 'large' && $('app-main')?.dataset.v === 'agent' && ui?.agent.escape()) return e.preventDefault();
     const inField = Boolean(e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT'));
     const action = voiceKeyAction(e, {
       inField,

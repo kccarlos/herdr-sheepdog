@@ -17,13 +17,14 @@ public enum ProjectRow: Equatable, Identifiable, Sendable {
     case started(n: Int64, titles: [String])
     /// What a thread brought back: the only card in the text.
     case result(n: Int64, thread: ProjectThread)
-    /// A thread asked the lead. The lead's answer is in its own terminal: the contract has no words of it.
-    case asked(n: Int64, title: String, question: String, isAnswered: Bool, isOpen: Bool)
+    /// A thread asked the lead. `answer` is empty where an older daemon kept no words of it.
+    case asked(n: Int64, title: String, question: String, answer: String = "", isAnswered: Bool, isOpen: Bool)
     case stuck(n: Int64, title: String, why: String, isOpen: Bool)
     /// It stopped with an error, or went quiet. `run` when its terminal can still be opened.
     case failed(n: Int64, title: String, why: String, run: String?)
     case quiet(n: Int64, title: String, run: String?)
-    case decided(n: Int64, question: String?, answer: Answer)
+    /// `device` is where the owner answered; empty when it is not known.
+    case decided(n: Int64, question: String?, answer: Answer, device: String = "")
     case freshLead(n: Int64)
     /// Under the owner's own words.
     case included(n: Int64, count: Int)
@@ -44,8 +45,8 @@ public enum ProjectRow: Equatable, Identifiable, Sendable {
 
     public var id: String {
         switch self {
-        case let .started(n, _), let .result(n, _), let .asked(n, _, _, _, _), let .stuck(n, _, _, _), let .failed(n, _, _, _),
-             let .quiet(n, _, _), let .decided(n, _, _), let .freshLead(n), let .included(n, _), let .aside(n, _): "\(n)"
+        case let .started(n, _), let .result(n, _), let .asked(n, _, _, _, _, _), let .stuck(n, _, _, _), let .failed(n, _, _, _),
+             let .quiet(n, _, _), let .decided(n, _, _, _), let .freshLead(n), let .included(n, _), let .aside(n, _): "\(n)"
         case .held: "held"
         case let .unsent(words): "unsent.\(words.id)"
         case .youCanLeave: "leave"
@@ -69,15 +70,15 @@ public enum ProjectRow: Equatable, Identifiable, Sendable {
         switch self {
         case let .started(_, titles): titles.count == 1 ? "Started \(titles[0])" : "Started \(titles.count) threads"
         case let .result(_, thread): thread.title
-        case let .asked(_, title, _, isAnswered, _): isAnswered ? "\(title) asked, the lead answered" : "\(title) asked the lead"
+        case let .asked(_, title, _, _, isAnswered, _): isAnswered ? "\(title) asked, the lead answered" : "\(title) asked the lead"
         case let .stuck(_, title, _, _): "\(title) is stuck and told the lead"
         case let .failed(_, title, _, _): "\(title) stopped with an error."
         case let .quiet(_, title, _): "\(title) went quiet without a result."
-        case let .decided(_, question, answer):
+        case let .decided(_, _, answer, device):
             switch answer {
-            case let .chose(option): "You chose \(option)"
-            case let .said(words): "You answered: \(words)"
-            case .dismissed: question.map { "You dismissed “\($0)”" } ?? "You dismissed the question"
+            case let .chose(option): "You chose \(option)\(Self.on(device))"
+            case let .said(words): "You answered\(Self.on(device)): \(words)"
+            case .dismissed: "You dismissed the question\(Self.on(device))"
             }
         case .freshLead: "A fresh lead from here"
         case let .included(_, count): count == 1 ? "1 result went with it" : "\(count) results went with it"
@@ -90,6 +91,18 @@ public enum ProjectRow: Equatable, Identifiable, Sendable {
         case .line, .ask: ""
         }
     }
+
+    /// The second line: the lead's answer, or the question that was decided.
+    public var under: String? {
+        switch self {
+        case let .asked(_, _, _, answer, _, _): answer.nonEmpty
+        case let .decided(_, question, _, _): question
+        default: nil
+        }
+    }
+
+    /// ", on iPhone"
+    public static func on(_ device: String) -> String { device.isEmpty ? "" : ", on \(device)" }
 
     static func footWords(results: Int, notes: Int) -> String {
         let parts = [(results, "result"), (notes, "note")].filter { $0.0 > 0 }.map { "\($0.0) \($0.1)\($0.0 == 1 ? "" : "s")" }
@@ -283,8 +296,8 @@ private struct EventRows {
     let open: Set<String>
     /// The last result of each thread: the card stands there.
     private var lastReturn: [String: Int64] = [:]
-    /// The questions of threads that the lead answered.
-    private var answered: Set<Int64> = []
+    /// The questions of threads that the lead answered, with its words.
+    private var answered: [Int64: String] = [:]
     /// Answers that stand in the row of their question.
     private var hidden: Set<Int64> = []
     /// The decision each answer belongs to, where that is certain.
@@ -297,29 +310,39 @@ private struct EventRows {
         self.open = open
         // Of all events, also those an older page will bring: an answer knows its question by them.
         var asked: [String: Int64] = [:]
-        var waiting: [String] = []
+        var questions: Set<Int64> = []
+        var waiting: [ProjectEvent] = []
         var isCertain = true
         for event in detail.events.sorted(by: { $0.n < $1.n }) {
             switch event.kind {
             case .returned: lastReturn[event.run] = event.n
-            case .asked: asked[event.run] = event.n
+            case .asked:
+                asked[event.run] = event.n
+                questions.insert(event.n)
             case .told:
-                if let n = asked.removeValue(forKey: event.run) {
-                    answered.insert(n)
+                // An older daemon does not say which question it answers.
+                let answers: Int64? = event.text.isEmpty ? asked[event.run] : event.answers
+                if let n = answers, questions.contains(n) {
+                    answered[n] = event.text
                     hidden.insert(event.n)
+                    if asked[event.run] == n { asked[event.run] = nil }
                 }
             case .lead where event.n == detail.events.map(\.n).min(): hidden.insert(event.n)
             case .checked, .decision: hidden.insert(event.n)
             default: break
             }
-            // `decided` does not say which question it answers: two open at once are not told apart.
+            // `decided` of an older daemon does not say which question it answers: two open at once are not told apart.
             if event.kind == .decision {
                 decisions.append(event.say)
-                waiting.append(event.say)
+                waiting.append(event)
                 if waiting.count > 1 { isCertain = false }
             } else if event.kind == .decided {
-                if isCertain, waiting.count == 1 { question[event.n] = waiting[0] }
-                if !waiting.isEmpty { waiting.removeFirst() }
+                if event.decision > 0, let index = waiting.firstIndex(where: { $0.decision == event.decision }) {
+                    question[event.n] = waiting.remove(at: index).say
+                } else if event.decision == 0 || waiting.first?.decision == 0 {
+                    if isCertain, waiting.count == 1 { question[event.n] = waiting[0].say }
+                    if !waiting.isEmpty { waiting.removeFirst() }
+                }
                 if waiting.isEmpty { isCertain = true }
             }
         }
@@ -355,6 +378,17 @@ private struct EventRows {
         event.say.range(of: start).map { String(event.say[$0.upperBound...]).trimmed } ?? ""
     }
 
+    /// "You stopped New header.", or the daemon's sentence where nobody knows who did.
+    private func ended(_ event: ProjectEvent, _ did: String) -> String {
+        let name = title(event, before: " was \(did).")
+        switch event.by {
+        case "": return event.say
+        case "owner": return "You \(did) \(name)."
+        case event.run: return "\(name) ended."
+        default: return "The lead \(did) \(name)."
+        }
+    }
+
     func row(_ event: ProjectEvent) -> ProjectRow? {
         let n = event.n
         let isOpen = open.contains("project.\(n)")
@@ -365,7 +399,7 @@ private struct EventRows {
             return .aside(n: n, say: event.say)
         case .asked:
             return .asked(n: n, title: title(event, before: " asked the lead: "), question: rest(event, after: " asked the lead: "),
-                          isAnswered: answered.contains(n), isOpen: isOpen)
+                          answer: answered[n] ?? "", isAnswered: answered[n] != nil, isOpen: isOpen)
         case .blocked:
             return .stuck(n: n, title: title(event, before: " is blocked: "), why: rest(event, after: " is blocked: "), isOpen: isOpen)
         case .failed:
@@ -374,15 +408,20 @@ private struct EventRows {
             return .quiet(n: n, title: title(event, before: " ended its turn"), run: thread?.status == .silent ? event.run : nil)
         case .decided:
             if event.say.hasPrefix("You dismissed the question: ") {
-                return .decided(n: n, question: rest(event, after: "You dismissed the question: "), answer: .dismissed)
+                return .decided(n: n, question: rest(event, after: "You dismissed the question: "), answer: .dismissed, device: event.device)
             }
-            if event.say.hasPrefix("You answered: ") { return .decided(n: n, question: question[n], answer: .said(rest(event, after: "You answered: "))) }
+            if event.say.hasPrefix("You answered: ") { return .decided(n: n, question: question[n], answer: .said(rest(event, after: "You answered: ")), device: event.device) }
             if event.say.hasPrefix("You chose ") {
                 var option = rest(event, after: "You chose ")
                 if option.hasSuffix(".") { option.removeLast() }
-                return .decided(n: n, question: question[n], answer: .chose(option))
+                return .decided(n: n, question: question[n], answer: .chose(option), device: event.device)
             }
             return .aside(n: n, say: event.say)
+        case .told where event.answers > 0 && !event.text.isEmpty:
+            // The question is not among the events that are kept: the answer still has its words.
+            return .aside(n: n, say: "The lead answered \(thread?.title ?? "a thread"): \(event.text)")
+        case .stopped: return .aside(n: n, say: ended(event, "stopped"))
+        case .closed: return .aside(n: n, say: ended(event, "closed"))
         case .lead: return .freshLead(n: n)
         case .included: return .included(n: n, count: max(1, event.count))
         default: return event.say.trimmed.isEmpty ? nil : .aside(n: n, say: event.say)

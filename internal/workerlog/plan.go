@@ -47,28 +47,11 @@ func newPlanReader(f Format) planReader {
 // when none are certain. It reads on from the pane's cursor: what it reads, the
 // next Read returns without reading it again.
 func (r *Reader) Plan(pane string, sess Session) ([]PlanStep, error) {
-	if sess.Pane == "" {
-		sess.Pane = pane
-	}
-	if newPlanReader(sess.format()) == nil {
-		return nil, nil
-	}
-	defer r.lockPane(pane)()
-	res, err := r.resolveKnown(sess)
-	if err != nil {
+	cur, _, err := r.followKnown(pane, sess, func(f Format) bool { return newPlanReader(f) != nil })
+	if err != nil || cur == nil {
 		return nil, err
 	}
-	r.mu.Lock()
-	cur := r.cursors[pane]
-	r.mu.Unlock()
-	if cur != nil && !res.FromPID && cur.session != res.key() {
-		return nil, nil // Read knew better which session this is
-	}
-	cur, err = r.follow(pane, res)
-	if err != nil || cur.plan == nil {
-		return nil, err
-	}
-	return cur.plan.steps(), nil
+	return cur.steps, nil
 }
 
 // resolveKnown is Resolve without a look at the processes: the pane's session

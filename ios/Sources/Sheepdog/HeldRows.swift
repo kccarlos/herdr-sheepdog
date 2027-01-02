@@ -38,6 +38,28 @@ private struct ListStandsStill: ViewModifier {
             .onChange(of: scenePhase) { if scenePhase != .active { hold.leave() } }
             .onAppear { hold.moves = moves }
             .onDisappear { hold.leave() }
+            .sheet(item: Binding(get: { hold.browsed }, set: { hold.browsed = $0 })) { BrowsedAgent(browsed: $0) }
+    }
+}
+
+/// The files of an agent, over its list: its card goes when the agent is done, and would take them along.
+private struct BrowsedAgent: View {
+    let browsed: ListHold.Browsed
+    @EnvironmentObject private var model: SessionViewModel
+
+    var body: some View {
+        let agent = browsed.agent, computer = browsed.computer
+        BrowserSheet(
+            target: BrowserTarget(
+                title: agent.displayName, subtitle: browsed.subtitle,
+                scope: .agent(paneID: agent.paneID), changesPane: agent.paneID, folder: agent.cwd,
+                filesAvailable: browsed.showsFiles
+            ),
+            services: model.browserServices(scope: .agent(paneID: agent.paneID), changesPane: agent.paneID, computer: computer),
+            start: .files,
+            comments: model.browserComments(for: agent, computer: computer)
+        )
+        .presentationSizing(.page)
     }
 }
 

@@ -244,10 +244,12 @@ public struct ProjectHead: Codable, Equatable, Identifiable, Sendable {
     /// One sentence of the lead on where the project stands.
     public var say: String?
     public var readyAt: Date?
+    /// The owner opened it since `readyAt`, on one of their devices. An older daemon never says so.
+    public var opened: Bool
     public var holdUntil: Date?
 
     enum CodingKeys: String, CodingKey {
-        case id, name, folder, archived, unreadable, lead, hold, line, asks, threads, steps, results, say
+        case id, name, folder, archived, unreadable, lead, hold, line, asks, threads, steps, results, say, opened
         case lineKind = "line_kind"
         case lineRun = "line_run"
         case needsYou = "needs_you"
@@ -262,7 +264,7 @@ public struct ProjectHead: Codable, Equatable, Identifiable, Sendable {
     public init(id: String, name: String, folder: String = "", archived: Bool = false, lead: Lead = Lead(), hold: ProjectHold = .none,
                 line: String = "", lineKind: ProjectLineKind = .working, lineRun: String? = nil, needsYou: Int = 0, questionIDs: [String] = [],
                 asks: Asks? = nil, threads: Threads = Threads(), steps: Steps? = nil, results: Int = 0, leftOut: Int = 0, lastAt: Date? = nil,
-                openDecision: ProjectDecision? = nil, say: String? = nil, readyAt: Date? = nil, holdUntil: Date? = nil) {
+                openDecision: ProjectDecision? = nil, say: String? = nil, readyAt: Date? = nil, opened: Bool = false, holdUntil: Date? = nil) {
         self.id = id
         self.name = name
         self.folder = folder
@@ -284,6 +286,7 @@ public struct ProjectHead: Codable, Equatable, Identifiable, Sendable {
         self.openDecision = openDecision
         self.say = say
         self.readyAt = readyAt
+        self.opened = opened
         self.holdUntil = holdUntil
     }
 
@@ -310,6 +313,7 @@ public struct ProjectHead: Codable, Equatable, Identifiable, Sendable {
         openDecision = c.read(.openDecision)
         say = c.read(.say)
         readyAt = c.date(.readyAt)
+        opened = c.read(.opened) ?? false
         holdUntil = c.date(.holdUntil)
     }
 
@@ -599,18 +603,36 @@ public struct ProjectEvent: Decodable, Equatable, Identifiable, Sendable {
     public var say: String
     /// The reports of `included`.
     public var count: Int
+    // What follows is empty, or 0, in the events of an older daemon.
+    /// What the lead wrote, of `told`.
+    public var text: String
+    /// The event `asked` that `told` answers; 0 for words nobody asked for.
+    public var answers: Int64
+    /// The number of the decision, of `decision` and `decided`.
+    public var decision: Int64
+    /// Who ended the thread, of `stopped` and `closed`: `owner`, the lead's run, or the thread's own when
+    /// its agent ended.
+    public var by: String
+    /// The name of the device the owner answered on, of `decided`.
+    public var device: String
 
     public var id: Int64 { n }
 
-    enum CodingKeys: String, CodingKey { case n, at, kind, run, say, count }
+    enum CodingKeys: String, CodingKey { case n, at, kind, run, say, count, text, answers, decision, by, device }
 
-    public init(n: Int64, at: Date, kind: Kind?, run: String = "", say: String = "", count: Int = 0) {
+    public init(n: Int64, at: Date, kind: Kind?, run: String = "", say: String = "", count: Int = 0,
+                text: String = "", answers: Int64 = 0, decision: Int64 = 0, by: String = "", device: String = "") {
         self.n = n
         self.at = at
         self.kind = kind
         self.run = run
         self.say = say
         self.count = count
+        self.text = text
+        self.answers = answers
+        self.decision = decision
+        self.by = by
+        self.device = device
     }
 
     public init(from decoder: Decoder) throws {
@@ -624,6 +646,11 @@ public struct ProjectEvent: Decodable, Equatable, Identifiable, Sendable {
         run = c.string(.run)
         say = c.string(.say)
         count = c.read(.count) ?? 0
+        text = c.string(.text)
+        answers = c.read(.answers) ?? 0
+        decision = c.read(.decision) ?? 0
+        by = c.string(.by)
+        device = c.string(.device)
     }
 }
 

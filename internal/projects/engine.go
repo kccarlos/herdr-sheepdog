@@ -1,6 +1,7 @@
 package projects
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -27,6 +28,8 @@ const (
 	launchWait = time.Minute
 	// settleWait is how long an agent may seem at rest after it got a text.
 	settleWait = 10 * time.Second
+	// stopSeen is how late an agent may end after a stop that nobody saw it obey.
+	stopSeen = time.Minute
 	// gateWait bounds the wait for a delivery that is on its way.
 	gateWait = 15 * time.Second
 	// endWait bounds, twice, the wait for open work when the daemon ends: first
@@ -43,8 +46,10 @@ type Options struct {
 	// Blocked refuses a folder where a factory project runs
 	// (factory.Engine.PlanBlocked); nil: none does.
 	Blocked func(folder string) error
-	Log     logging.Logger
-	Now     func() time.Time
+	// Device is the name of a paired device, "" when it has none; nil: no names.
+	Device func(id string) string
+	Log    logging.Logger
+	Now    func() time.Time
 	// Zone is the time zone of the times in a text; nil: this computer's.
 	Zone *time.Location
 }
@@ -54,6 +59,7 @@ type Engine struct {
 	dir, bin string
 	host     Host
 	blocked  func(string) error
+	device   func(string) string
 	log      logging.Logger
 	clock    func() time.Time
 	zone     *time.Location
@@ -82,11 +88,14 @@ var _ API = (*Engine)(nil)
 // New reads the records. Work that was open is held until the owner goes on.
 func New(o Options) (*Engine, error) {
 	e := &Engine{
-		dir: o.Dir, bin: o.Bin, host: o.Host, blocked: o.Blocked, log: o.Log, clock: o.Now, zone: o.Zone,
+		dir: o.Dir, bin: o.Bin, host: o.Host, blocked: o.Blocked, device: o.Device, log: o.Log, clock: o.Now, zone: o.Zone,
 		poke: make(chan struct{}, 1), all: map[string]*entry{}, usage: map[string]usageSeen{}, mail: map[string]bool{},
 	}
 	if e.blocked == nil {
 		e.blocked = func(string) error { return nil }
+	}
+	if e.device == nil {
+		e.device = func(string) string { return "" }
 	}
 	if e.log == nil {
 		e.log = logging.NopLogger{}
@@ -336,7 +345,7 @@ func (e *Engine) observe(id string, at map[string]seen, looks int) {
 			// The supervisor leaves it to this hold to tell the owner, so it also
 			// takes the place of a hold that goes the same way.
 			if quota != "" && p.Hold != HoldStopped && p.Hold != HoldQuota {
-				say := quota + " is out of quota"
+				say := quota + " is at its usage limit"
 				if until := flow.CapRunes(flow.CleanText(s.Stop.ResetsAt), 40); until != "" {
 					say += " until " + until
 				}
@@ -356,7 +365,7 @@ func (e *Engine) observe(id string, at map[string]seen, looks int) {
 		}
 		if p.Hold == HoldQuota && p.HoldUntil != nil && !now.Before(*p.HoldUntil) && p.lastHold().Run != "" {
 			// The event names no agent, so that this is said once.
-			n := p.event(EventHold, "", "The quota is there again. You can let the project go on.", e.now())
+			n := p.event(EventHold, "", "The limit is over. You can let the project go on.", e.now())
 			tell = append(tell, Notice{Project: p.ID, Name: p.Name, Pane: p.lead().Pane, Text: p.Name + " can go on.", Event: n})
 			changed = true
 		}
@@ -418,13 +427,13 @@ func (e *Engine) observeThread(p *Project, r *Run, l *live, s seen, now time.Tim
 		}
 		if l.over(s) {
 			if p.Hold == HoldStopped {
-				p.stopped(r, e.now())
+				p.stopped(r, cmp.Or(l.stopper(e.now()), ByOwner), e.now())
 				p.Stop.seenToEnd(r.ID)
 				return true
 			}
 			if s.Stop != nil {
 				if s.Stop.Kind == workerlog.StopAborted { // somebody stopped it in its terminal
-					p.stopped(r, e.now())
+					p.stopped(r, l.stopper(e.now()), e.now())
 				} else {
 					p.fail(r, "It "+strings.TrimSuffix(flow.CleanErr(s.Stop.Summary()), ".")+".", e.now())
 				}
@@ -448,7 +457,7 @@ func (e *Engine) observeThread(p *Project, r *Run, l *live, s seen, now time.Tim
 		return true
 	case PhaseReturned, PhaseSilent, PhaseStopped:
 		if ended {
-			p.closed(r, e.now())
+			p.closed(r, r.ID, e.now())
 			return true
 		}
 	}
@@ -658,7 +667,7 @@ func (e *Engine) launch(id, run string, spec StartSpec) {
 			case r.Phase == PhaseStarting:
 				p.fail(r, sentence(err), e.now())
 			default: // it was stopped meanwhile, and there is nothing to go on with
-				p.closed(r, e.now())
+				p.closed(r, r.ID, e.now())
 			}
 			return nil
 		})

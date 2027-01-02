@@ -40,6 +40,11 @@ const quiet = (to, lead, words) => `<a class="quiet" href="${to}" data-k="${to}"
 const opens = (key, lead, words, inside) => `<details class="quiet" data-d="${key}"><summary data-f="${key}">${lead}<span class="grow">${words}</span>${glyph('right')}</summary><div>${inside}</div></details>`;
 const small = (words) => `<p class="small-row">${esc(words)}</p>`;
 
+/** At most two lines; the rest comes when the row opens. */
+const two = (words) => `<span class="two">${esc(words)}</span>`;
+/** Who ended a thread, where the daemon knows it. */
+const endedBy = (ev, name, did) => (ev.by === 'owner' ? `You ${did} ${name}` : !ev.by ? `${name} was ${did}` : ev.by === ev.run ? `${name} ended` : `The lead ${did} ${name}`);
+
 /** The result of a thread, the one card in the text. */
 export function resultCard(id, run) {
   const { result, checked } = run, to = threadHref(id, run.id);
@@ -56,7 +61,8 @@ export function story(view, items, more) {
   const last = new Map(view.events.filter((e) => e.kind === 'returned').map((e) => [e.run, e.n]));
   const out = [];
   let started = null, under = ''; // the row of starts that still grows; what waits for your words
-  const asks = new Map(); // by thread: its question without an answer
+  const asks = new Map(); // by thread: its question without an answer; also every question by its number
+  const questions = new Map(view.events.filter((e) => e.kind === 'decision' && e.decision).map((e) => [e.decision, e.say]));
   const add = (it) => { started = null; out.push(it); };
   const included = (words) => `<p class="under">${esc(words)}</p>`;
   for (const { item, event: ev } of weave(items, view.events, more)) {
@@ -89,14 +95,16 @@ export function story(view, items, more) {
       case 'asked': {
         const words = ev.say.slice(ev.say.indexOf(' asked the lead: ') + 17);
         const it = row(key, ev.at, 'ev-row', '');
-        it.draw = (answered) => { it.html = opens(key, glyph('speech'), `${name} asked${answered ? ', the lead answered' : ' the lead'}`, `<p>${esc(words)}</p><a href="${to}" data-k="in-${key}">Open ${name}</a>`); };
+        it.draw = (answered, answer = '') => { it.html = opens(key, glyph('speech'), `${name} asked${answered ? ', the lead answered' : ' the lead'}${answer && two(answer)}`, `<p${answer && ' class="mu"'}>${esc(words)}</p>${answer && `<p>${esc(answer)}</p>`}<a href="${to}" data-k="in-${key}">Open ${name}</a>`); };
         it.draw(false);
-        if (run) { asks.set(ev.run, it); add(it); } else say('ev-small', small(plain(ev.say)));
+        if (run) { asks.set(ev.run, it).set(ev.n, it); add(it); } else say('ev-small', small(plain(ev.say)));
         break;
       }
-      case 'told':
-        if (asks.has(ev.run)) { asks.get(ev.run).draw(true); asks.delete(ev.run); } else say('ev-row', run ? quiet(to, glyph('speech'), 'The lead wrote to ' + name) : small(plain(ev.say)));
+      case 'told': {
+        const it = asks.get(ev.text ? ev.answers : ev.run); // an older daemon does not say what is answered
+        if (it) { it.draw(true, ev.text); if (asks.get(ev.run) === it) asks.delete(ev.run); } else if (run && ev.text && ev.answers) say('ev-row', opens(key, glyph('speech'), `The lead answered ${name}${two(ev.text)}`, `<p>${esc(ev.text)}</p><a href="${to}" data-k="in-${key}">Open ${name}</a>`)); else say('ev-row', run ? quiet(to, glyph('speech'), 'The lead wrote to ' + name) : small(plain(ev.say)));
         break;
+      }
       case 'blocked':
         say('ev-row', run ? opens(key, glyph('speech'), name + ' is stuck and told the lead', `<p>${esc(ev.say.slice(ev.say.indexOf(' is blocked: ') + 13))}</p><a href="${to}" data-k="in-${key}">Open ${name}</a>`) : small(plain(ev.say)));
         break;
@@ -107,16 +115,17 @@ export function story(view, items, more) {
         break;
       }
       case 'stopped':
-        say('ev-row', run ? quiet(to, sign('stopped'), name + ' was stopped') : small(plain(ev.say)));
+        say('ev-row', run ? quiet(to, sign('stopped'), endedBy(ev, name, 'stopped')) : small(plain(ev.say)));
         break;
       case 'closed':
-        if (!run?.result) say('ev-small', small(plain(ev.say)));
+        if (!run?.result) say('ev-small', small(run && ev.by ? endedBy(ev, run.title, 'closed') : plain(ev.say)));
         break;
       case 'decision': break; // it is on the card until it is answered
       case 'decided': {
         const [, did, words] = /^(You chose|You answered:|You dismissed the question:) ([^]*)$/.exec(ev.say) || [];
-        if (did === 'You dismissed the question:') say('ev-row', `<p class="quiet">${sign('idle')}<span class="grow">You dismissed: ${esc(words)}</span></p>`);
-        else say('ev-row', `<p class="quiet">${sign('checked')}<span class="grow">${did ? `${esc(did)} <b>${esc(plain(words))}</b>` : esc(plain(ev.say))}</span></p>`);
+        const gone = did === 'You dismissed the question:', on = ev.device ? `, on ${esc(ev.device)}` : '', of = gone ? words : questions.get(ev.decision);
+        const what = !did ? esc(plain(ev.say)) : gone ? 'You dismissed the question' + on : did === 'You chose' ? `You chose <b>${esc(plain(words))}</b>${on}` : `You answered${on}: <b>${esc(plain(words))}</b>`;
+        say('ev-row', `<p class="quiet${of ? ' had-of' : ''}">${sign(gone ? 'idle' : 'checked')}<span class="grow">${what}${of ? `<small>${esc(of)}</small>` : ''}</span></p>`);
         break;
       }
       case 'lead':
