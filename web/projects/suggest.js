@@ -103,7 +103,7 @@ export function briefHTML({ card, item }, now = Date.now()) {
   return `<p class="state">${sign('idle')}<span>Suggested ${esc(when)}<span class="mu"> · ${esc(AGENT[item.kind] || item.kind)}${item.model ? ' · ' + esc(item.model) : ''}</span></span></p>`
     + part('What the lead asks for', item.brief.split(/\n+/).filter((p) => p.trim()).map((p) => `<p class="big">${esc(p)}</p>`).join(''))
     + part('Keep in mind', item.points.length && `<ul class="dots">${item.points.map((p) => `<li>${esc(p)}</li>`).join('')}</ul>`)
-    + part('Changes these files', item.files.length && item.files.map((f) => `<p class="file mono">${glyph('doc')}<span class="grow">${esc(short(f))}</span></p>`).join(''))
+    + part(item.write ? 'Changes these files' : 'Files to look at', item.files.length && item.files.map((f) => `<p class="file mono">${glyph('doc')}<span class="grow">${esc(short(f))}</span></p>`).join(''))
     + (item.write && item.copy ? '<p class="mu sm copy">In its own copy of the folder. The lead brings it together after a check. Changes that are not committed are not in it.</p>' : '');
 }
 

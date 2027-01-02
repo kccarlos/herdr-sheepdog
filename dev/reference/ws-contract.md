@@ -3106,7 +3106,7 @@ device: this computer itself gets `403 proof_required`.
   and `held` (but not with `hold` `quota`) for `you`, and `working` for `working`. `states.json` has one Head for each line.
 - **Suggested threads**, with the same feature. `suggestions` of the View are cards, the oldest first, at most five; a card
   comes when the lead's turn is over. Of an item, `title` and `line` are for the person, and `brief`, `points` and `files` are what the
-  thread will get, word for word. `begin`: tick it at first, in order and up to `room`, unless it is `blocked`. `room` is how many more can
+  thread will get, word for word. `files` are what it changes only with `write`; without, it may change nothing and they are to look at. `begin`: tick it at first, in order and up to `room`, unless it is `blocked`. `room` is how many more can
   start now, `room_say` says so when that is less than the rows left, `blocked` of the card why none can, `blocked` of an item why
   that one cannot. `run` is the thread it became, `by` `owner` or `lead`; `failed`, `{"at","code","why"}`, the last try, and it can be
   started again. `copy`: it works in its own copy of the folder, without changes that are not committed. `old`: only to read.
