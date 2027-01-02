@@ -31,7 +31,7 @@ final class MacAudioEngine: VoiceAudio {
 
         var errorDescription: String? {
             switch self {
-            case let .engineFailed(m): return "The audio engine would not start (\(m))."
+            case .engineFailed: return "The microphone would not start. Try again."
             case let .format(m): return m
             }
         }
@@ -126,6 +126,7 @@ final class MacAudioEngine: VoiceAudio {
             try engine.start()
         } catch {
             input.removeTap(onBus: 0)
+            log.log("audio engine would not start: \(error.localizedDescription)")
             throw Failure.engineFailed(error.localizedDescription)
         }
         player.play()

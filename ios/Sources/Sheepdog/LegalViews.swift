@@ -58,7 +58,9 @@ struct LicencesView: View {
                 Text(entry.name)
             }
             .accessibilityIdentifier("legal.licence.\(entry.name)")
+            .listRowBackground(Theme.card)
         }
+        .onPaper()
         .navigationTitle("Licences")
         .navigationBarTitleDisplayMode(.inline)
     }

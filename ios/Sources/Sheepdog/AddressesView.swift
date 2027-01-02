@@ -23,43 +23,47 @@ struct AddressesView: View {
 
     var body: some View {
         Form {
-            Section {
-                ForEach(rows) { row in
-                    rowView(row)
-                }
-            } footer: {
-                Text("The app tries the preferred address first, then the others, and uses the first that answers with this computer's key. Tap an address to prefer it.")
-            }
-            Section {
-                Button {
-                    typed = ""
-                    adding = true
-                } label: {
-                    HStack {
-                        Label("Add address", systemImage: "plus.circle")
-                        Spacer()
-                        if busy { ProgressView().accessibilityLabel("Checking the address") }
-                    }
-                }
-                .tint(Theme.primaryText)
-                .disabled(busy)
-                .accessibilityIdentifier("addresses.add")
-            } footer: {
-                Text("For a router's port forward: the router's address and port, like 100.101.1.1:7777. Subnet routing needs nothing.")
-            }
-            if let error {
+            Group {
                 Section {
-                    Label {
-                        Text(error).fixedSize(horizontal: false, vertical: true)
-                    } icon: {
-                        Image(systemName: "exclamationmark.triangle.fill")
+                    ForEach(rows) { row in
+                        rowView(row)
                     }
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.danger)
-                    .accessibilityIdentifier("addresses.error")
+                } footer: {
+                    Text("The app tries the preferred address first, then the others, and uses the first that answers with this computer's key. Tap an address to prefer it.")
+                }
+                Section {
+                    Button {
+                        typed = ""
+                        adding = true
+                    } label: {
+                        HStack {
+                            Label("Add address", systemImage: "plus.circle")
+                            Spacer()
+                            if busy { ProgressView().accessibilityLabel("Checking the address") }
+                        }
+                    }
+                    .tint(Theme.primaryText)
+                    .disabled(busy)
+                    .accessibilityIdentifier("addresses.add")
+                } footer: {
+                    Text("For a router's port forward: the router's address and port, like 100.101.1.1:7777. Subnet routing needs nothing.")
+                }
+                if let error {
+                    Section {
+                        Label {
+                            Text(error).fixedSize(horizontal: false, vertical: true)
+                        } icon: {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                        }
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.danger)
+                        .accessibilityIdentifier("addresses.error")
+                    }
                 }
             }
+            .listRowBackground(Theme.card)
         }
+        .onPaper()
         .navigationTitle("Addresses")
         .navigationBarTitleDisplayMode(.inline)
         .alert("Add address", isPresented: $adding) {

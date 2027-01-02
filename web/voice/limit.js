@@ -18,7 +18,8 @@ function until(t, now, long) {
   if (day(t) === day(now)) return whole(clock(t));
   const week = t - now < 7 * DAY && new Date(t).getDay() !== new Date(now).getDay();
   const name = new Date(t).toLocaleDateString([], week ? { weekday: long ? 'long' : 'short' } : { day: 'numeric', month: long ? 'long' : 'short' });
-  return name + (long || !week ? ', ' : ' ') + whole(clock(t));
+  // The long form wraps before the day, never between the day and its time.
+  return name + (long ? ',\u00a0' : week ? ' ' : ', ') + whole(clock(t));
 }
 
 /** What an agent at its limit says, null for any other. now: without a connection

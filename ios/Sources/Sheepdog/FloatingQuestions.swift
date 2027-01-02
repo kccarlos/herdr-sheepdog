@@ -51,6 +51,7 @@ struct FloatingQuestions: View {
     @State private var showSheet = false
     /// Opens the report asked for in the sheet, once the sheet has closed: one is up at a time.
     @State private var afterSheet: (() -> Void)?
+    @Environment(\.cardIsKept) private var isKept
     @Environment(\.reportMisread) private var reportMisread
     @Environment(\.ownWords) private var ownWords
     @Environment(\.editActions) private var editActions
@@ -182,7 +183,7 @@ struct FloatingQuestions: View {
             layout {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 7) {
-                        Circle().fill(Theme.blocked).frame(width: 7, height: 7)
+                        if isKept { HollowDot() } else { Circle().fill(Theme.blocked).frame(width: 7, height: 7) }
                         Text(barTitle)
                             .font(.body.weight(.semibold))
                             .foregroundStyle(Theme.ink)
@@ -209,7 +210,7 @@ struct FloatingQuestions: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
             .background(RoundedRectangle(cornerRadius: Theme.Radius.large, style: .continuous).fill(Theme.card))
-            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.large, style: .continuous).strokeBorder(Theme.blocked, lineWidth: 1.5))
+            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.large, style: .continuous).strokeBorder(isKept ? Theme.line : Theme.blocked, lineWidth: 1.5))
             .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.large, style: .continuous))
         }
         .buttonStyle(.plain)

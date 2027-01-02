@@ -83,7 +83,8 @@ public enum LocalNotice: Equatable, Sendable {
 
     /// The sentences the audio engine reports when it cannot rebuild itself.
     public static let microphoneWentAway = "The microphone went away with the route change."
-    public static func audioStoppedAfterRouteChange(_ error: String) -> String { "Audio stopped after the route change (\(error))." }
+    public static func audioStoppedAfterRouteChange(_ error: String) -> String { "\(stoppedAfterRoute) (\(error))." }
+    private static let stoppedAfterRoute = "Audio stopped after the route change"
 
     private static let pausedText = "Paused for a call or Siri."
     private static let listeningText = "Listening again."
@@ -131,7 +132,9 @@ public enum LocalNotice: Equatable, Sendable {
         case .mediaServicesReset:
             return ("Audio was reset by iOS.", "Reconnect to start listening again.")
         case let .audioStopped(why):
-            return (why, "Tap the orb to start listening again.")
+            // What the system said stays in the record (`text`), not on the screen.
+            let plain = why.hasPrefix(Self.stoppedAfterRoute + " (") ? Self.stoppedAfterRoute + "." : why
+            return (plain, "Tap the orb to start listening again.")
         case .voiceOff:
             return ("Voice is off on your computer.", "You can still see your agents and answer them.")
         case let .voiceClosed(reason):

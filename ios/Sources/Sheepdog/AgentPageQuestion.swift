@@ -43,6 +43,7 @@ struct AgentPageQuestion: View {
         .modifier(OwnWordsAt(place: place, block: block))
         // Without a connection it can only be read. In the first seconds of an outage it is as always.
         .transformEnvironment(\.answersWait) { if inputs.offline != nil { $0 = true } }
+        .environment(\.cardIsKept, inputs.offline != nil)
         .chatColumn()
         .padding(.horizontal, 12)
         .padding(.top, Self.gap)
