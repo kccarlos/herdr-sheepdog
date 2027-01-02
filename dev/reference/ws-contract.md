@@ -2716,8 +2716,8 @@ send it back:
 - `new_folder` stands instead of `folder`. The daemon makes exactly that folder, or uses it when it is there, empty and
   without an open project, and then makes the project. Refusals are those of a project: `folder` (409) for a place or a
   name that cannot be, `folder_exists` (409) when something else is there.
-- When the project is refused, the folder is removed if this request made it, it is empty and no agent was to start in it
-  (`start_failed`). A refusal with `"folder"` names a folder that is there all the same: after `start_failed` send that as `folder`.
+- When the project is refused, the folder is removed if this request made it (that very folder, not one that took its name), it is empty,
+  no other request makes a project in it, and no agent was to start in it (`start_failed`). A refusal with `"folder"` names a folder that is there all the same: after `start_failed` send that as `folder`.
 - The same request after a restart of the daemon is `folder_taken` with the project's `folder`, not a second project.
 - No `git init`: without a commit a thread that writes could not begin a branch, and would be refused. Without git it works in the folder.
 

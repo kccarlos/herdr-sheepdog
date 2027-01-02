@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"unicode"
 	"unicode/utf8"
 
@@ -31,7 +32,9 @@ const (
 	newFolderNumbers = 99 // "garden 2" to "garden 99"
 )
 
-var errNoName = &folderError{http.StatusBadRequest, "bad_name", "a folder cannot be called that: the name needs a letter or a digit"}
+var (
+	errNoName = &folderError{http.StatusBadRequest, "bad_name", "a folder cannot be called that: the name needs a letter or a digit"}
+)
 
 // cleanFolderName makes a project's name one that a folder can have, in any
 // script: one component, and no first character that hides it or that a command
@@ -203,31 +206,78 @@ type newFolder struct {
 // projectFolder is the folder of a project that asked for a new one.
 type projectFolder struct {
 	path, root string
-	made       bool // by this request; else it was there, unused
+	made       *os.File // the folder that this request made; nil: it was there, unused
+}
+
+// foldersInUse counts the requests that make a project in a folder now, by its
+// path. mu also covers the making and the removing of a new folder, so that none
+// goes from under a request that has just found it.
+type foldersInUse struct {
+	mu sync.Mutex
+	n  map[string]int
+}
+
+func (u *foldersInUse) addLocked(path string) {
+	if u.n == nil {
+		u.n = map[string]int{}
+	}
+	u.n[path]++
+}
+
+// use counts path until done.
+func (u *foldersInUse) use(path string) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.addLocked(path)
+}
+
+func (u *foldersInUse) done(path string) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	if u.n[path]--; u.n[path] <= 0 {
+		delete(u.n, path)
+	}
 }
 
 // makeProjectFolder makes the folder that the person was shown, or refuses. It
-// never takes another name by itself.
+// never takes another name by itself. Without an error the folder counts as in
+// use, and freeProjectFolder ends that.
 func (s *Server) makeProjectFolder(in newFolder) (projectFolder, error) {
 	if in.Name == "" || cleanFolderName(in.Name) != in.Name {
 		return projectFolder{}, folderRefusal(errBadName, "")
 	}
+	s.projectFolders.mu.Lock()
+	defer s.projectFolders.mu.Unlock()
 	of, err := s.makeFolder(in.Parent, in.Name)
 	if of == nil {
 		return projectFolder{}, folderRefusal(err, "")
 	}
-	out := projectFolder{path: filepath.Join(of.real, in.Name), root: of.root, made: err == nil}
+	out := projectFolder{path: filepath.Join(of.real, in.Name), root: of.root}
 	// It is there: left by a start that was cut off, or the project is there
 	// already and this is a second try. The engine says so then.
 	if errors.Is(err, errExists) {
 		if taken := s.openProjectFolders(); taken[out.path] || unusedFolder(out.path, taken) {
+			s.projectFolders.addLocked(out.path)
 			return out, nil
 		}
 	}
 	if err != nil {
 		return projectFolder{}, folderRefusal(err, out.path)
 	}
+	// Held open, so that its number on the disk is given to no other folder.
+	// Without it the folder is never removed.
+	if rel, err := filepath.Rel(of.root, out.path); err == nil {
+		out.made, _ = openInRoot(of.root, rel)
+	}
+	s.projectFolders.addLocked(out.path)
 	return out, nil
+}
+
+func (s *Server) freeProjectFolder(f projectFolder) {
+	if f.made != nil {
+		_ = f.made.Close()
+	}
+	s.projectFolders.done(f.path)
 }
 
 // folderRefusal is a refusal of the picker as one of a project.
@@ -254,21 +304,25 @@ func (e *folderLeft) Error() string { return e.err.Error() }
 func (e *folderLeft) Unwrap() error { return e.err }
 
 // dropProjectFolder takes the folder away again when this request made it, it is
-// still empty and nothing was started in it. Otherwise it stays, and the refusal
+// still empty, nothing was started in it and no other request uses it. Otherwise it stays, and the refusal
 // names it, so that the next try can use it.
 func (s *Server) dropProjectFolder(f projectFolder, err error) error {
 	var ref *factory.Refusal
+	s.projectFolders.mu.Lock()
+	defer s.projectFolders.mu.Unlock()
 	// After a failed start its terminal may still be closing there.
-	if f.made && errors.As(err, &ref) && ref.Code != projects.CodeStartFailed && !s.openProjectFolders()[f.path] && removeEmptyFolder(f.root, f.path) == nil {
+	if f.made != nil && errors.As(err, &ref) && ref.Code != projects.CodeStartFailed && s.projectFolders.n[f.path] == 1 &&
+		!s.openProjectFolders()[f.path] && removeEmptyFolder(f.root, f.path, f.made) == nil {
 		s.log.Log(logSource, "web.folder_removed", "", nil)
 		return err
 	}
 	return &folderLeft{f.path, err}
 }
 
-// removeEmptyFolder removes path below root. The system refuses it for a folder
-// that holds anything and for a file, also when that came just now.
-func removeEmptyFolder(root, path string) error {
+// removeEmptyFolder removes path below root when it is still the folder made, not
+// another one that took its name. The system refuses it for a folder that holds
+// anything and for a file, also when that came just now.
+func removeEmptyFolder(root, path string, made *os.File) error {
 	rel, err := filepath.Rel(root, path)
 	if err != nil {
 		return err
@@ -278,5 +332,15 @@ func removeEmptyFolder(root, path string) error {
 		return err
 	}
 	defer func() { _ = parent.Close() }()
+	var was, is unix.Stat_t
+	if err := unix.Fstat(int(made.Fd()), &was); err != nil {
+		return err
+	}
+	if err := unix.Fstatat(int(parent.Fd()), filepath.Base(rel), &is, unix.AT_SYMLINK_NOFOLLOW); err != nil {
+		return err
+	}
+	if was.Dev != is.Dev || was.Ino != is.Ino {
+		return errors.New("another folder has its name now")
+	}
 	return unix.Unlinkat(int(parent.Fd()), filepath.Base(rel), unix.AT_REMOVEDIR)
 }

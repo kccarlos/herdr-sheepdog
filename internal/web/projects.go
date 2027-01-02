@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -148,7 +149,12 @@ func (s *Server) handleProjectCreate(w http.ResponseWriter, r *http.Request, api
 			s.projectDone(w, dev, "", "create", 0, nil, err)
 			return
 		}
+		defer s.freeProjectFolder(made)
 		in.Folder = made.path
+	} else {
+		path := filepath.Clean(expandHome(in.Folder)) // as text: the engine checks it before the disk is touched
+		s.projectFolders.use(path)
+		defer s.projectFolders.done(path)
 	}
 	head, err := api.Create(ctx, dev, in.Create)
 	if err != nil && in.NewFolder != nil {

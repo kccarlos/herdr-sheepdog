@@ -406,6 +406,8 @@ type Server struct {
 	funnel funnelCache
 	// idem keeps the replies to POSTs sent with an Idempotency-Key.
 	idem *idemStore
+	// projectFolders are in use by a request that makes a project.
+	projectFolders foldersInUse
 
 	mu sync.Mutex
 	ln net.Listener

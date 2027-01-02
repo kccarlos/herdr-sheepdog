@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/factory"
@@ -331,5 +332,74 @@ func TestNewFolderRemovalStaysInRoot(t *testing.T) {
 	}
 	if code, body := f.makeIn(filepath.Join(root, "in"), "x", ""); code != http.StatusConflict || !exists(filepath.Join(outside, "x")) {
 		t.Errorf("= %d %v, and a folder outside was removed", code, body)
+	}
+}
+
+// Guards against removing a folder that only has the name of the one this
+// request made: the person's own, put there while the project was refused.
+func TestNewFolderRemovalOnlyOfItsOwn(t *testing.T) {
+	for name, swap := range map[string]func(t *testing.T, root, path string){
+		"the folder was replaced": func(t *testing.T, root, path string) {
+			if err := os.Remove(path); err != nil {
+				t.Error(err)
+			}
+			mkdirs(t, root, "in/x")
+		},
+		"the place leads to another one": func(t *testing.T, root, _ string) {
+			mkdirs(t, root, "theirs/x")
+			if err := os.Rename(filepath.Join(root, "in"), filepath.Join(root, "moved")); err != nil {
+				t.Error(err)
+			}
+			symlinkT(t, "theirs", filepath.Join(root, "in"))
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, m, root := newFolderFixture(t)
+			mkdirs(t, root, "in")
+			path := filepath.Join(root, "in", "x")
+			m.create = func(projects.Create) (projects.Head, error) {
+				swap(t, root, path)
+				return projects.Head{}, &factory.Refusal{Code: projects.CodeTooManyProjects, Why: "No."}
+			}
+			if code, body := f.makeIn(filepath.Join(root, "in"), "x", ""); code != http.StatusConflict || !exists(path) {
+				t.Errorf("= %d %v, and a folder that this request did not make was removed", code, body)
+			}
+		})
+	}
+}
+
+// Guards against a refused request that takes the folder from under another one
+// that is making its project there at that moment.
+func TestNewFolderOfTwoRequests(t *testing.T) {
+	for name, second := range map[string]string{
+		"both ask for a new one": `{"new_folder":{"parent":"ROOT","name":"x"}}`,
+		"one names the folder":   `{"folder":"ROOT/x"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			f, m, root := newFolderFixture(t)
+			path := filepath.Join(root, "x")
+			inFirst, inSecond, firstDone := make(chan struct{}), make(chan struct{}), make(chan struct{})
+			var calls atomic.Int32
+			m.create = func(in projects.Create) (projects.Head, error) {
+				if calls.Add(1) == 1 {
+					close(inFirst)
+					<-inSecond
+					return projects.Head{}, &factory.Refusal{Code: projects.CodeNotKind, Why: "No."}
+				}
+				close(inSecond)
+				<-firstDone
+				return projects.Head{ID: "p2", Folder: in.Folder}, nil
+			}
+			go func() {
+				defer close(firstDone)
+				if code, body := f.makeIn(root, "x", ""); code != projects.Status[projects.CodeNotKind] {
+					t.Errorf("first = %d %v", code, body)
+				}
+			}()
+			<-inFirst
+			if code, body := f.call("POST", "/api/projects", strings.ReplaceAll(second, "ROOT", root)); code != http.StatusCreated || !exists(path) {
+				t.Errorf("second = %d %v, its folder is there: %v", code, body, exists(path))
+			}
+		})
 	}
 }
