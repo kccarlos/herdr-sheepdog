@@ -26,7 +26,8 @@ struct ProjectSignView: View {
                 ring(Theme.line, 15, 2.6)
                 TurningArc(unit: unit)
             case .starting:
-                ring(Theme.line, 15, 2.6)
+                // Alone it has to be seen: darker than the track under an arc.
+                ring(Theme.outline, 15, 2.6)
             case .lead:
                 mark(Self.bubble, Theme.muted, 1.6)
             case .pause:

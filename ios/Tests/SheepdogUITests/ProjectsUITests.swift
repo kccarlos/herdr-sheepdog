@@ -395,6 +395,14 @@ final class SuggestedThreadsUITests: UITestCase {
         defer { daemon.stub.stop() }
         let app = try daemon.launch()
         openProject(app)
+        if !isPad {
+            // Under the open list of threads the chat's rows took VoiceOver's touch.
+            XCTAssertTrue(app.buttons["project.live.t4"].waitForExistence(timeout: 15))
+            tapWhenTappable(app.buttons["project.status"].firstMatch, "the line")
+            XCTAssertTrue(app.buttons["project.thread.t4"].firstMatch.waitUntilTappable(timeout: 10), "a row of the list is the one under the finger")
+            XCTAssertFalse(app.buttons["project.live.t4"].exists)
+            tapWhenTappable(app.buttons["project.status"].firstMatch, "the line again")
+        }
         let next = app.buttons["project.ask.next"].firstMatch
         let asker = app.buttons.matching(NSPredicate(format: "label == 'Open the thread New header'")).firstMatch
         // The lead's own question is older, and stands first.
