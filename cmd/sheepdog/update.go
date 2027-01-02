@@ -37,9 +37,19 @@ type installMethod struct {
 	Path string
 }
 
+// programRoot is the directory the program at exe belongs to: the one above its
+// bin/, or its own when that is a checkout (go build ./cmd/sheepdog there).
+func programRoot(exe string) string {
+	dir := filepath.Dir(exe)
+	if fileExists(filepath.Join(dir, "herdr-plugin.toml")) && fileExists(filepath.Join(dir, "go.mod")) {
+		return dir
+	}
+	return filepath.Dir(dir)
+}
+
 // detectInstall classifies exe: a herdr plugin's bin/sheepdog (the
 // plugin directory has herdr-plugin.toml), a Homebrew Cellar binary, a
-// build in a source checkout (bin/ next to go.mod), or a plain binary.
+// build in a source checkout (programRoot), or a plain binary.
 // herdr's plugin install directory is not verified yet: a checkout with
 // both files outside a herdr/plugins path is reported as "source", whose
 // upgrade steps cover both cases.
@@ -47,12 +57,11 @@ func detectInstall(exe string) installMethod {
 	if p, err := filepath.EvalSymlinks(exe); err == nil {
 		exe = p
 	}
-	dir := filepath.Dir(exe)
-	parent := filepath.Dir(dir)
+	root := programRoot(exe)
 	switch {
-	case fileExists(filepath.Join(parent, "herdr-plugin.toml")) && fileExists(filepath.Join(parent, "go.mod")) && !strings.Contains(parent, "herdr"+string(filepath.Separator)+"plugins"):
+	case fileExists(filepath.Join(root, "herdr-plugin.toml")) && fileExists(filepath.Join(root, "go.mod")) && !strings.Contains(root, "herdr"+string(filepath.Separator)+"plugins"):
 		return installMethod{Kind: "source", Path: exe}
-	case fileExists(filepath.Join(parent, "herdr-plugin.toml")):
+	case fileExists(filepath.Join(root, "herdr-plugin.toml")):
 		return installMethod{Kind: "herdr plugin", Path: exe}
 	case strings.Contains(exe, "/Cellar/"):
 		return installMethod{Kind: "homebrew", Path: exe}
@@ -70,7 +79,7 @@ func upgradeSteps(m installMethod) []string {
 	if m.Kind == "source" {
 		// A checkout with herdr-plugin.toml may also be what herdr
 		// installed or linked as the plugin: give both ways.
-		root := filepath.Dir(filepath.Dir(m.Path))
+		root := programRoot(m.Path)
 		return []string{"git -C " + root + " pull && make -C " + root + " build   (a checkout you cloned)", "herdr plugin update kccarlos.sheepdog   (if herdr installed it)"}
 	}
 	return []string{upgradeCommand(m)}
@@ -111,7 +120,7 @@ func upgradeCommand(m installMethod) string {
 	case "homebrew":
 		return "brew upgrade kccarlos/tap/sheepdog" // Homebrew 6 refuses the short name of an untrusted tap
 	case "source":
-		root := filepath.Dir(filepath.Dir(m.Path))
+		root := programRoot(m.Path)
 		return "git -C " + root + " pull && make -C " + root + " build"
 	}
 	command := "curl -fsSL " + installScriptURL + " | sh"
@@ -160,7 +169,7 @@ func runUpdate(ctx context.Context, args []string, stdout, stderr io.Writer) int
 	}
 	rememberRelease(r)
 	latest, okL := update.Semver(r.TagName)
-	cur, okC := update.Semver(version)
+	cur, okC := update.Base(version)
 	switch {
 	case !okC:
 		fprintf(stdout, "The latest release is %s; this is a development build (%s), which cannot be compared.\n", r.TagName, version)
@@ -215,7 +224,7 @@ func showUpdate(ctx context.Context, o style.Out, m installMethod, stdout, stder
 	}
 	rememberRelease(r)
 	latest, okL := update.Semver(r.TagName)
-	cur, okC := update.Semver(version)
+	cur, okC := update.Base(version)
 	switch {
 	case !okC:
 		o.Title("This is a development build")
