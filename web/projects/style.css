@@ -40,7 +40,7 @@ svg.g-right, svg.g-down { width: 13px; height: 13px; stroke-width: 2.4; color: v
 :is(.pill, .act, .opt):disabled { opacity: .45; }
 
 /* ---------- the three places */
-.site { position: static; flex: none; flex-wrap: nowrap; gap: 10px; min-height: 56px; padding: 0 20px; background: none; }
+.site { position: static; flex: none; gap: 0 10px; min-height: 56px; padding: 0 20px; background: none; }
 .site .logo { width: 28px; height: 28px; }
 .site .wordmark, .site .page-name { font-family: var(--font-display); font-size: 1.1875rem; line-height: 1; }
 .site nav { display: flex; gap: 10px; margin-left: auto; }
@@ -81,7 +81,7 @@ svg.g-right, svg.g-down { width: 13px; height: 13px; stroke-width: 2.4; color: v
 
 /* ---------- a project */
 .page { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.phead { position: relative; z-index: 4; flex: none; display: grid; grid-template: "back title menu" 52px "line line line" minmax(44px, auto) / auto minmax(0, 1fr) auto; align-items: center; padding: 0 4px; border-bottom: 1px solid var(--line); background: var(--bg); }
+.phead { position: relative; z-index: 4; flex: none; display: grid; grid-template: "back title menu" minmax(52px, auto) "line line line" minmax(44px, auto) / auto minmax(0, 1fr) auto; align-items: center; padding: 0 4px; border-bottom: 1px solid var(--line); background: var(--bg); }
 #title { grid-area: title; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font: 600 1.0625rem/1.375rem var(--font-ui); text-align: center; overflow-wrap: anywhere; outline: 0; }
 #to-list { grid-area: back; }
 #menu { grid-area: menu; }
@@ -218,6 +218,8 @@ details.quiet { display: block; }
 .ask .h .sign { width: 16px; height: 16px; }
 .ask .h time { margin-left: auto; }
 .ask .who { display: flex; align-items: center; gap: 4px; min-height: 44px; margin-block: -13px; }
+.ask :is(.who, .who b) { min-width: 0; } /* a long name is cut, not the words beside it */
+.ask .who .mu { flex: none; }
 .ask .ib { margin: -13px -10px -13px 0; }
 .ask .ib svg { width: 16px; height: 16px; }
 .ask .pg { margin: -13px -10px; color: var(--muted); }
@@ -297,10 +299,10 @@ details.quiet { display: block; }
 
 /* ---------- a new project */
 .new { position: relative; flex: 1; overflow-y: auto; padding: 16px 20px calc(24px + env(safe-area-inset-bottom)); }
-.newbar { display: flex; align-items: center; height: 52px; margin: -16px -8px 0; }
+.newbar { display: flex; align-items: center; min-height: 52px; margin: -16px -8px 0; }
 .alone .newbar { display: none; }
 .newbar p { flex: 1; margin-right: 84px; font-weight: 600; text-align: center; }
-.newbar .act { width: 84px; padding: 0 8px; font-size: 1.0625rem; font-weight: 400; }
+.newbar .act { flex: none; min-width: 84px; padding: 0 8px; font-size: 1.0625rem; font-weight: 400; }
 .new-in { display: flex; flex-direction: column; gap: 12px; }
 #new-title { font-size: 1.5rem; line-height: 1.875rem; }
 .lede { margin-top: -6px; }
@@ -424,7 +426,7 @@ details.quiet { display: block; }
   body:has(.pj:is([data-v=project], [data-v=new]):not([hidden], .alone)) > .site { display: none; }
 }
 @media (min-width: 600px) {
-  .phead { grid-template-rows: 52px 44px; padding: 0 12px 0 8px; }
+  .phead { grid-template-rows: minmax(52px, auto) minmax(44px, auto); padding: 0 12px 0 8px; }
   #title { text-align: left; padding-left: 4px; }
   .line { margin-left: -8px; margin-right: -12px; padding: 0 20px; }
   .drop { padding-inline: 20px; }
