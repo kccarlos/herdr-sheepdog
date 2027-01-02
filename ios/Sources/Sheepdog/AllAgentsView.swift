@@ -384,7 +384,7 @@ struct AllAgentsView: View {
                                            ui.detail = .factoryProject(computerID: ownerID, projectID: headItem.id)
                                            ui.detailPath = NavigationPath()
                                        })
-                                       .keepsHeight("head.\(headItem.id)", grows: true)
+                                       .keepsHeight("head.\(computer?.id ?? "").\(headItem.id)", grows: true)
                 case let .agent(agent):
                     let key = RowMoves.key(agent.paneID, computer?.id)
                     let row = hold.row(agent, on: computer?.id)

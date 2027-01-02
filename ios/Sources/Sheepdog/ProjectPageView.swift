@@ -171,6 +171,7 @@ struct ProjectPageView: View {
             .frame(maxWidth: 708)
             .frame(maxWidth: .infinity)
             .padding(.top, 8)
+            .layoutPriority(1)
         }
         .frame(maxWidth: .infinity)
     }
@@ -211,6 +212,8 @@ struct ProjectPageView: View {
     private struct OverField: ViewModifier {
         func body(content: Content) -> some View {
             content
+                // It must leave room for the words it is about.
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                 .padding(.horizontal, 16)
                 .padding(.top, 10)
                 .overlay(alignment: .top) { Rectangle().fill(Theme.line).frame(height: 1) }

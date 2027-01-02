@@ -320,7 +320,7 @@ struct IPadSidebar: View {
                     .accessibilityLabel(computer.factorySectionAccessibilityLabel ?? "Factory projects")
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("sidebar.factorySection")
-                    ForEach(computer.factoryProjects) {
+                    ForEach(computer.factoryProjects, id: \.[in: computer.id]) {
                         factoryRow($0, computerID: computer.id)
                     }
                 }

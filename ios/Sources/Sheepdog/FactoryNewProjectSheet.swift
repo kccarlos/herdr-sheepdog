@@ -26,7 +26,7 @@ struct FactoryNewProjectSheet: View {
     /// The goal field's place in the form, for `showBelowGoal`.
     private static let goalAnchor = "factoryNewProject.goalAnchor"
 
-    /// The iPad's sheet is short: what Start costs must show under it without a scroll.
+    /// The iPad's sheet is short.
     private var isTight: Bool { UIDevice.current.userInterfaceIdiom == .pad && !dynamicTypeSize.isAccessibilitySize }
 
     private var computer: ComputerModel? { computerID.flatMap { model.fleet.model($0) } }
@@ -57,7 +57,6 @@ struct FactoryNewProjectSheet: View {
                         Text(FactoryNewProjectForm.intro).font(.subheadline).foregroundStyle(Theme.muted)
                     }
                     VStack(alignment: .leading, spacing: 8) {
-                        SheetLabel("Where")
                         StartComputerRow(sheet: .factory, chosen: $computerID, isLocked: starting)
                         if unavailable { unavailableCard } else if computerID != nil { folderSection }
                     }
@@ -73,24 +72,18 @@ struct FactoryNewProjectSheet: View {
                             .accessibilityIdentifier("factoryNewProject.goal")
                             .id(Self.goalAnchor)
                         problemsCard
-                        if let actionError {
-                            Text(actionError).font(.footnote.weight(.semibold)).foregroundStyle(Theme.danger)
-                        }
-                        Button(starting ? "Starting…" : "Start", action: start)
-                            .buttonStyle(StartButtonStyle(isBusy: starting)).disabled(!canStart)
-                            .accessibilityHint(form.canStart ? "" : form.startHint)
-                            .accessibilityIdentifier("factoryNewProject.start")
-                        // Why it is off while the computer is away stands at the computer.
-                        if isUsable {
-                            Text(checking && form.canStart ? "Checking the folder…" : form.startHint)
-                                .font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center).frame(maxWidth: .infinity)
-                        }
+                        // The largest text needs the whole page.
+                        if dynamicTypeSize.isAccessibilitySize { startArea }
                     }
                 }
                 .frame(maxWidth: 660, alignment: .leading).padding(.horizontal, 20).padding(.vertical, 16)
             }
             .scrollPosition($scroll)
-            .scrollDismissesKeyboard(.interactively).sheetPaper()
+            .scrollDismissesKeyboard(.interactively)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if !dynamicTypeSize.isAccessibilitySize, !unavailable { SheetFoot { startArea } }
+            }
+            .sheetPaper()
             // The keyboard covers what is below the goal: the checks that fail, Start and its hint.
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
                 showBelowGoal()
@@ -124,6 +117,24 @@ struct FactoryNewProjectSheet: View {
             if !unavailable, isUsable, let folder = form.folderToCheck, checks[folder] == nil {
                 await check(folder)
             }
+        }
+    }
+
+    /// Start and what it costs, in view without a scroll.
+    @ViewBuilder private var startArea: some View {
+        if let actionError {
+            Text(actionError).font(.footnote.weight(.semibold)).foregroundStyle(Theme.danger)
+                .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        Button(starting ? "Starting…" : "Start", action: start)
+            .buttonStyle(StartButtonStyle(isBusy: starting)).disabled(!canStart)
+            .accessibilityHint(form.canStart ? "" : form.startHint)
+            .accessibilityIdentifier("factoryNewProject.start")
+        // Why it is off while the computer is away stands at the computer.
+        if isUsable {
+            Text(checking && form.canStart ? "Checking the folder…" : form.startHint)
+                .font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity)
         }
     }
 

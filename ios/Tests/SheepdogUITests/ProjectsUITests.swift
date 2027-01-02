@@ -19,11 +19,15 @@ final class ProjectDaemon {
     private let chat: [[String: Any]]
     private let started: [String: Any]
     private let empty: [String: Any]
+    /// Where it makes new folders; nil as a Sheepdog up to 0.2.42.
+    private let newFolders: [String]?
     let name: String
 
     /// `refusals`: so many starts are refused first, because another project works in the folder.
     /// `goalIsOptional`: false as a Sheepdog up to 0.2.40.
-    init(_ stage: Stage, name: String = "Work Mac", refusals: Int = 0, failedStarts: Int = 0, goalIsOptional: Bool = true, folder: String = "garden") throws {
+    init(_ stage: Stage, name: String = "Work Mac", refusals: Int = 0, failedStarts: Int = 0, goalIsOptional: Bool = true, folder: String = "garden",
+         newFolders: [String]? = nil) throws {
+        self.newFolders = newFolders
         (self.name, self.refusals, self.failedStarts) = (name, refusals, failedStarts)
         empty = try Self.view(.empty)
         started = try Self.view(.starting)
@@ -39,7 +43,7 @@ final class ProjectDaemon {
         view = stage == .none ? started : try Self.view(stage)
         let question = #"{"id":"act-12","pane_id":"w6:p1","kind":"answer_prompt","agent":"claude-3","summary":"Claude wants to run: npm install swiper","created_at":"\#(Self.now)","options":[{"index":1,"label":"Yes"},{"index":2,"label":"No"}]}"#
         stub = try StubDaemon(.computer(name: name, agents: stage == .none || stage == .empty ? "[]" : Self.agents, questions: stage == .permission ? "[\(question)]" : "[]"))
-        stub.helloFeatures = ["projects", "folders", "agent-actions"] + (goalIsOptional ? ["project-goal-optional", "new-agent-attachments"] : [])
+        stub.helloFeatures = ["projects", "folders", "agent-actions"] + (goalIsOptional ? ["project-goal-optional", "new-agent-attachments"] : []) + (newFolders == nil ? [] : ["project-new-folder"])
         stub.spacesJSON = #"{"spaces":[],"folders":[{"name":"\#(folder)","path":"/Users/me/\#(folder)","git":true}],"kinds":[{"kind":"claude","name":"Claude Code"},{"kind":"codex","name":"Codex"}],"worktrees":true,"needs_access":[]}"#
         stub.projectsState = { [unowned self] in lock.withLock { exists ? "[\(Self.json(view))]" : "[]" } }
         stub.projectsHandler = { [unowned self] method, path, body in lock.withLock { answer(method, path, body) } }
@@ -58,6 +62,14 @@ final class ProjectDaemon {
     private func answer(_ method: String, _ path: String, _ body: String) -> (Int, String) {
         let clean = String(path.prefix { $0 != "?" })
         if method == "POST" { bodies.append((clean, body)) }
+        if clean == "/api/folders/new", let newFolders {
+            let asked = URLComponents(string: path)?.queryItems ?? []
+            let name = asked.first { $0.name == "name" }?.value, parent = asked.first { $0.name == "parent" }?.value ?? newFolders[0]
+            guard let name else {
+                return (200, Self.json(["parents": newFolders.map { ["path": $0, "display": $0.replacingOccurrences(of: "/Users/me", with: "~")] }, "parent": parent]))
+            }
+            return (200, Self.json(["parent": parent, "name": name, "path": "\(parent)/\(name)", "display": "x"]))
+        }
         if clean == "/api/folders" {
             guard path.contains("path=") else {
                 return (200, #"{"roots":[{"name":"garden","path":"/Users/me/garden","display":"~/garden"}],"shell":true,"needs_access":[]}"#)

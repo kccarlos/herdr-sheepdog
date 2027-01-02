@@ -8,13 +8,22 @@ struct ProjectFolderPage: View {
     let folders: ProjectFolders?
     let computerName: String
     let failure: String?
+    /// Nil on a computer that cannot make a folder.
+    var new: ProjectNewFolder?
+    var projectName = ""
     let choose: (ProjectFolders.Folder) -> Void
+    var chooseNew: () -> Void = {}
+    /// It makes the new folder there.
+    var choosePlace: (ProjectNewFolder.Place) -> Void = { _ in }
+    var browsePlaces: () -> Void = {}
     let browse: () -> Void
     let tryAgain: () -> Void
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
+                ComputerLine(computerName)
+                if let new { SheetCard { newFolder(new) }.padding(.bottom, 12) }
                 if let folders {
                     if !folders.free.isEmpty {
                         SheetLabel("Free")
@@ -44,30 +53,31 @@ struct ProjectFolderPage: View {
         }
         .sheetPaper()
         .navigationTitle("Folder")
-        .navigationSubtitle(computerName)
+        .computerUnderTitle(computerName)
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("projectFolders")
     }
 
+    @ViewBuilder
+    private func newFolder(_ new: ProjectNewFolder) -> some View {
+        Button(action: chooseNew) {
+            FolderRow(symbol: "folder.badge.plus", name: "New folder",
+                      detail: new.folder(projectName)?.display ?? "With the project's name, in \(new.place.display)", isPlain: true)
+        }
+        .buttonStyle(UndimmedButtonStyle())
+        .accessibilityIdentifier("projectFolders.new")
+        FolderRow.divider
+        ChoiceRow(title: "Make it in", options: new.places.map { .init(value: $0.path, name: $0.display) } + [.init(value: "", name: "Browse folders…")],
+                  chosen: Binding(get: { new.place.path }, set: { path in
+                      if let place = new.places.first(where: { $0.path == path }) { choosePlace(place) } else { browsePlaces() }
+                  }), identifier: "projectFolders.place")
+    }
+
     private func rows(_ folders: [ProjectFolders.Folder]) -> some View {
         ForEach(folders) { folder in
-            if folder.id != folders.first?.id { Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 46) }
-            Button { choose(folder) } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "folder").dynamicTypeSize(...DynamicTypeSize.xxxLarge).foregroundStyle(folder.isTaken ? Theme.muted : Theme.ink).frame(minWidth: 20)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(folder.name).font(.body.weight(folder.isTaken ? .regular : .semibold)).foregroundStyle(folder.isTaken ? Theme.muted : Theme.ink)
-                        Text(folder.detail).font(.footnote).foregroundStyle(Theme.muted)
-                    }
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .frame(minHeight: 56)
-                .contentShape(Rectangle())
-            }
+            if folder.id != folders.first?.id { FolderRow.divider }
+            Button { choose(folder) } label: { FolderRow(name: folder.name, detail: folder.detail, isOff: folder.isTaken) }
             .buttonStyle(UndimmedButtonStyle())
             .disabled(folder.isTaken)
             .accessibilityElement(children: .combine)

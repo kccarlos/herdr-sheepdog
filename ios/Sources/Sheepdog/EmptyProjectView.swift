@@ -64,6 +64,7 @@ struct EmptyProjectView: View {
                 .padding(.vertical, 8)
                 .frame(maxWidth: isLarge ? .infinity : nil, minHeight: 44, alignment: .leading)
                 .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Theme.fill))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Theme.line))
                 .contentShape(Rectangle())
             }
             .buttonStyle(UndimmedButtonStyle())

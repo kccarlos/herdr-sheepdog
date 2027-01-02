@@ -138,6 +138,35 @@ final class NewSheetsUITests: UITestCase {
         XCTAssertEqual(daemon.posted("/say").count, 3, "one for each tap")
     }
 
+    /// Catches a name that is not enough, a project that lands in another folder than the sheet shows, and a place that is not kept.
+    // ui-only: what the row shows while a name is typed, the pushed page with its menu, and the request that leaves.
+    func testANameIsEnoughForAProject() throws {
+        let daemon = try ProjectDaemon(.none, newFolders: ["/Users/me/code", "/Users/me/sites"])
+        defer { daemon.stub.stop() }
+        let app = try launch([daemon])
+        showAgentsPane(app)
+        tapMenuItem(app, menu: "toolbar.new", item: "new.project", until: any(app, "newProject.sheet"))
+        typeWhenFocused(any(app, "newProject.name"), "Pricing")
+        let folder = app.buttons["newProject.folder"].firstMatch, create = app.buttons["newProject.start"].firstMatch
+        func shows(_ label: String) {
+            let told = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", label), object: folder)
+            XCTAssertEqual(XCTWaiter().wait(for: [told], timeout: 10), .completed, folder.label)
+        }
+        shows("New folder Pricing, ~/code/Pricing")
+        tapWhenTappable(folder, "the new folder")
+        tapMenuItem(app, menu: "projectFolders.place", item: "projectFolders.place./Users/me/sites", until: folder)
+        shows("New folder Pricing, ~/sites/Pricing")
+        XCTAssertEqual(any(app, "newProject.newFolder").label, "Sheepdog makes the folder ~/sites/Pricing.")
+        tapWhenTappable(create, "Create")
+        XCTAssertTrue(any(app, "project.page.p3k9").waitForExistence(timeout: 15), "Create opens the project")
+        let sent = daemon.posted("/api/projects")
+        XCTAssertEqual(sent.count, 1)
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(sent[0].utf8)) as? [String: Any])
+        XCTAssertEqual(body["new_folder"] as? [String: String], ["parent": "/Users/me/sites", "name": "Pricing"])
+        XCTAssertNil(body["folder"])
+        XCTAssertEqual(body["name"] as? String, "Pricing")
+    }
+
     /// Catches a first message that is called "not started" and waits in the field, though only its answer was lost.
     // ui-only: the page goes on with the conversation, and the field stays empty.
     func testAFirstMessageWhoseAnswerIsLost() throws {

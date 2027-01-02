@@ -82,12 +82,15 @@ private struct SignLines: Shape {
 struct ProjectTextButton: View {
     let title: String
     var color = Theme.primaryText
+    /// Where a short word stands in its 44 points.
+    var alignment: Alignment = .leading
     let action: () -> Void
     @Environment(\.isEnabled) private var isEnabled
 
-    init(_ title: String, color: Color = Theme.primaryText, action: @escaping () -> Void) {
+    init(_ title: String, color: Color = Theme.primaryText, alignment: Alignment = .leading, action: @escaping () -> Void) {
         self.title = title
         self.color = color
+        self.alignment = alignment
         self.action = action
     }
 
@@ -97,7 +100,7 @@ struct ProjectTextButton: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(color)
                 .multilineTextAlignment(.leading)
-                .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                .frame(minWidth: 44, minHeight: 44, alignment: alignment)
                 .contentShape(Rectangle())
                 .opacity(isEnabled ? 1 : 0.45)
         }
