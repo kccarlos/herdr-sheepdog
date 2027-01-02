@@ -41,6 +41,8 @@ svg.g-right, svg.g-down { width: 13px; height: 13px; stroke-width: 2.4; color: v
 a.quiet, a.lr, .lmore > summary { position: relative; isolation: isolate; }
 /* Under a row that is pointed at, and the one whose thread is open: a little wider than the words. */
 :is(a.quiet, a.lr, .lmore > summary)::before { content: ""; position: absolute; z-index: -1; inset: 0 -10px; border-radius: 12px; }
+:is(a.quiet, a.lr, .lmore > summary):focus-visible { outline: 0; box-shadow: none; }
+:is(a.quiet, a.lr, .lmore > summary):focus-visible::before { outline: 3px solid var(--focus); outline-offset: -3px; }
 :is(a.quiet, a.lr)[aria-current]::before, .result[aria-current] { background: var(--chosen); }
 .sgr:has(> [aria-current]) { background: var(--code); }
 :is(a.quiet, a.lr, .result)[aria-current] { --muted: var(--muted-deep); } /* grey words on a tinted ground */
@@ -432,6 +434,7 @@ body:has(#call-else > #vc:not([hidden])) #detail-foot { padding-bottom: 12px; } 
 #tag-list:not([hidden]) { margin-top: 8px; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); animation: come var(--move); }
 #tag-list .file { min-height: 44px; margin: 0; padding: 8px 14px; border: 0; }
 #tag-list .file > svg:first-child { width: 1.0625rem; height: 1.0625rem; stroke-width: 1.7; }
+#tag-list .file:focus-visible { outline-offset: -3px; box-shadow: none; }
 #tag-list .file.mu { color: var(--muted); }
 #tag-list .file.mu > svg { color: inherit; }
 #tag-list + .part { margin-top: 16px; }
