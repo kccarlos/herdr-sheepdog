@@ -320,6 +320,8 @@ struct MarkdownBlocksView: View {
     @Environment(\.chatFiles) private var chatFiles
     /// In an agent's chat: what find marks (`ChatFindBar`).
     @Environment(\.chatFound) private var chatFound
+    /// In a project: the threads its lead names.
+    @Environment(\.chatNames) private var chatNames
 
     var body: some View {
         Group {
@@ -334,23 +336,24 @@ struct MarkdownBlocksView: View {
 
     private var items: some View {
         ForEach(blocks.indices, id: \.self) { index in
-            view(for: blocks[index], found: chatFound?.after(ChatFind.texts(Array(blocks[..<index]))))
+            view(for: blocks[index], found: chatFound?.after(ChatFind.texts(Array(blocks[..<index]))),
+                 names: chatNames?.after(ThreadLinks.count(of: blocks[..<index])))
         }
     }
 
-    private func inline(_ text: String, _ found: ChatFound?) -> Text {
+    private func inline(_ text: String, _ found: ChatFound?, _ names: ChatNames? = nil, isBold: Bool = false) -> Text {
         let out = MarkdownRenderer.inline(text, keepingPaths: keepsPathsWhole)
-        return Text(chatFiles.map { ChatFiles.linked(out, found: $0) } ?? out, finding: found)
+        return Text(chatFiles.map { ChatFiles.linked(out, found: $0) } ?? out, finding: found, names: names, source: text, isBold: isBold)
     }
 
     @ViewBuilder
-    private func view(for block: MarkdownRenderer.Block, found: ChatFound?) -> some View {
+    private func view(for block: MarkdownRenderer.Block, found: ChatFound?, names: ChatNames?) -> some View {
         switch block {
         case let .paragraph(text):
-            inline(text, found)
+            inline(text, found, names)
                 .fixedSize(horizontal: false, vertical: true)
         case let .heading(text):
-            inline(text, found)
+            inline(text, found, names, isBold: true)
                 .font(.headline)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 4)
@@ -362,7 +365,7 @@ struct MarkdownBlocksView: View {
                         Text(item.marker)
                             .monospacedDigit()
                             .foregroundStyle(Theme.muted)
-                        inline(item.text, found?.after(items.prefix(index).map { ChatFind.drawn($0.text) }))
+                        inline(item.text, found?.after(items.prefix(index).map { ChatFind.drawn($0.text) }), names?.after(index))
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(.leading, CGFloat(item.depth) * 18)
@@ -372,7 +375,7 @@ struct MarkdownBlocksView: View {
         case let .code(text):
             CodeBlockView(text: text, found: found)
         case let .table(table):
-            MarkdownTableView(table: table).environment(\.chatFound, found)
+            MarkdownTableView(table: table).environment(\.chatFound, found).environment(\.chatNames, names)
         case let .image(alt, source):
             if let image {
                 image(alt, source)
@@ -383,6 +386,7 @@ struct MarkdownBlocksView: View {
         case let .quote(blocks):
             MarkdownBlocksView(blocks: blocks, keepsPathsWhole: keepsPathsWhole, image: image)
                 .environment(\.chatFound, found)
+                .environment(\.chatNames, names)
                 .foregroundStyle(Theme.mutedOnFill) // code in it stands on `fill`
                 .padding(.leading, 14)
                 .overlay(alignment: .leading) {
@@ -419,9 +423,10 @@ struct MarkdownTableView: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.chatFiles) private var chatFiles
     @Environment(\.chatFound) private var chatFound
+    @Environment(\.chatNames) private var chatNames
 
-    /// `row`: -1 for the header.
-    private func inline(_ text: String, row: Int, column: Int) -> Text {
+    /// `row`: -1 for the header. `repeats`: the same cell stands further up.
+    private func inline(_ text: String, row: Int, column: Int, isBold: Bool = false, repeats: Bool = false) -> Text {
         let out = MarkdownRenderer.inline(text)
         var before: [String] = []
         if chatFound != nil {
@@ -429,7 +434,9 @@ struct MarkdownTableView: View {
             before += (row < 0 ? table.header : table.rows[row]).prefix(column)
         }
         let found = chatFound?.after(before.map(ChatFind.drawn))
-        return Text(chatFiles.map { ChatFiles.linked(out, found: $0) } ?? out, finding: found)
+        let cells = row < 0 ? 0 : table.header.count + table.rows.prefix(row).reduce(0) { $0 + $1.count }
+        return Text(chatFiles.map { ChatFiles.linked(out, found: $0) } ?? out, finding: found,
+                    names: repeats ? nil : chatNames?.after(cells + column), source: text, isBold: isBold)
     }
 
     var body: some View {
@@ -467,7 +474,7 @@ struct MarkdownTableView: View {
         Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
             GridRow {
                 ForEach(Array(table.header.enumerated()), id: \.offset) { column, title in
-                    inline(title, row: -1, column: column)
+                    inline(title, row: -1, column: column, isBold: true)
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(Theme.muted)
                         .fixedSize()
@@ -511,12 +518,12 @@ struct MarkdownTableView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(Array(row.enumerated()), id: \.offset) { column, value in
                         if column == 0 {
-                            inline(value.isEmpty ? "—" : value, row: index, column: column)
+                            inline(value.isEmpty ? "—" : value, row: index, column: column, isBold: true)
                                 .font(.subheadline.weight(.semibold))
                                 .fixedSize(horizontal: false, vertical: true)
                         } else if !value.isEmpty {
                             VStack(alignment: .leading, spacing: 1) {
-                                inline(column < table.header.count ? table.header[column] : "", row: -1, column: column)
+                                inline(column < table.header.count ? table.header[column] : "", row: -1, column: column, repeats: index > 0)
                                     .font(.caption.weight(.medium))
                                     .foregroundStyle(Theme.muted)
                                 inline(value, row: index, column: column)

@@ -54,6 +54,7 @@ struct AgentChatRowView: View {
                 .padding(.top, chat.gap(over: row.id) ?? 18)
         case let .prose(_, item, blocks, isFirst, isLast):
             prose(item, blocks, isLast: isLast)
+                .modifier(ChatNamesIn(item: item, piece: row.piece, chat: chat))
                 .environment(\.chatFound, chat.find.found(in: item, piece: row.piece))
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(isFirst ? "\(agent):" : "\(agent), continued:")
@@ -93,11 +94,15 @@ struct AgentChatRowView: View {
         .contentShape(Rectangle())
         .contextMenu { AgentChatMessageMenu(text: item.text ?? "", chat: chat) }
         .environment(\.chatFiles, chat.found)
-        // An agent wrote the links: only web pages and the files the computer found open, not the app's
-        // own links (`ChatFiles.linked` takes those off).
+        // An agent wrote the links: only web pages, the files the computer found and the threads of this
+        // project open, not the app's own links (`ChatFiles.linked` takes those off).
         .environment(\.openURL, OpenURLAction { url in
             if let file = ChatFiles.file(of: url) {
                 chat.openedFile = file
+                return .handled
+            }
+            if let thread = ThreadLinks.thread(of: url, in: chat.story?.detail.threads ?? []) {
+                chat.projectActions?.openThread(thread)
                 return .handled
             }
             return ["http", "https"].contains(url.scheme?.lowercased() ?? "") ? .systemAction : .discarded
@@ -153,6 +158,108 @@ struct AgentChatRowView: View {
     static func time(_ at: Date) -> String {
         let time = ConversationTimeline.defaultTimeFormatter.string(from: at)
         return Calendar.current.isDateInToday(at) ? time : "\(ConversationTimeline.dayTitle(at)), \(time)"
+    }
+}
+
+/// The names of threads in a text of the lead, with the sign and the state each has now.
+struct ChatNames: Equatable {
+    struct Look: Equatable {
+        /// With the gap to the name.
+        var sign: Image
+        /// So far its foot stands under the line of the text.
+        var drop: CGFloat
+        var state: String
+    }
+
+    var links: ThreadLinks
+    /// By the id of the thread.
+    var looks: [String: Look]
+    /// The number in the message of the text that is drawn.
+    var text = 0
+
+    func after(_ texts: Int) -> ChatNames {
+        var next = self
+        next.text += texts
+        return next
+    }
+}
+
+extension EnvironmentValues {
+    /// Only in the words of a project's lead.
+    @Entry var chatNames: ChatNames? = nil
+}
+
+/// Puts the names of a project's threads into the environment of a piece of its lead's message.
+private struct ChatNamesIn: ViewModifier {
+    let item: AgentChatItem
+    let piece: Int
+    let chat: AgentChatController
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.displayScale) private var scale
+    @ScaledMetric(relativeTo: .body) private var side: CGFloat = 15
+
+    func body(content: Content) -> some View { content.environment(\.chatNames, names) }
+
+    private var names: ChatNames? {
+        guard item.kind == .assistant, let threads = chat.story?.detail.threads, !threads.isEmpty else { return nil }
+        let message = ChatNamesMessage.of(item, chat.words[item.id], threads.map { .init(id: $0.id, title: $0.title) })
+        guard !message.links.isEmpty, message.starts.indices.contains(piece) else { return nil }
+        let looks = threads.filter { message.runs.contains($0.id) }.map { thread in
+            (thread.id, ChatNames.Look(sign: ThreadSignImage.of(ProjectSign(thread).still, side: side, scheme: scheme, scale: scale), drop: side * 0.14, state: thread.spokenState))
+        }
+        return ChatNames(links: message.links, looks: Dictionary(looks) { first, _ in first }, text: message.starts[piece])
+    }
+}
+
+/// What was found in a message, kept: a project changes often, its messages and titles do not.
+@MainActor
+private struct ChatNamesMessage {
+    let words: String
+    let names: [ThreadLinks.Name]
+    let links: ThreadLinks
+    let runs: Set<String>
+    /// The number of the first text in each piece.
+    let starts: [Int]
+
+    private static var kept: [String: ChatNamesMessage] = [:]
+
+    static func of(_ item: AgentChatItem, _ made: AgentChatWords?, _ names: [ThreadLinks.Name]) -> ChatNamesMessage {
+        if let one = kept[item.id], one.words == item.text ?? "", one.names == names { return one }
+        let pieces = (made?.item == item ? made : nil)?.pieces ?? AgentChatWords(item).pieces
+        let links = ThreadLinks(in: pieces.flatMap { $0 }, names: names)
+        var starts: [Int] = [], count = 0
+        for piece in pieces {
+            starts.append(count)
+            count += ThreadLinks.count(of: piece)
+        }
+        let one = ChatNamesMessage(words: item.text ?? "", names: names, links: links, runs: links.runs, starts: starts)
+        if kept.count >= 300 { kept = [:] }
+        kept[item.id] = one
+        return one
+    }
+}
+
+/// The sign of a thread as a picture, which can stand in a `Text`.
+@MainActor
+private enum ThreadSignImage {
+    private static var made: [String: Image] = [:]
+
+    static func of(_ sign: ProjectSign, side: CGFloat, scheme: ColorScheme, scale: CGFloat) -> Image {
+        let key = "\(sign) \(side) \(scheme) \(scale)"
+        if let image = made[key] { return image }
+        // The sign is 18 wide with the text size of the picture.
+        let renderer = ImageRenderer(content: ProjectSignView(sign: sign)
+            .scaleEffect(side / 18)
+            .frame(width: side, height: side)
+            .padding(.trailing, side * 0.28)
+            .environment(\.dynamicTypeSize, .large)
+            .environment(\.colorScheme, scheme))
+        renderer.scale = scale
+        guard let picture = renderer.cgImage else { return Image(systemName: "circle") }
+        let image = Image(decorative: picture, scale: scale).renderingMode(.original)
+        if made.count >= 100 { made = [:] }
+        made[key] = image
+        return image
     }
 }
 

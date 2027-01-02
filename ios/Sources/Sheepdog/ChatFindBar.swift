@@ -219,6 +219,55 @@ struct FoundHere: TextAttribute {
 }
 
 extension Text {
+    /// The words with what find marks in them, and the names of threads as links with their signs.
+    /// - Parameter source: the Markdown of the words. `isBold`: all of them are, so a name is no lighter.
+    init(_ words: AttributedString, finding found: ChatFound?, names: ChatNames?, source: String, isBold: Bool) {
+        let links = names?.links.links(in: names?.text ?? 0, source: source) ?? []
+        guard let looks = names?.looks, !links.isEmpty else {
+            self.init(words, finding: found)
+            return
+        }
+        // Find counts the letters of the message, so its places come first. One in what a link takes away is its title.
+        let places = (found?.places(in: String(words.characters)) ?? []).map { place in
+            let link = links.first { place.range.clamped(to: $0.range) == place.range && !place.range.overlaps($0.title) }
+            return (range: link?.title ?? place.range, isHere: place.isHere)
+        }
+        var out = words
+        for link in links {
+            let title = out.scalars(link.title)
+            out[title].link = ThreadLinks.url(for: link.run)
+            out[title].foregroundColor = Theme.ink
+        }
+        for place in places { out.mark(place.range, isHere: place.isHere) }
+        let here = places.first { $0.isHere }?.range
+
+        var line = LocalizedStringKey.StringInterpolation(literalCapacity: 0, interpolationCount: links.count * 3 + 1)
+        var at = 0
+        for link in links {
+            line.appendInterpolation(Text(out, only: at ..< link.range.lowerBound, here: here))
+            at = link.range.upperBound
+            var name = Text(out, only: link.title, here: here).underline(color: Theme.muted)
+            if !isBold, out[out.scalars(link.title)].runs.allSatisfy({ $0.inlinePresentationIntent?.contains(.stronglyEmphasized) != true }) {
+                name = name.fontWeight(.medium)
+            }
+            if let look = looks[link.run] {
+                line.appendInterpolation(Text(look.sign).baselineOffset(-look.drop))
+                line.appendLiteral("\u{2060}") // no line ends between the sign and the name
+                name = name.accessibilityLabel(Text(verbatim: "\(String(out[out.scalars(link.title)].characters)), \(look.state)"))
+            }
+            line.appendInterpolation(name)
+        }
+        line.appendInterpolation(Text(out, only: at ..< out.unicodeScalars.count, here: here))
+        self.init(LocalizedStringKey(stringInterpolation: line))
+    }
+
+    /// A part of the words, with the place the reader is at.
+    private init(_ marked: AttributedString, only range: Range<Int>, here: Range<Int>?) {
+        let place = here?.clamped(to: range) ?? range.lowerBound ..< range.lowerBound
+        self.init(AttributedString(marked[marked.scalars(range)]),
+                  here: place.isEmpty ? nil : place.lowerBound - range.lowerBound ..< place.upperBound - range.lowerBound)
+    }
+
     /// The words with what find marks in them.
     init(_ words: AttributedString, finding found: ChatFound?) {
         let here = found?.places(in: String(words.characters)).first { $0.isHere }?.range
@@ -297,10 +346,15 @@ extension AttributedString {
     }
 
     /// `range` counts Unicode scalars.
-    fileprivate mutating func mark(_ range: Range<Int>, isHere: Bool) {
+    fileprivate func scalars(_ range: Range<Int>) -> Range<AttributedString.Index> {
         let from = unicodeScalars.index(startIndex, offsetBy: range.lowerBound)
-        let to = unicodeScalars.index(from, offsetBy: range.count)
-        self[from ..< to].backgroundColor = isHere ? Theme.ink : Theme.ink.opacity(0.22)
-        if isHere { self[from ..< to].foregroundColor = Theme.surface }
+        return from ..< unicodeScalars.index(from, offsetBy: range.count)
+    }
+
+    /// `range` counts Unicode scalars.
+    fileprivate mutating func mark(_ range: Range<Int>, isHere: Bool) {
+        let range = scalars(range)
+        self[range].backgroundColor = isHere ? Theme.ink : Theme.ink.opacity(0.22)
+        if isHere { self[range].foregroundColor = Theme.surface }
     }
 }
