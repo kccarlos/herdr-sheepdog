@@ -484,6 +484,59 @@ func TestStartBeforeDeliverReturns(t *testing.T) {
 	r.refused(CodeThreadOpen, "l1", VerbStart, "", "Links", "brief", "Do it")
 }
 
+// Guards against a second message of the owner, right after their yes, that
+// takes the yes away: herdr still lists the lead as at rest, and the host
+// makes the message wait.
+func TestTheYesOutlivesTheNextMessage(t *testing.T) {
+	r := newRig(t)
+	r.card("Links")
+	rested := r.agents[r.pane("l1")].Since
+	if _, err := r.say("Yes, the links."); err != nil {
+		t.Fatal(err)
+	}
+	r.set(r.pane("l1"), func(a *AgentNow) { a.State, a.Since = herdr.StateIdle, rested })
+	tried := 0
+	r.onDeliver = func(Run, string) error { tried++; return ErrWait{WaitBusy} }
+	if _, err := r.say("And keep the names."); err != nil {
+		t.Fatal(err)
+	}
+	if tried != 1 || len(r.holds) != 1 {
+		t.Fatalf("%d tries, held %q", tried, r.holds)
+	}
+	r.onDeliver = nil
+	r.works("l1")
+	r.ok("l1", VerbStart, "", "s1")
+}
+
+// Guards against a lead that is faster than herdr's answer: the held message
+// is typed, but the host does not say so yet.
+func TestCommandBeforeTheHeldMessageIsNoted(t *testing.T) {
+	r := newRig(t)
+	hold := func(text string) {
+		t.Helper()
+		r.works("l1")
+		if _, err := r.say(text); err != nil {
+			t.Fatal(err)
+		}
+		r.rest("l1")
+	}
+	r.card("Links")
+	hold("Yes, the links.")
+	r.heldGoesLate(r.pane("l1"), 3)
+	r.ok("l1", VerbStart, "", "s1")
+	r.rest("l1")
+	r.tick(0)
+
+	hold("What is next?")
+	r.heldGoesLate(r.pane("l1"), 1)
+	r.suggest("Pictures", "Forms")
+	r.rest("l1")
+	r.tick(0)
+	if c := r.newest(); c == nil || len(c.Items) != 2 {
+		t.Errorf("one turn, and the card is %+v", c)
+	}
+}
+
 // tick0 is a look of the loop that waits for nothing it began.
 func (r *rig) tick0() {
 	p := r.project()

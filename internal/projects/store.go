@@ -52,6 +52,8 @@ type entry struct {
 	// present turn can answer, 0 for none. Only such a turn may start a
 	// suggestion. What is open of the cards up to cut is of an earlier turn.
 	answers, cut int64
+	// by is the delivery that set these two, 0 for a held message.
+	by int64
 	// turn is the last proof that a turn of the lead runs. herdr tells of a new
 	// turn a little later.
 	turn time.Time
@@ -626,7 +628,7 @@ func (p *Project) settleHeld(en *entry, lead seen, gone bool, now, clock time.Ti
 			p.said(w)
 			p.heardOut(en, w, now, clock)
 			en.wake = false // this turn is the owner's, and its end is told as theirs
-			en.answers, en.turn = w.Card, clock
+			en.answers, en.by, en.turn = w.Card, 0, clock
 		case lead.ok && lead.Held == w.ID, !lead.ok && !gone:
 			left = append(left, w)
 		} // else the owner took it back or changed it, or it left with the lead

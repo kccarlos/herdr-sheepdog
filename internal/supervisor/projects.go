@@ -135,7 +135,7 @@ func (h projectHost) Agent(pane string) (projects.AgentNow, bool) {
 		}
 	}
 	held := s.store.HeldMessages()[pane]
-	now.Held, now.HeldStays = held.ID, held.Manual
+	now.Held, now.HeldStays, now.HeldGoes = held.ID, held.Manual, held.Sending
 	s.projects.mu.Lock()
 	now.HeldSent = s.projects.heldSent[pane]
 	s.projects.mu.Unlock()
@@ -154,7 +154,8 @@ func (s *Supervisor) runIsThere(r projects.Run) bool {
 	return ok && isRun(row, r)
 }
 
-// noteHeldSent keeps which held message went, for the engine.
+// noteHeldSent keeps which held message went, for the engine, which is poked
+// once the message is gone too.
 func (s *Supervisor) noteHeldSent(pane, id string) {
 	p := &s.projects
 	if p.engine == nil {
@@ -166,7 +167,6 @@ func (s *Supervisor) noteHeldSent(pane, id string) {
 	}
 	p.heldSent[pane] = id
 	p.mu.Unlock()
-	s.poke(pane)
 }
 
 // Deliver implements projects.Host: the checks of design 7.2, then the send of

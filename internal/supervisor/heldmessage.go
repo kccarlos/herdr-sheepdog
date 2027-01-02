@@ -198,6 +198,9 @@ func (s *Supervisor) deliverHeld(ctx context.Context, to state.Agent, held state
 		}
 		return nil
 	})
+	if err == nil { // first, or a look between the two would take it for taken back
+		s.noteHeldSent(to.PaneID, held.ID)
+	}
 	_ = s.changeHeld(to.PaneID, func(_ state.Agent, h *state.HeldMessage) (*state.HeldMessage, string) {
 		if h == nil || h.ID != held.ID {
 			return h, "" // it left with its agent
@@ -221,7 +224,7 @@ func (s *Supervisor) deliverHeld(ctx context.Context, to state.Agent, held state
 		return h, "kept"
 	})
 	if err == nil {
-		s.noteHeldSent(to.PaneID, held.ID)
+		s.poke(to.PaneID)
 	}
 	return res, err
 }
