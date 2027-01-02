@@ -212,6 +212,9 @@ final class StillListTests: XCTestCase {
         XCTAssertEqual([1, 2].map(NewQuestions.words), ["1 needs you", "2 need you"])
         XCTAssertTrue(NewQuestions.isBelow("d", order: ["a", "b", "c", "d"], inView: ["b", "c"]))
         XCTAssertFalse(NewQuestions.isBelow("a", order: ["a", "b", "c", "d"], inView: ["b", "c"]))
+        // A card of 2,000 pt with 300 on the screen is in view: no "1 needs you" over it.
+        XCTAssertEqual(NewQuestions.inViewShare(height: 100), 0.2)
+        XCTAssertLessThan(NewQuestions.inViewShare(height: 2000), 300 / 2000)
     }
 
     // MARK: - How long it has been at it

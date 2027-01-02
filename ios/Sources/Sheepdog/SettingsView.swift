@@ -43,105 +43,109 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack(path: $path) {
             List {
-                if model.isDemo {
-                    Section {
-                        Button {
-                            dismiss()
-                            model.leaveDemo()
-                        } label: {
-                            Label("Leave the demo", systemImage: "xmark.circle")
-                        }
-                        .accessibilityIdentifier("settings.leaveDemo")
-                    } footer: {
-                        Text("You are in the demo: scripted agents on this phone, no daemon and no network. Leaving returns to your own setup.")
-                    }
-                    if model.shellOffered == false {
+                Group {
+                    if model.isDemo {
                         Section {
-                            MenuRow(title: "Shell", symbol: "apple.terminal", value: "Off on this computer")
-                                .accessibilityIdentifier("settings.shell")
+                            Button {
+                                dismiss()
+                                model.leaveDemo()
+                            } label: {
+                                Label("Leave the demo", systemImage: "xmark.circle")
+                            }
+                            .accessibilityIdentifier("settings.leaveDemo")
                         } footer: {
-                            Text(PhoneShell.offExplanation)
-                        }
-                    }
-                } else {
-                    if let notice = model.notices.update?.notice {
-                        Section {
-                            UpdateNoticeRow(notice: notice, update: model.installUpdate)
-                        }
-                    }
-                    // The computer: with one computer, one row and what
-                    // belongs to it. With several, the list of computers,
-                    // each with its own page.
-                    if model.showsComputerLabels {
-                        computersSection
-                    } else {
-                    Section {
-                        NavigationLink(value: SettingsPage.daemon) {
-                            ComputerRow(
-                                name: model.isConfigured ? model.currentComputerName : "Your computer",
-                                status: computerStatus,
-                                tint: computerTint
-                            )
-                        }
-                        .accessibilityIdentifier("settings.daemon")
-                        ScreenRows(id: model.currentComputerID, refresh: screenTick)
-                        NavigationLink(value: SettingsPage.models) {
-                            MenuRow(title: "Models", symbol: "cpu", value: model.modelsSummary)
-                        }
-                        .accessibilityIdentifier("settings.models")
-                        if model.usagePageAvailable {
-                            row("Usage", "gauge.with.needle", .usage(model.currentComputerID), id: "settings.usage")
-                        }
-                        NavigationLink(value: SettingsPage.languages) {
-                            MenuRow(title: "Languages", symbol: "globe", value: model.settingsModel.daemonSettings?.languagesSummary ?? "—")
-                        }
-                        .accessibilityIdentifier("settings.languages")
-                        if let herdr = model.fleet.current?.herdr {
-                            herdrRow(herdr)
+                            Text("You are in the demo: scripted agents on this phone, no daemon and no network. Leaving returns to your own setup.")
                         }
                         if model.shellOffered == false {
-                            MenuRow(title: "Shell", symbol: "apple.terminal", value: "Off on this computer")
-                                .accessibilityIdentifier("settings.shell")
+                            Section {
+                                MenuRow(title: "Shell", symbol: "apple.terminal", value: "Off on this computer")
+                                    .accessibilityIdentifier("settings.shell")
+                            } footer: {
+                                Text(PhoneShell.offExplanation)
+                            }
                         }
-                        if model.settings.computers.count == 1 {
-                            addComputerButton
+                    } else {
+                        if let notice = model.notices.update?.notice {
+                            Section {
+                                UpdateNoticeRow(notice: notice, update: model.installUpdate)
+                            }
                         }
-                    } header: {
-                        Text("Computer")
-                    } footer: {
-                        computerFooter
+                        // The computer: with one computer, one row and what
+                        // belongs to it. With several, the list of computers,
+                        // each with its own page.
+                        if model.showsComputerLabels {
+                            computersSection
+                        } else {
+                        Section {
+                            NavigationLink(value: SettingsPage.daemon) {
+                                ComputerRow(
+                                    name: model.isConfigured ? model.currentComputerName : "Your computer",
+                                    status: computerStatus,
+                                    tint: computerTint
+                                )
+                            }
+                            .accessibilityIdentifier("settings.daemon")
+                            ScreenRows(id: model.currentComputerID, refresh: screenTick)
+                            NavigationLink(value: SettingsPage.models) {
+                                MenuRow(title: "Models", symbol: "cpu", value: model.modelsSummary)
+                            }
+                            .accessibilityIdentifier("settings.models")
+                            if model.usagePageAvailable {
+                                row("Usage", "gauge.with.needle", .usage(model.currentComputerID), id: "settings.usage")
+                            }
+                            NavigationLink(value: SettingsPage.languages) {
+                                MenuRow(title: "Languages", symbol: "globe", value: model.settingsModel.daemonSettings?.languagesSummary ?? "—")
+                            }
+                            .accessibilityIdentifier("settings.languages")
+                            if let herdr = model.fleet.current?.herdr {
+                                herdrRow(herdr)
+                            }
+                            if model.shellOffered == false {
+                                MenuRow(title: "Shell", symbol: "apple.terminal", value: "Off on this computer")
+                                    .accessibilityIdentifier("settings.shell")
+                            }
+                            if model.settings.computers.count == 1 {
+                                addComputerButton
+                            }
+                        } header: {
+                            Text("Computer")
+                        } footer: {
+                            computerFooter
+                        }
+                        }
                     }
-                    }
-                }
 
-                Section("This phone") {
-                    row("Voice", "waveform", .voice, id: "settings.voice")
-                    // Notifications come from the computer: the demo has
-                    // none to show, so it does not list them.
+                    Section("This phone") {
+                        row("Voice", "waveform", .voice, id: "settings.voice")
+                        // Notifications come from the computer: the demo has
+                        // none to show, so it does not list them.
+                        if !model.isDemo {
+                            row("Notifications", "bell", .notifications, id: "settings.notifications")
+                            row("Privacy", "hand.raised", .privacy, id: "settings.privacy")
+                        }
+                    }
+
+                    Section("Help") {
+                        row("Diagnostics", "stethoscope", .diagnostics, id: "settings.diagnostics")
+                        row("About", "info.circle", .about, id: "settings.about")
+                    }
+
                     if !model.isDemo {
-                        row("Notifications", "bell", .notifications, id: "settings.notifications")
-                        row("Privacy", "hand.raised", .privacy, id: "settings.privacy")
-                    }
-                }
-
-                Section("Help") {
-                    row("Diagnostics", "stethoscope", .diagnostics, id: "settings.diagnostics")
-                    row("About", "info.circle", .about, id: "settings.about")
-                }
-
-                if !model.isDemo {
-                    Section {
-                        Button {
-                            model.openDemo()
-                        } label: {
-                            Label("Try the demo", systemImage: "play.circle")
+                        Section {
+                            Button {
+                                model.openDemo()
+                            } label: {
+                                Label("Try the demo", systemImage: "play.circle")
+                            }
+                            .accessibilityIdentifier("settings.tryDemo")
+                        } footer: {
+                            Text("Scripted agents on this phone. No computer, no network.")
                         }
-                        .accessibilityIdentifier("settings.tryDemo")
-                    } footer: {
-                        Text("Scripted agents on this phone. No computer, no network.")
                     }
                 }
+                .listRowBackground(Theme.card)
             }
+            .onPaper()
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: SettingsPage.self) { page in

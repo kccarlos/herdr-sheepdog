@@ -18,14 +18,18 @@ struct HealthView: View {
 
     var body: some View {
         List {
-            daemonSection
-            modelsSection
-            chattinessSection
-            keepAwakeSection
-            audioSection
-            problemsSection
-            technicalEventsSection
+            Group {
+                daemonSection
+                modelsSection
+                chattinessSection
+                keepAwakeSection
+                audioSection
+                problemsSection
+                technicalEventsSection
+            }
+            .listRowBackground(Theme.card)
         }
+        .onPaper()
         .listStyle(.insetGrouped)
         .navigationTitle("Health")
         .navigationBarTitleDisplayMode(.inline)

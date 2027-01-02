@@ -69,6 +69,18 @@ final class BackgroundWorkTests: XCTestCase {
         XCTAssertEqual(work.list?.all.map(\.output), ["built", nil])
     }
 
+    /// Catches an entry that loses its command's words when the list, which has none, is read again.
+    func testTheListReadAgainKeepsACommandsWords() async {
+        let work = BackgroundWork()
+        work.open()
+        await work.follow { [self.item(.done)] }
+        var whole = item(.done)
+        whole.command = "make build"
+        _ = await work.follow("c") { [whole] }
+        await work.follow { [self.item(.done)] }
+        XCTAssertEqual(work.list?.item("c")?.command, "make build")
+    }
+
     /// Catches a bar that says that something runs when nobody can know it.
     func testItsPartOfTheBar() async {
         let work = BackgroundWork(), one = RunningCounts(commands: 1)

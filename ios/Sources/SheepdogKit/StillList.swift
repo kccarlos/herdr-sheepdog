@@ -175,6 +175,10 @@ public struct StillQuestions: Equatable, Sendable {
 /// The questions that came while the list was held: "1 needs you" is there for those whose row is
 /// not in view.
 public struct NewQuestions: Equatable, Sendable {
+    /// How much of a row must be on the screen for it to be in view: a fifth, but never more than 120 pt,
+    /// or a card many screens tall (the largest text) would never be.
+    public static func inViewShare(height: Double) -> Double { min(0.2, 120 / max(height, 1)) }
+
     /// An agent that waits for the user.
     public struct Waiting: Equatable, Sendable {
         /// Its row's.

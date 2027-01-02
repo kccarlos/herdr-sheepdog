@@ -222,7 +222,12 @@ public struct BackgroundList: Equatable, Sendable {
     public mutating func take(_ items: [RunningItem]) {
         let now = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let known = Set(all.map(\.id))
-        func next(_ row: RunningItem) -> RunningItem { now[row.id] ?? row.gone }
+        // The list has no command's own words: what was read alone stays.
+        func next(_ row: RunningItem) -> RunningItem {
+            guard var item = now[row.id] else { return row.gone }
+            item.command = item.command ?? row.command
+            return item
+        }
         first = first.map(next) + BackgroundList(items.filter { !known.contains($0.id) }).all
         ended = ended.map(next)
     }

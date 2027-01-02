@@ -21,38 +21,42 @@ struct DaemonSettingsView: View {
 
     var body: some View {
         Form {
-            if let computer = model.settings.computer {
-                pairedSections(computer)
-            } else if !model.settings.address.isEmpty {
-                // A loopback fixture (the tests): no pairing, no key.
-                Section {
-                    LabeledContent("Address", value: model.settings.address)
-                        .accessibilityIdentifier("settings.address")
-                    testButton
-                    probeResult
-                } footer: {
-                    Text("This computer, over loopback: no pairing needed.")
-                }
-                scanSection(title: "Scan a pairing code")
-            } else {
-                if dynamicTypeSize.isAccessibilitySize {
-                    demoSection
-                    introSection
+            Group {
+                if let computer = model.settings.computer {
+                    pairedSections(computer)
+                } else if !model.settings.address.isEmpty {
+                    // A loopback fixture (the tests): no pairing, no key.
+                    Section {
+                        LabeledContent("Address", value: model.settings.address)
+                            .accessibilityIdentifier("settings.address")
+                        testButton
+                        probeResult
+                    } footer: {
+                        Text("This computer, over loopback: no pairing needed.")
+                    }
+                    scanSection(title: "Scan a pairing code")
                 } else {
-                    introSection
+                    if dynamicTypeSize.isAccessibilitySize {
+                        demoSection
+                        introSection
+                    } else {
+                        introSection
+                    }
+                    scanSection(title: "Scan the pairing code")
+                    if !dynamicTypeSize.isAccessibilitySize { demoSection }
                 }
-                scanSection(title: "Scan the pairing code")
-                if !dynamicTypeSize.isAccessibilitySize { demoSection }
-            }
-            if model.isDemo, model.shellOffered == false {
-                Section {
-                    LabeledContent("Shell", value: "Off on this computer")
-                        .accessibilityIdentifier("settings.shell")
-                } footer: {
-                    Text(PhoneShell.offExplanation)
+                if model.isDemo, model.shellOffered == false {
+                    Section {
+                        LabeledContent("Shell", value: "Off on this computer")
+                            .accessibilityIdentifier("settings.shell")
+                    } footer: {
+                        Text(PhoneShell.offExplanation)
+                    }
                 }
             }
+            .listRowBackground(Theme.card)
         }
+        .onPaper()
         .navigationTitle(firstRun ? "Welcome" : "Connection")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $pairing) { sheet in
@@ -282,64 +286,68 @@ struct VoiceSettingsView: View {
 
     var body: some View {
         Form {
-            Section {
-                Group {
-                    if model.voice.microphoneRunning {
-                        Button {
-                            model.voice.showMicrophoneModes()
-                        } label: {
-                            microphoneModeRow(chevron: true)
+            Group {
+                Section {
+                    Group {
+                        if model.voice.microphoneRunning {
+                            Button {
+                                model.voice.showMicrophoneModes()
+                            } label: {
+                                microphoneModeRow(chevron: true)
+                            }
+                            .foregroundStyle(Color(.label))
+                        } else {
+                            // iOS opens Mic Mode empty while the microphone is
+                            // off: say what to do instead of opening it.
+                            VStack(alignment: .leading, spacing: 4) {
+                                microphoneModeRow(chevron: false)
+                                Text(LocalizedStringKey(Self.micOffNote(voiceOn: model.voice.wantsConnection, noVoice: model.showsNoVoice, canAddVoice: model.voiceNotChosen)))
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .accessibilityElement(children: .combine)
                         }
-                        .foregroundStyle(Color(.label))
-                    } else {
-                        // iOS opens Mic Mode empty while the microphone is
-                        // off: say what to do instead of opening it.
-                        VStack(alignment: .leading, spacing: 4) {
-                            microphoneModeRow(chevron: false)
-                            Text(LocalizedStringKey(Self.micOffNote(voiceOn: model.voice.wantsConnection, noVoice: model.showsNoVoice, canAddVoice: model.voiceNotChosen)))
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .accessibilityIdentifier("settings.microphoneMode")
+
+                    Toggle("Hold to talk", isOn: Binding(
+                        get: { model.voice.talkMode == .holdToTalk },
+                        set: { on in
+                            #if DEBUG
+                            // Diagnostics for a UI test whose tap on this switch
+                            // did nothing: did the switch call its setter at all?
+                            SheepdogLog.session.notice("hold-to-talk switch set \(on, privacy: .public)")
+                            #endif
+                            model.setTalkMode(on ? .holdToTalk : .openMic)
                         }
-                        .accessibilityElement(children: .combine)
+                    ))
+                    .accessibilityIdentifier("settings.holdToTalk")
+                } header: {
+                    Text("Microphone")
+                } footer: {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(model.voice.microphoneMode.advice + (model.voice.preferredMicrophoneMode != model.voice.microphoneMode ? " (Chosen: \(model.voice.preferredMicrophoneMode.label) — it applies while the microphone is running.)" : ""))
+                        if !model.showsNoVoice {
+                            Text(model.voice.talkMode == .holdToTalk
+                                ? "Hold to talk is on: hold the orb while you speak, let go to send. Nothing is sent otherwise."
+                                : "Off: just talk. \(model.voiceName) listens all the time and ignores the room; the mic button only mutes.")
+                        }
                     }
                 }
-                .accessibilityIdentifier("settings.microphoneMode")
 
-                Toggle("Hold to talk", isOn: Binding(
-                    get: { model.voice.talkMode == .holdToTalk },
-                    set: { on in
-                        #if DEBUG
-                        // Diagnostics for a UI test whose tap on this switch
-                        // did nothing: did the switch call its setter at all?
-                        SheepdogLog.session.notice("hold-to-talk switch set \(on, privacy: .public)")
-                        #endif
-                        model.setTalkMode(on ? .holdToTalk : .openMic)
-                    }
-                ))
-                .accessibilityIdentifier("settings.holdToTalk")
-            } header: {
-                Text("Microphone")
-            } footer: {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(model.voice.microphoneMode.advice + (model.voice.preferredMicrophoneMode != model.voice.microphoneMode ? " (Chosen: \(model.voice.preferredMicrophoneMode.label) — it applies while the microphone is running.)" : ""))
-                    if !model.showsNoVoice {
-                        Text(model.voice.talkMode == .holdToTalk
-                            ? "Hold to talk is on: hold the orb while you speak, let go to send. Nothing is sent otherwise."
-                            : "Off: just talk. \(model.voiceName) listens all the time and ignores the room; the mic button only mutes.")
-                    }
+                VoiceCallsSection()
+
+                Section {
+                    Toggle("Keep listening with the screen locked", isOn: $keepListening)
+                        .accessibilityIdentifier("settings.keepListening")
+                } footer: {
+                    Text("On: the session keeps running with the screen locked or in another app, so you can keep talking. Off: leaving the app pauses the microphone and \(model.voiceName)'s voice and tells the daemon you're muted (a per-minute voice session stops billing); both come back when you return.")
                 }
             }
-
-            VoiceCallsSection()
-
-            Section {
-                Toggle("Keep listening with the screen locked", isOn: $keepListening)
-                    .accessibilityIdentifier("settings.keepListening")
-            } footer: {
-                Text("On: the session keeps running with the screen locked or in another app, so you can keep talking. Off: leaving the app pauses the microphone and \(model.voiceName)'s voice and tells the daemon you're muted (a per-minute voice session stops billing); both come back when you return.")
-            }
+            .listRowBackground(Theme.card)
         }
+        .onPaper()
         .navigationTitle("Voice")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { keepListening = model.settings.keepListeningWhenLocked }
@@ -370,69 +378,73 @@ struct DiagnosticsView: View {
     var body: some View {
         let d = meter.gateDiagnostics
         Form {
-            Section {
-                NavigationLink {
-                    HealthView(meter: meter)
-                } label: {
-                    Text("Health")
-                }
-                .accessibilityIdentifier("settings.health")
-            } footer: {
-                Text("Daemon, models, audio path and recent problems.")
-            }
-
-            Section {
-                EchoCancellationRow(status: meter.metrics.voiceProcessing, running: meter.metrics.hardwareSampleRate > 0)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Audio")
-                        .font(.subheadline)
-                    Text("16 kHz out / 24 kHz in, PCM16 mono")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Text(meter.metrics.summary)
-                        .font(.caption.monospaced())
-                        .foregroundStyle(.secondary)
-                    Text(meter.metrics.jitterSummary)
-                        .font(.caption.monospaced())
-                        .foregroundStyle(.secondary)
-                    Text(meter.metrics.stretchSummary)
-                        .font(.caption.monospaced())
-                        .foregroundStyle(.secondary)
-                        .accessibilityIdentifier("about.stretch")
-                    if meter.metrics.hardwareSampleRate > 0 {
-                        Text("Microphone hardware: \(Int(meter.metrics.hardwareSampleRate)) Hz")
-                            .font(.caption.monospaced())
-                            .foregroundStyle(.secondary)
-                        Text("Output: \(meter.metrics.outputRoute.isEmpty ? "—" : meter.metrics.outputRoute) · played \(meter.metrics.playedChunks)/\(meter.metrics.scheduledChunks) chunks")
-                            .font(.caption.monospaced())
-                            .foregroundStyle(.secondary)
+            Group {
+                Section {
+                    NavigationLink {
+                        HealthView(meter: meter)
+                    } label: {
+                        Text("Health")
                     }
+                    .accessibilityIdentifier("settings.health")
+                } footer: {
+                    Text("Daemon, models, audio path and recent problems.")
                 }
-                .padding(.vertical, 2)
-            } header: {
-                Text("Audio")
-            }
 
-            Section {
-                LabeledContent("Input level", value: CaptureGate.Diagnostics.format(dBFS: d.levelDBFS))
-                    .accessibilityIdentifier("settings.diag.level")
-                LabeledContent("Noise floor", value: CaptureGate.Diagnostics.format(dBFS: d.floorDBFS))
-                    .accessibilityIdentifier("settings.diag.floor")
-                if let margin = d.marginDB {
-                    LabeledContent("Opens at", value: String(format: "floor + %.0f dB", margin))
+                Section {
+                    EchoCancellationRow(status: meter.metrics.voiceProcessing, running: meter.metrics.hardwareSampleRate > 0)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Audio")
+                            .font(.subheadline)
+                        Text("16 kHz out / 24 kHz in, PCM16 mono")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Text(meter.metrics.summary)
+                            .font(.caption.monospaced())
+                            .foregroundStyle(.secondary)
+                        Text(meter.metrics.jitterSummary)
+                            .font(.caption.monospaced())
+                            .foregroundStyle(.secondary)
+                        Text(meter.metrics.stretchSummary)
+                            .font(.caption.monospaced())
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("about.stretch")
+                        if meter.metrics.hardwareSampleRate > 0 {
+                            Text("Microphone hardware: \(Int(meter.metrics.hardwareSampleRate)) Hz")
+                                .font(.caption.monospaced())
+                                .foregroundStyle(.secondary)
+                            Text("Output: \(meter.metrics.outputRoute.isEmpty ? "—" : meter.metrics.outputRoute) · played \(meter.metrics.playedChunks)/\(meter.metrics.scheduledChunks) chunks")
+                                .font(.caption.monospaced())
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                } header: {
+                    Text("Audio")
                 }
-                LabeledContent("Gate", value: gateWord(d))
-                    .accessibilityIdentifier("settings.diag.gate")
-                LabeledContent("Opens", value: "\(d.opens) · \(d.spuriousOpens) spurious")
-                    .accessibilityIdentifier("settings.diag.opens")
-                LabeledContent("Microphone signal", value: micSignalWord)
-                    .accessibilityIdentifier("settings.diag.signal")
-            } header: {
-                Text("Voice detection")
-            } footer: {
-                Text("Sheepdog sends audio only while the gate is open: when your voice is clearly above the room's noise floor (speech band, 300–3 400 Hz). A spurious open is one too short to be speech — a door, a cough.")
+
+                Section {
+                    LabeledContent("Input level", value: CaptureGate.Diagnostics.format(dBFS: d.levelDBFS))
+                        .accessibilityIdentifier("settings.diag.level")
+                    LabeledContent("Noise floor", value: CaptureGate.Diagnostics.format(dBFS: d.floorDBFS))
+                        .accessibilityIdentifier("settings.diag.floor")
+                    if let margin = d.marginDB {
+                        LabeledContent("Opens at", value: String(format: "floor + %.0f dB", margin))
+                    }
+                    LabeledContent("Gate", value: gateWord(d))
+                        .accessibilityIdentifier("settings.diag.gate")
+                    LabeledContent("Opens", value: "\(d.opens) · \(d.spuriousOpens) spurious")
+                        .accessibilityIdentifier("settings.diag.opens")
+                    LabeledContent("Microphone signal", value: micSignalWord)
+                        .accessibilityIdentifier("settings.diag.signal")
+                } header: {
+                    Text("Voice detection")
+                } footer: {
+                    Text("Sheepdog sends audio only while the gate is open: when your voice is clearly above the room's noise floor (speech band, 300–3 400 Hz). A spurious open is one too short to be speech — a door, a cough.")
+                }
             }
+            .listRowBackground(Theme.card)
         }
+        .onPaper()
         .navigationTitle("Diagnostics")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -459,69 +471,73 @@ struct AboutView: View {
 
     var body: some View {
         Form {
-            Section {
-                VStack(spacing: 8) {
-                    Image("LogoColor")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 96, height: 96)
-                        .accessibilityHidden(true)
-                    VStack(spacing: 2) {
-                        Image(decorative: "Wordmark")
+            Group {
+                Section {
+                    VStack(spacing: 8) {
+                        Image("LogoColor")
                             .resizable()
                             .scaledToFit()
-                            .frame(height: wordmarkHeight)
-                            .foregroundStyle(Theme.ink)
-                        Text("for herdr")
-                            .font(.subheadline)
+                            .frame(width: 96, height: 96)
+                            .accessibilityHidden(true)
+                        VStack(spacing: 2) {
+                            Image(decorative: "Wordmark")
+                                .resizable()
+                                .scaledToFit()
+                                .frame(height: wordmarkHeight)
+                                .foregroundStyle(Theme.ink)
+                            Text("for herdr")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                        Text(Bundle.appVersion)
+                            .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
-                    Text(Bundle.appVersion)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+                    .listRowBackground(Color.clear)
+                    // The name is a picture, so the header says it, once.
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Sheepdog for herdr, \(Bundle.appVersion)")
+                    .accessibilityIdentifier("about.header")
                 }
-                .frame(maxWidth: .infinity)
-                .listRowBackground(Color.clear)
-                // The name is a picture, so the header says it, once.
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Sheepdog for herdr, \(Bundle.appVersion)")
-                .accessibilityIdentifier("about.header")
-            }
 
-            Section {
-                LabeledContent("App", value: Bundle.appVersion)
-                LabeledContent("Daemon", value: model.daemonVersion ?? "not connected")
-                LabeledContent("Voice name", value: model.voiceName)
-            }
+                Section {
+                    LabeledContent("App", value: Bundle.appVersion)
+                    LabeledContent("Daemon", value: model.daemonVersion ?? "not connected")
+                    LabeledContent("Voice name", value: model.voiceName)
+                }
 
-            Section {
-                PrivacyPolicyLink()
-                NavigationLink {
-                    LicencesView()
-                } label: {
-                    Label("Licences", systemImage: "doc.text")
+                Section {
+                    PrivacyPolicyLink()
+                    NavigationLink {
+                        LicencesView()
+                    } label: {
+                        Label("Licences", systemImage: "doc.text")
+                    }
+                    .accessibilityIdentifier("settings.licences")
+                } footer: {
+                    Text("sheepdog collects nothing. Your voice goes to your own computer, which sends it to the AI services you set up there.")
                 }
-                .accessibilityIdentifier("settings.licences")
-            } footer: {
-                Text("sheepdog collects nothing. Your voice goes to your own computer, which sends it to the AI services you set up there.")
-            }
 
-            Section {
-                Button("Clear conversation on this phone", role: .destructive) {
-                    confirmClear = true
+                Section {
+                    Button("Clear conversation on this phone", role: .destructive) {
+                        confirmClear = true
+                    }
+                    .accessibilityIdentifier("settings.clearConversation")
+                    .confirmationDialog("Clear the conversation on this phone?", isPresented: $confirmClear, titleVisibility: .visible) {
+                        Button("Clear conversation", role: .destructive) { model.clearConversation() }
+                    } message: {
+                        Text("The daemon keeps its own record, so the latest conversation comes back the next time the app reaches it.")
+                    }
+                } header: {
+                    Text("Conversation")
+                } footer: {
+                    Text("The app keeps the last \(ConversationHistory.cacheCapacity) messages for each daemon so it opens on your conversation straight away, even offline. No keys are stored with them.")
                 }
-                .accessibilityIdentifier("settings.clearConversation")
-                .confirmationDialog("Clear the conversation on this phone?", isPresented: $confirmClear, titleVisibility: .visible) {
-                    Button("Clear conversation", role: .destructive) { model.clearConversation() }
-                } message: {
-                    Text("The daemon keeps its own record, so the latest conversation comes back the next time the app reaches it.")
-                }
-            } header: {
-                Text("Conversation")
-            } footer: {
-                Text("The app keeps the last \(ConversationHistory.cacheCapacity) messages for each daemon so it opens on your conversation straight away, even offline. No keys are stored with them.")
             }
+            .listRowBackground(Theme.card)
         }
+        .onPaper()
         .navigationTitle("About")
         .navigationBarTitleDisplayMode(.inline)
     }

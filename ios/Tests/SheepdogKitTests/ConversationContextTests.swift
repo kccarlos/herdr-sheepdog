@@ -284,6 +284,9 @@ final class ConversationContextTests: XCTestCase {
             XCTAssertNotNil(notice.banner, notice.text)
         }
         XCTAssertEqual(LocalNotice.audioNotGivenBack.banner?.hint, "Tap the orb to resume listening.")
+        let stopped = LocalNotice.audioStopped(LocalNotice.audioStoppedAfterRouteChange("OSStatus -10851"))
+        XCTAssertEqual(stopped.banner?.message, "Audio stopped after the route change.", "the system's words are not for the screen")
+        XCTAssertEqual(LocalNotice.audioStopped(LocalNotice.microphoneWentAway).banner?.message, LocalNotice.microphoneWentAway)
     }
 
     func testTheTimelineKeepsOnlyContextAndUnknownLocalNotices() {
