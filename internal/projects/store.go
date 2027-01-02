@@ -247,6 +247,9 @@ func (e *Engine) recover(en *entry, p *Project) error {
 			}
 		}
 	}
+	if p.notStarted() && p.Hold != "" { // the owner stopped a start that the end of the daemon undid
+		p.Hold, p.HoldSince, p.Stop, changed = "", nil, nil, true
+	}
 	work := len(p.Queue) > 0
 	for i := range p.Runs {
 		r := &p.Runs[i]

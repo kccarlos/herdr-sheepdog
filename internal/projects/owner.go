@@ -264,11 +264,11 @@ func (e *Engine) startFirst(ctx context.Context, p *Project, lead *Run) (Started
 	return got, nil
 }
 
-// again: these words are the goal, which came as a message, and the lead has not
-// got it yet. A client that heard no answer sends them once more, also to a
-// daemon that started anew and knows no key of before.
+// again: these words are the goal, and the lead has not got it yet. A client that
+// heard no answer sends them once more, also to a daemon that started anew and
+// knows no key of before.
 func (p *Project) again(text string) bool {
-	return len(p.Words) == 1 && p.Goal == text && p.Words[0].At.After(p.Created) && p.lead().Phase == PhaseStarting
+	return len(p.Words) == 1 && p.Goal == text && p.lead().Phase == PhaseStarting
 }
 
 // say brings the owner's words to the lead (design 7.4). With Decision they
@@ -280,8 +280,7 @@ func (e *Engine) say(ctx context.Context, dev, id string, w HeldWords) (Said, er
 		return Said{}, errInput("A message needs words.", "Write something first.")
 	}
 	p, err := e.get(id)
-	first := err == nil && p.notStarted()
-	if err == nil && !first && !p.again(text) { // what starts a project is its goal, which is never typed as a command
+	if err == nil && !p.notStarted() && !p.again(text) { // what starts a project is its goal, which is never typed as a command
 		if err := sayable(text, heard); err != nil {
 			return Said{}, err
 		}
@@ -298,20 +297,16 @@ func (e *Engine) say(ctx context.Context, dev, id string, w HeldWords) (Said, er
 		return Said{}, errUnreachable()
 	}
 	defer func() { release() }() // it may be the gate of a later lead by then
-	if first {
-		if p, err = e.get(id); err != nil {
-			return Said{}, err
-		}
-		if p.notStarted() {
-			return e.begin(ctx, id, text, heard)
-		}
-		if !p.again(text) { // another message was the first
-			if err := sayable(text, heard); err != nil {
-				return Said{}, err
-			}
-		}
+	if p, err = e.get(id); err != nil { // the gate may have been long
+		return Said{}, err
+	}
+	if p.notStarted() {
+		return e.begin(ctx, id, text, heard)
 	}
 	if p.again(text) {
+		if r := p.lead(); e.leadState(id, r, e.agent(r)) == LeadGone {
+			return Said{}, errLeadGone()
+		}
 		err := e.change(id, 0, func(en *entry, p *Project) error { // after a restart the lead waits for its owner
 			if p.Hold == "" || p.Hold == HoldStopped {
 				return errSame
@@ -324,6 +319,9 @@ func (e *Engine) say(ctx context.Context, dev, id string, w HeldWords) (Said, er
 		}
 		e.wake()
 		return Said{Kind: SaidHeld, Started: true}, nil
+	}
+	if err := sayable(text, heard); err != nil { // another message was the first, or the goal went meanwhile
+		return Said{}, err
 	}
 
 	w.At, w.Text, w.Heard = e.now(), flow.CapRunes(text, MaxWordsText), flow.CapRunes(heard, MaxWordsText)
