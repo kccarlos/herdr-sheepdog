@@ -296,7 +296,7 @@ func (e *Engine) say(ctx context.Context, dev, id string, w HeldWords) (Said, er
 	if err != nil {
 		return Said{}, errUnreachable()
 	}
-	defer func() { release() }() // it may be the gate of a later lead by then
+	defer func() { release() }()        // it may be the gate of a later lead by then
 	if p, err = e.get(id); err != nil { // the gate may have been long
 		return Said{}, err
 	}
