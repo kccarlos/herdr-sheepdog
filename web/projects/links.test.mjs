@@ -59,9 +59,11 @@ test('nothing an agent wrote becomes markup: titles, ids and words', () => {
   assert.equal(linkNames('New header < 3', [{ id: 't3', title: 'New header' }], how), 'New header < 3');
 });
 
-// Catches: a search that starts again at each letter or for each title, which takes seconds. Words as a lead
-// writes them have the limit of a frame; those made to be slow take up to 30 ms, and only must not hold the page still.
-test('100 KB and 200 threads in a moment, also when they are made to be slow', () => {
+// Catches: a search that starts again at each letter or for each title, which takes seconds. Not in
+// milliseconds on the wall, which a busy machine takes more of: in time of the processor, and how it
+// grows. Four runs over a quarter of the words take as long as one over all of them, where a search that
+// starts again needs a quarter of it; with a quarter of the threads a run is hardly shorter.
+test('the time grows with the words and not with the threads, also when they are made to be slow', () => {
   const fill = (s) => s.repeat(Math.ceil(100 * 1024 / Buffer.byteLength(s)));
   const many = (title) => Array.from({ length: 200 }, (_, i) => ({ id: 't' + i, title: title(i) }));
   const cases = [
@@ -73,11 +75,26 @@ test('100 KB and 200 threads in a moment, also when they are made to be slow', (
     ['characters', fill('& < '), many((i) => '& < '.repeat(1 + (i % 19)) + 'a b')],
     ['marks', fill('e\u0301'), many((i) => 'e\u0301 e' + i)],
   ];
+  const spent = () => { const { user, system } = (process.threadCpuUsage || process.cpuUsage).call(process); return (user + system) / 1000; };
+  /** How much longer b takes than `times` runs of a: in turn, until both are far longer than the steps of that clock. */
+  const growth = (a, b, times) => {
+    const sum = [0, 0], run = ([html, runs], n, count) => { const at = spent(); for (let i = 0; i < count; i++) linkNames(html, runs, how); sum[n] += spent() - at; };
+    for (const [n, one] of [a, b].entries()) { // the short one first: not minutes for the rest when one run takes seconds; it is 30 ms at most
+      run(one, n, 1);
+      assert.ok(sum[n] < 1000, `one run takes ${Math.round(sum[n])} ms`);
+    }
+    run(a, 0, 8 * times); // warm
+    run(b, 1, 8);
+    sum.fill(0);
+    while (sum[1] < 120) { run(a, 0, 4 * times); run(b, 1, 4); }
+    if (process.env.SHOW_MS) console.log(sum.map((ms) => ms.toFixed(0)).join(' > '), (sum[1] / sum[0]).toFixed(2));
+    return sum[1] / sum[0];
+  };
   for (const [name, text, runs] of cases) {
-    const html = renderMarkdown(text);
-    let best = Infinity; // of a few: the machine does other things too
-    for (let i = 0; i < 5; i++) { const at = performance.now(); linkNames(html, runs, how); best = Math.min(best, performance.now() - at); }
-    if (process.env.SHOW_MS) console.log(name, best.toFixed(1));
-    assert.ok(best < (name === 'words' ? 20 : 100), `${name}: ${best.toFixed(1)} ms`);
+    const all = renderMarkdown(text), words = growth([renderMarkdown(text.slice(0, text.length / 4)), runs], [all, runs], 4);
+    assert.ok(words < 2.2, `${name}: ${words.toFixed(1)} times as long as the same words in four parts`);
+    if (name !== 'words') continue;
+    const threads = growth([all, runs.slice(0, 50)], [all, runs], 1);
+    assert.ok(threads < 2.2, `${name}: ${threads.toFixed(1)} times as long with four times the threads`);
   }
 });
