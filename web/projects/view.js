@@ -3,7 +3,7 @@
 
 import { esc } from '../static/markdown.js';
 import { ago, clock, dayOf } from '../voice/model.js';
-import { AGENT, glyph, isOpen, lineSign, projectHref, runSays, runSign, sentence, short, sign, sorted, threadHref, voiceHref } from './parts.js';
+import { AGENT, glyph, isOpen, lineSign, projectHref, pullsOf, runSays, runSign, sentence, short, sign, sorted, threadHref, voiceHref } from './parts.js';
 
 export { sentence, short, sorted } from './parts.js';
 
@@ -179,7 +179,7 @@ export const dropHTML = (view) => (threadRows(view) || '<p class="mu none">No th
 
 const section = (title, body, more = '') => (body ? `<section class="part"><div class="ph"><h2>${title}</h2>${more}</div>${body}</section>` : '');
 const para = (words, cls = '') => (words ? `<p${cls && ` class="${cls}"`}>${esc(words)}</p>` : '');
-const bullets = (list, cls = '') => (list?.length ? `<ul${cls && ` class="${cls}"`}>${list.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '');
+const bullets = (list) => (list?.length ? `<ul class="dots">${list.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '');
 const long = (from, to) => { const m = Math.max(1, Math.round((Date.parse(to) - Date.parse(from)) / MIN)); return m < 90 ? `${m} min` : `${Math.round(m / 60)} h`; };
 
 /** What a thread is at: [the words, what goes with them]. */
@@ -195,24 +195,38 @@ function stateOf(run) {
   }
 }
 
+/** What a result brought, under the state: its files and its pull requests. open:
+ * whose list is open, 'files' or 'pulls'. */
+function pillsHTML(r, files, open) {
+  const paths = [...new Set(r.paths)], { pulls } = pullsOf(r.links), [one] = pulls;
+  if (!paths.length && !one) return '';
+  const spoken = (p) => `PR #${p.number}, ${p.repo}, ${p.host}`; // the host also where the pill does not say it
+  const pill = (kind, icon, words) => `<button class="tag" data-act="unfold" data-of="${kind}" aria-expanded="${open === kind}" aria-controls="tag-list"><span>${glyph(icon)}<b>${words}</b>${glyph('down')}</span></button>`;
+  const out = (p, cls, words) => `<a class="${cls}" href="${esc(p.address)}" target="_blank" rel="noopener noreferrer" data-k="${esc(p.address)}" title="${esc(spoken(p))}" aria-label="${esc(spoken(p))}">${words}</a>`;
+  const list = open === 'files' && paths.length ? paths.map((p) => fileRow(p, r.facts?.paths || [], files)).join('')
+    : open === 'pulls' && pulls.length > 1 ? pulls.map((p) => out(p, 'file', `${glyph('pull')}<span class="grow">${esc(p.words.replace(/^PR #\d+/, `$& in ${p.repo}`))}</span>${glyph('out')}`)).join('') : '';
+  return `<div class="tags">${paths.length ? pill('files', 'doc', count(paths.length, 'file', 'files')) : ''}${pulls.length > 1 ? pill('pulls', 'pull', pulls.length + ' pull requests') : one ? out(one, 'tag', `<span>${glyph('pull')}<b>${esc(one.words)}</b>${glyph('out')}</span>`) : ''}</div><div id="tag-list"${list ? '' : ' hidden'}>${list}</div>`;
+}
+
 /** One thread. alive: its agent still runs; files: the agent in whose folder they
  * are, or ''; asks: its events asked and told, for what it asked the lead; question:
- * { at, there }, its open question, there: whose card stands in the conversation beside it. */
-export function threadHTML(run, { alive = true, files = '', asks = [], question = null, now = Date.now() } = {}) {
+ * { at, there }, its open question, there: whose card stands in the conversation beside
+ * it; open: which list of its result is open. */
+export function threadHTML(run, { alive = true, files = '', asks = [], question = null, open = '', now = Date.now() } = {}) {
   const r = run.result, [what, more] = stateOf(run), mine = run.status === 'waiting';
   const line = `${mine ? `<b class="warn">${esc(what)}</b>` : esc(what)}${more && `<span class="mu"> · ${esc(more)}</span>`}${mine && question?.at ? `<span class="mu"> · <time>${ago(question.at, now)}</time></span>` : ''}`;
   const state = `<p class="state">${runSign(run)}<span>${line}</span></p>${question?.there ? act('to-question', 'Answer it in the conversation', 'act to-question') : ''}`;
-  const brief = section('What the lead asked for', `${para(run.brief, r ? 'mu' : '')}${bullets(run.points, r ? 'mu' : '')}`);
+  const brief = section('What the lead asked for', `${para(run.brief)}${bullets(run.points)}`);
   const steps = section('Steps', run.steps.length && !r ? `<ol class="steps-of">${run.steps.map((s) => { const now = !s.done && s.text === run.now; return `<li class="${s.done ? '' : now ? 'now' : 'mu'}">${sign(s.done ? 'checked' : now && mine ? 'needs_you' : 'idle')}<span><span class="sr">${s.done ? 'Done: ' : now ? 'Now: ' : 'To come: '}</span>${esc(s.text)}</span></li>`; }).join('')}</ol>` : '');
   const questions = asks.flatMap((e, i) => (e.kind === 'asked' ? [[e.say.slice(e.say.indexOf(' asked the lead: ') + 17), asks.slice(i + 1).some((x) => x.kind === 'told')]] : []));
   const asked = section('It asked the lead', questions.map(([words, answered]) => para(words) + para(answered ? 'The lead answered.' : 'No answer yet.', 'mu')).join(''))
     + (run.why && /^(blocked|failed)$/.test(run.status) ? section(run.status === 'blocked' ? 'Why it is stuck' : 'What happened', para(run.why)) : '');
   const own = run.branch ? section('Works on its own copy', `<p class="branch">${glyph('branch')}<code>${esc(run.branch)}</code></p>${gitHTML(r?.facts?.git)}`) : '';
-  if (!r) return `${state}${brief}${steps}${asked}${own}${alive || run.status === 'starting' ? '' : para('Its terminal is closed.', 'mu')}`;
-  return state + section('It says', `${para(r.text, 'big')}${bullets(r.points)}`) + section('It did not do', r.not_done.length === 1 ? para(sentence(r.not_done[0])) : bullets(r.not_done.map(upper))) + section('It asks the lead', para(r.question))
+  if (!r) return `${state}${brief}${steps}${asked}${own}${alive || run.status === 'starting' ? '' : para('Its terminal is closed.', 'mu closed')}`;
+  return state + pillsHTML(r, files, open) + section('It says', `${para(r.text, 'big')}${bullets(r.points)}`) + section('It did not do', r.not_done.length === 1 ? para(sentence(r.not_done[0])) : bullets(r.not_done.map(upper))) + section('It asks the lead', para(r.question))
     + section('Checked by the lead', run.checked && para(run.checked.text || 'Yes'))
-    + section('Files', r.paths.map((p) => fileRow(p, r.facts?.paths || [], files)).join('')) + section('Links', r.links.map((l) => (/^https?:\/\//i.test(l) ? `<p><a class="act" href="${esc(l)}" target="_blank" rel="noopener noreferrer">${esc(l)}</a></p>` : para(l))).join(''))
-    + asked + brief + own + (alive ? '' : para('Its terminal is closed.', 'mu'));
+    + section('Links', pullsOf(r.links).rest.map((l) => (/^https?:\/\//i.test(l) ? `<p><a class="act" href="${esc(l)}" target="_blank" rel="noopener noreferrer">${esc(l)}</a></p>` : para(l))).join(''))
+    + asked + brief + own + (alive ? '' : para('Its terminal is closed.', 'mu closed'));
 }
 
 function gitHTML(git) {
@@ -221,12 +235,11 @@ function gitHTML(git) {
     + (git.outside?.length ? para('It also changed: ' + git.outside.join(', ') + '.', 'mu') : '');
 }
 
+/** A file of a result. Only an agent that still runs can read it; without one it is its name. */
 function fileRow(path, facts, pane) {
-  const found = facts.find((f) => f.path === path)?.found;
-  const name = `${glyph('doc')}<span class="grow">${esc(path)}</span>`;
-  if (found === false) return `<p class="file mu">${name}<span class="bad">not found</span></p>`;
+  const found = facts.find((f) => f.path === path)?.found, name = `${glyph('doc')}<span class="grow mono">${esc(path)}</span>`;
   const open = pane && found && !path.startsWith('/') && !path.split('/').includes('..');
-  return open ? `<a class="file" href="${voiceHref(pane, 'file')}/${esc(path.split('/').map(encodeURIComponent).join('/'))}" data-k="f-${esc(path)}">${name}${glyph('right')}</a>` : `<p class="file">${name}</p>`;
+  return open ? `<a class="file" href="${voiceHref(pane, 'file')}/${esc(path.split('/').map(encodeURIComponent).join('/'))}" data-k="f-${esc(path)}">${name}${glyph('right')}</a>` : `<p class="file mu">${name}${found === false ? '<span class="bad">not found</span>' : ''}</p>`;
 }
 
 /** What is missing at a thread that ended, and its buttons. archived: nothing starts or stops. */

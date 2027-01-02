@@ -8,6 +8,7 @@ import { fitCommand } from '../voice/command.js';
 import { fitEdit } from '../voice/edit.js';
 import { keepWords } from '../voice/approvals.js';
 import { put, questionCard } from '../voice/screens.js';
+import { nameSign } from './links.js';
 import { projectHref, sign } from './parts.js';
 import { briefFoot, briefHTML, suggestionOf } from './suggest.js';
 import { threadFoot, threadHTML } from './view.js';
@@ -34,8 +35,9 @@ const GONE = '<p class="mu">This thread is not here any more.</p><button class="
 /** Draws it. $: by id; read: the project was read since it was opened; mine: the
  * question of this thread, as the queue has it; beside: the conversation stands
  * beside it, and has the card; others: something else here needs you; alive(pane):
- * that agent still runs; shut: nothing can be answered from here. */
-export function paintDetail($, { v, name, read, run, offer, mine, beside, others, alive, approvals, shut, says, busy, start }) {
+ * that agent still runs; shut: nothing can be answered from here; open: which list
+ * of its result is open. */
+export function paintDetail($, { v, name, read, run, offer, mine, beside, others, alive, approvals, shut, says, busy, start, open }) {
   const root = $('detail'), ask = $('detail-ask'), had = root.contains(document.activeElement);
   const title = run?.title || offer?.item.title || 'Thread';
   if ($('detail-title').textContent !== title) $('detail-title').textContent = title;
@@ -54,7 +56,7 @@ export function paintDetail($, { v, name, read, run, offer, mine, beside, others
     if (!run) return read ? GONE : READING;
     const files = [run.pane_id, run.branch ? '' : v.lead.pane_id].find(alive) || '';
     const asks = v.events.filter((e) => e.run === run.id && (e.kind === 'asked' || e.kind === 'told'));
-    return threadHTML(run, { alive: alive(run.pane_id), files, asks, question: mine && !mine.done ? { at: mine.card.pending.created_at, there: beside } : null });
+    return threadHTML(run, { alive: alive(run.pane_id), files, asks, open, question: mine && !mine.done ? { at: mine.card.pending.created_at, there: beside } : null });
   });
   put($('detail-foot'), () => (run ? threadFoot(run, { alive: alive(run.pane_id), busy, archived: v.archived }) : offer && !v.archived ? briefFoot(offer, start) : ''));
   if (had && !root.contains(document.activeElement)) $('detail-title').focus({ preventScroll: true }); // what had it is gone
@@ -67,6 +69,18 @@ export function markThread(box, view, part) {
   for (const a of box.querySelectorAll('a[href^="#"]:not(.quiet > div > a)')) { // a row that is open names it twice
     const on = Boolean(open) && threadId(view, partOf(a.getAttribute('href'), view.id)) === open;
     if (on !== a.hasAttribute('aria-current')) { if (on) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); }
+  }
+}
+
+/** Gives the names in the lead's words the sign of now: only the sign changes, no word
+ * moves, and what you have selected stays. */
+export function signNames(box, view) {
+  for (const a of box.querySelectorAll('a.tl')) {
+    const run = view.runs.find((r) => r.id === a.dataset.run), [svg, word] = run ? nameSign(run) : [];
+    if (!run || a.signed === svg + word) continue;
+    a.signed = svg + word;
+    a.querySelector('.sign').outerHTML = svg;
+    a.setAttribute('aria-label', `${a.textContent}, ${word}`);
   }
 }
 

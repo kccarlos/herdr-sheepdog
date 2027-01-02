@@ -46,8 +46,9 @@ a.quiet, a.lr, .lmore > summary { position: relative; isolation: isolate; }
 :is(a.quiet, a.lr, .result)[aria-current] { --muted: var(--muted-deep); } /* grey words on a tinted ground */
 /* A name in the lead's words. */
 .tl { border-radius: 4px; font-weight: 500; text-decoration: underline 1px var(--muted); text-underline-offset: 3px; }
-.tl .sign { width: .9375em; height: .9375em; margin-right: .15em; vertical-align: -.16em; }
-.tl[aria-current] { background: var(--chosen); box-shadow: 0 0 0 3px var(--chosen); }
+.tl-first { white-space: nowrap; }
+.tl .sign { width: .9rem; height: .9rem; margin-right: .3em; vertical-align: -.14em; }
+.tl[aria-current] { background: var(--chosen); box-shadow: 0 0 0 2px var(--chosen); }
 :is(.pill, .act, .opt):disabled { opacity: .45; }
 
 /* ---------- the three places */
@@ -414,7 +415,27 @@ body:has(#call-else > #vc:not([hidden])) #detail-foot { padding-bottom: 12px; } 
 .branch code { font-size: .8125rem; }
 .file { display: flex; align-items: center; gap: 10px; min-height: 40px; }
 .file.mu > svg { color: var(--fg); }
-.file .bad { font-size: .8125rem; }
+.file .bad { flex: none; font-size: .8125rem; }
+.file .mono { font-size: .8125rem; line-height: 1.125rem; }
+/* What a result brought: 32 px to see, 44 to touch. */
+.tags { display: flex; flex-wrap: wrap; gap: 12px 8px; margin-top: 10px; }
+.tag { position: relative; display: flex; max-width: 100%; border-radius: 16px; }
+.tag::after { content: ""; position: absolute; inset: -6px 0; }
+.tag > span { display: flex; align-items: center; gap: 7px; min-width: 0; min-height: 32px; padding: 4px 12px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); font-size: .875rem; line-height: 1.25rem; }
+.tag b { min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+.tag svg { width: 15px; height: 15px; stroke-width: 1.8; }
+.tag svg.g-down { width: 13px; height: 13px; margin-left: 1px; stroke-width: 2.4; color: inherit; transition: transform var(--move); }
+:is(.tag, #tag-list) svg.g-out { width: 13px; height: 13px; stroke-width: 2; color: var(--muted-deep); }
+.tag[aria-expanded=true] svg.g-down { transform: rotate(180deg); }
+#tag-list:not([hidden]) { margin-top: 8px; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); animation: come var(--move); }
+#tag-list .file { min-height: 44px; margin: 0; padding: 8px 14px; border: 0; }
+#tag-list .file > svg:first-child { width: 17px; height: 17px; stroke-width: 1.7; }
+#tag-list .file.mu { color: var(--muted); }
+#tag-list .file.mu > svg { color: inherit; }
+#tag-list + .part { margin-top: 16px; }
+#tag-list:not([hidden]) + .part { margin-top: 20px; }
+.part .file { margin: 0; padding-inline: 0; }
+.closed { margin-top: 23px; }
 .rrow { display: block; padding: 10px 0; }
 .rrow .rh { display: flex; align-items: flex-start; gap: 12px; }
 .rrow .rb { display: block; margin-left: 30px; }
@@ -558,6 +579,7 @@ body:has(#call-else > #vc:not([hidden])) #detail-foot { padding-bottom: 12px; } 
   .pill:not(.pri, .ink, :disabled):hover, #heads > .rows > .prow:not([aria-current]):hover, .site nav a:hover, .result:hover, .menu > div > div > :hover { background: color-mix(in srgb, var(--fg) 5%, var(--card)); }
   .opt:not(:disabled, .go):hover { background: color-mix(in srgb, var(--fg) 7%, var(--answer)); }
   :is(.trow, .quiet, .rrow, .act):hover { color: var(--fg); }
+  .tag:hover > span, #tag-list a.file:hover { background: color-mix(in srgb, var(--fg) 5%, var(--card)); }
   :is(a.quiet, a.lr, .lmore > summary):not([aria-current]):hover::before { background: color-mix(in srgb, var(--fg) 5%, transparent); }
   .menu > div > div:hover { background: none; }
 }
@@ -571,6 +593,9 @@ body:has(#call-else > #vc:not([hidden])) #detail-foot { padding-bottom: 12px; } 
   .lr { flex-wrap: wrap; gap: 0 10px; padding-block: 6px; }
   .lr b { flex: 1 0 calc(100% - 28px); white-space: normal; overflow-wrap: anywhere; }
   .lr b + span { margin-left: 28px; }
+  .tags { flex-direction: column; }
+  .tag > span { flex: 1; }
+  .tag b { flex: 1; text-align: left; }
   .where { flex-wrap: wrap; }
   .where .folder { flex: 1 0 100%; }
 }

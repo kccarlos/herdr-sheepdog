@@ -10,6 +10,8 @@ const PATHS = {
   pin: 'M9 3h6l-1 6 3 3v2H7v-2l3-3zM12 14v6', box: 'M3 5h18v4H3zM5 9v10h14V9M10 13h4', restart: 'M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5',
   sliders: 'M4 7h9M17 7h3M13 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0M4 17h3M11 17h9M7 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0', branch: 'M7 4v16M7 9c0 4 10 2 10 7v4',
   threads: 'M9.5 5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M3.5 18a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M15.5 18a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M12 7.5v4l-4.4 4.6M12 11.5l4.4 4.6', tick: 'M5 12.5l4.5 4.5L19 7.5',
+  pull: 'M4.5 6a2 2 0 1 0 4 0a2 2 0 1 0-4 0M4.5 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0M15.5 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0M6.5 8v8M17.5 16v-6a4 4 0 0 0-4-4H11.5M14 3.5L11.5 6L14 8.5',
+  out: 'M11 5H6a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-5M14.5 5H19v4.5M19 5l-7.5 7.5',
   clock: 'M4 12a8 8 0 1 0 2.3-5.7M4 4v5h5M12 8v4l3 2', list: 'M4 7l1.5 1.5L8 5.5M4 16l1.5 1.5L8 14.5M12 7h8M12 16h8',
 };
 export const glyph = (name) => `<svg class="g g-${name}" viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[name]}"/></svg>`;
@@ -95,4 +97,31 @@ export function runSays(run) {
       return run.result ? 'Returned ' + clock(Date.parse(run.result.at)) : 'Closed' + ender(run);
     default: return run.status;
   }
+}
+
+// ---------------------------------------------------------------- pull requests
+
+const HOSTS = ['github.com', 'gitlab.com'];
+const NAME = /^[\w.-]+$/;
+/** The pull request an address leads to, or null (internal/projects/testdata/links.json).
+ * An agent wrote it, so it is parsed, and a host nobody expects is said. */
+export function pullOf(link) {
+  let u;
+  try { u = new URL(link); } catch (_) { return null; }
+  if (u.protocol !== 'https:' || u.username || u.password) return null;
+  const path = u.pathname.slice(1).split('/'), at = path.findIndex((p, i) => i > 1 && (p === 'pull' || p === 'merge_requests') && /^\d+$/.test(path[i + 1] || ''));
+  if (at < 0) return null;
+  const git = path[at] === 'pull', repo = path.slice(0, !git && path[at - 1] === '-' ? at - 1 : at);
+  if (repo.length < 2 || (git && repo.length > 2) || !repo.every((p) => NAME.test(p))) return null;
+  const number = path[at + 1], words = `PR #${number}` + (HOSTS.includes(u.host) ? '' : ` · ${u.host}`);
+  return { number, repo: repo.join('/'), host: u.host, words, address: link };
+}
+/** The links of a result: its pull requests, each once, and what is none. */
+export function pullsOf(links) {
+  const pulls = new Map(), rest = [];
+  for (const link of links) {
+    const pull = pullOf(link), key = pull && [pull.host, pull.repo, pull.number].join(' ');
+    if (!pull) rest.push(link); else if (!pulls.has(key)) pulls.set(key, pull);
+  }
+  return { pulls: [...pulls.values()], rest };
 }

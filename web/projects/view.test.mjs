@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { projectRows } from './rows.js';
-import { headSign } from './parts.js';
+import { headSign, pullsOf } from './parts.js';
 import * as suggest from './suggest.js';
 import * as v from './view.js';
 
@@ -22,7 +22,7 @@ test('nothing an agent wrote becomes markup, whatever field it is in', () => {
     rows.push(...projectRows({ items: [], known: true, sent: [] }, { view: { ...all, events } }));
   }
   const out = [v.listHTML(heads, { cards: true, now }), v.listHTML(heads, { now }), v.lineHTML(all), v.menuHTML(all), v.dropHTML(all), v.asideHTML(all), v.resultsHTML(all), v.noticeHTML(stopped),
-    ...all.runs.flatMap((r) => [v.threadHTML(r, { files: evil, asks: [{ kind: 'asked', say: evil }] }), v.threadFoot({ ...r, id: evil })]),
+    ...all.runs.flatMap((r) => [v.threadHTML(r, { files: evil, open: 'files', asks: [{ kind: 'asked', say: evil }] }), v.threadHTML(r.result ? { ...r, result: { ...r.result, links: [evil, `https://github.com/a/b/pull/1/${evil}`, `https://${evil}/a/b/pull/1`] } } : r, { open: 'pulls' }), v.threadFoot({ ...r, id: evil })]),
     ...[{}, { own: true }, { locked: true }, { answer: { option: 0, error: evil } }].map((how) => v.decisionCard(evil, all.decisions[0], how)),
     v.folderOptions(v.foldersOf({ folders: [{ path: evil }, { path: '/x' }] }, [{ name: evil, folder: '/x' }])), v.emptyHTML({ folder: evil }, evil), v.refusalHTML({ code: 'folder_taken', error: evil, fix: evil }, '/x', [{ id: evil, name: evil, folder: '/x' }]),
     ...[offered, begun].flatMap((x) => x.suggestions.flatMap((card) => [suggest.cardHTML(x, { ...card, blocked: evil }), suggest.cardHTML(x, card, { says: evil }), suggest.oldCardHTML(x, card), ...card.items.flatMap((item) => [suggest.briefHTML({ card, item: { ...item, kind: evil, model: evil } }), suggest.briefFoot({ card, item: { ...item, failed: { why: evil } } })])])),
@@ -127,9 +127,32 @@ test('the first message stands once while it is on its way', () => {
 
 test('a result leads only to a web address and to a file in the folder', () => {
   const run = (paths, links) => ({ ...view.runs[0], result: { ...view.runs[0].result, paths, links, facts: { paths: paths.map((path) => ({ path, found: true })), git: null } } });
-  const html = v.threadHTML(run(['a b/ü.md', '../../.ssh/id', '/etc/passwd'], ['https://example.com/x', 'javascript:alert(1)']), { files: 'w1:p1' });
+  const html = v.threadHTML(run(['a b/ü.md', '../../.ssh/id', '/etc/passwd'], ['https://example.com/x', 'javascript:alert(1)']), { files: 'w1:p1', open: 'files' });
   assert.deepEqual([...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]), ['/voice#agent/w1%3Ap1/file/a%20b/%C3%BC.md', 'https://example.com/x']);
-  assert.doesNotMatch(v.threadHTML(run(['a.md'], []), {}), /href=/); // no agent is there to read it
+  assert.doesNotMatch(v.threadHTML(run(['a.md'], []), { open: 'files' }), /href=/); // no agent is there to read it
+});
+
+// The same cases as the app has: an agent wrote the address, so what looks like GitHub and is not says so.
+for (const c of sample('links').pulls) test('pull requests of a result: ' + c.name, () => assert.deepEqual(pullsOf(c.links), { pulls: c.pulls, rest: c.rest }));
+
+// Catches: a file counted twice, a list that hides what is not there, and a pill that opens nothing.
+test('the files of a result are one pill, whose list says what is not there', () => {
+  const thread = (paths, links, how, facts = []) => v.threadHTML({ ...view.runs[0], result: { ...view.runs[0].result, paths, links, facts: { paths: facts, git: null } } }, how);
+  const pills = (html) => [...html.matchAll(/class="tag"[^]*?<b>(.*?)<\/b>/g)].map((m) => m[1]), rows = (html) => html.match(/class="file/g)?.length || 0;
+  const many = Array.from({ length: 12 }, (_, i) => `a${i}.md`);
+  assert.deepEqual([pills(thread([], [])), pills(thread(['a.md'], [])), pills(thread([...many, ...many], []))], [[], ['1 file'], ['12 files']]);
+  assert.doesNotMatch(thread([], ['https://example.com']), /class="tags"|tag-list/);
+  assert.equal(rows(thread(many, [])), 0);
+  assert.equal(rows(thread([...many, 'a1.md'], [], { open: 'files' })), 12);
+  const gone = thread(['a.md', 'b.md'], [], { open: 'files', files: 'w1:p1' }, [{ path: 'a.md', found: true }, { path: 'b.md', found: false }]);
+  assert.match(gone, /<a class="file"[^]*a\.md[^]*<p class="file mu">[^]*b\.md<\/span><span class="bad">not found/);
+  const pr = (n) => `https://github.com/garden/site/pull/${n}`;
+  assert.match(thread([], [pr(42)]), /<a class="tag" href="https:\/\/github\.com\/garden\/site\/pull\/42" target="_blank" rel="noopener noreferrer"[^>]*aria-label="PR #42, garden\/site, github\.com"/);
+  const two = thread([], [pr(42), 'https://git.example.com/garden/forms/pull/8', 'https://example.com/board'], { open: 'pulls' });
+  assert.deepEqual(pills(two), ['2 pull requests']);
+  assert.match(two, /PR #42 in garden\/site<[^]*PR #8 in garden\/forms · git\.example\.com</);
+  assert.equal(two.match(/href="https:\/\/github/g).length, 1); // and not once more among the links
+  assert.match(two, /<h2>Links<\/h2>[^]*example\.com\/board/);
 });
 
 test('a usage limit is said once in the line and once with the program in the card, also for an older computer, and the list keeps the first words', () => {

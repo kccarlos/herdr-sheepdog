@@ -18,7 +18,7 @@ import { onlySteadyTouches } from '../voice/steady.js';
 import { put, questionCard } from '../voice/screens.js';
 import { followKeyboard } from '../voice/ui.js';
 import { createCallBar } from './callbar.js';
-import { keepLine, markThread, paintDetail, partOf, threadAt, threadId } from './detail.js';
+import { keepLine, markThread, paintDetail, partOf, signNames, threadAt, threadId } from './detail.js';
 import { KEY, seen } from './mark.js';
 import { lineSign, projectHref, sign, voiceHref } from './parts.js';
 import { projectRows } from './rows.js';
@@ -624,7 +624,7 @@ function paintPage() {
   chat.paint({ spoken: 'The lead', state: v?.lead.state === 'working' ? 'working' : 'idle' });
   box.classList.toggle('from-top', Boolean(landing) || !box.querySelector('.assistant'));
   if (landing) land(); else box.style.removeProperty('--tail');
-  if (v) markThread(box, v, inDetail() ? route.part : '');
+  if (v) { signNames(box, v); markThread(box, v, inDetail() ? route.part : ''); }
 }
 /** The open question of a thread, or the answer it has just got. */
 const askOf = (run) => run && queue().find((q) => q.card && q.card.pending.pane_id === run.pane_id && (!q.done || q.age < 2 * MOVE_MS + SLOW_MS));
@@ -775,12 +775,13 @@ function paintSheet() {
   if (v) $('set-note').textContent = `${v.limits.today} of ${v.limits.per_day} threads were started in the last 24 hours.`;
 }
 
-let detailOf = ''; // the thread that is drawn
+let detailOf = '', unfolded = ''; // the thread that is drawn; which list under its state is open
 function paintThread() {
   const v = view(), { run, offer } = threadAt(v, route.part), mine = askOf(run), open = mine && !mine.done ? mine : null;
   const others = Boolean(v) && (queue().some((q) => !q.done && q.key !== mine?.key) || (v.line_kind === 'needs_you' && !(open && v.needs_you < 2)));
-  paintDetail($, { v, name: (v || head())?.name, read: Boolean(v) && newest, run, offer, mine, beside: two.matches, others, alive, approvals, shut: approvals.busy() || paired === false, says: bar.says(), busy, start: offer && { ...cardHow(offer.card), busy: Boolean(starts.get(cardKey(offer.card))?.items) } });
   const is = [route.id, run?.id || offer?.item.id || route.part].join('/');
+  if (is !== detailOf) unfolded = '';
+  paintDetail($, { v, name: (v || head())?.name, read: Boolean(v) && newest, run, offer, mine, beside: two.matches, others, alive, approvals, shut: approvals.busy() || paired === false, says: bar.says(), busy, open: unfolded, start: offer && { ...cardHow(offer.card), busy: Boolean(starts.get(cardKey(offer.card))?.items) } });
   if (is !== detailOf) {
     if (detailOf) for (const id of ['detail-title', 'detail-scroll', 'detail-foot']) fade($(id));
     $('detail-scroll').scrollTop = 0;
@@ -993,6 +994,7 @@ const DOES = {
   async notify() { await notify.turn(true); paint(); },
   home: () => { location.hash = ''; },
   leave: () => leave(),
+  unfold(b) { unfolded = unfolded === b.dataset.of ? '' : b.dataset.of; paint(); },
   'to-question'() {
     const q = askOf(openRun(view()));
     if (q) [picked, own] = [q.key, 0];
