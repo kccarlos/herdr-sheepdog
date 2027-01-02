@@ -63,7 +63,7 @@ struct NewAgentSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") { dismiss() }.tint(Theme.primaryText)
                 }
             }
             .navigationDestination(for: NewAgentOptions.Project.self) { project in
@@ -353,7 +353,8 @@ private struct NewAgentKindStep: View {
                         }
                     }
                     .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets())
+                    // Clear of the section's round corners, which cut what lies under them.
+                    .listRowInsets(EdgeInsets(top: 8, leading: 4, bottom: 8, trailing: 4))
                 } header: {
                     SheetLabel("Which agent", step: "Step 2 of 2")
                 } footer: {
@@ -420,6 +421,8 @@ private struct NewAgentKindStep: View {
                         }
                         TextField("Optional. Sent once the agent is ready.", text: Bindable(draft).text, axis: .vertical)
                             .lineLimit(3 ... 8)
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                             .accessibilityIdentifier("newAgent.prompt")
                     }
                 } header: {

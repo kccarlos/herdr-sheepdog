@@ -99,7 +99,7 @@ struct FactoryNewProjectSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Cancel") { dismiss() }.tint(Theme.primaryText)
                 }
             }
             .accessibilityElement(children: .contain).accessibilityIdentifier("factoryNewProject.sheet")
