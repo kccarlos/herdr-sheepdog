@@ -18,6 +18,10 @@ public enum ProjectSign: Equatable, Sendable {
     case idle
 
     public init(_ head: ProjectHead, isNew: Bool) {
+        guard !head.notStarted else {
+            self = .quiet
+            return
+        }
         switch head.lineKind {
         case .needsYou: self = .needsYou
         case .stopped: self = .stopped

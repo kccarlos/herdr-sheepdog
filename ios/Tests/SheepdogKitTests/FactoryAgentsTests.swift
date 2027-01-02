@@ -136,10 +136,10 @@ final class FactoryAgentsTests: XCTestCase {
     func testHeadContentExactWordingAlertsAndVoiceOver() throws {
         let running = try head(id: "p1", name: "notes", goal: "A notes page with search", state: .running, counts: ["working": 3, "owner_answer": 1, "waiting_on_dep": 1, "done": 9], coordinatorPane: "c1")
         let runningItem = try XCTUnwrap(FactoryAgentsList(agents: [], heads: [running], questions: []).workingHeads.first)
-        XCTAssertEqual(runningItem.kindWord, "factory")
+        XCTAssertEqual(FactoryAgentsList.Item.mark, "Factory")
         XCTAssertEqual(runningItem.stateWord, "running")
         XCTAssertEqual(runningItem.countsLine, "9 of 14 done · 1 waiting on you · 3 working")
-        XCTAssertEqual(runningItem.accessibilityLabel, "notes factory, A notes page with search, running, 9 of 14 done, 1 waiting on you, 3 working, 1 not started")
+        XCTAssertEqual(runningItem.accessibilityLabel, "notes, factory project, A notes page with search, running, 9 of 14 done, 1 waiting on you, 3 working, 1 not started")
 
         let noTasks = try head(id: "p0", name: "scratch", goal: "Plan the app", state: .running, counts: [:])
         let noTasksItem = try XCTUnwrap(FactoryAgentsList(agents: [], heads: [noTasks], questions: []).workingHeads.first)
@@ -169,14 +169,14 @@ final class FactoryAgentsTests: XCTestCase {
         let finishedItem = try XCTUnwrap(FactoryAgentsList(agents: [], heads: [finished], questions: []).finishedHeads.first)
         XCTAssertEqual(finishedItem.stateWord, "finished")
         XCTAssertEqual(finishedItem.countsLine, "8 of 8 done")
-        XCTAssertEqual(finishedItem.accessibilityLabel, "recipes factory, Import recipes from a link, finished, 8 of 8 done")
+        XCTAssertEqual(finishedItem.accessibilityLabel, "recipes, factory project, Import recipes from a link, finished, 8 of 8 done")
 
         let blockedCoord = Agent(paneID: "c1", alias: "notes", state: .blocked)
         let stuckHead = try head(id: "p5", name: "notes", goal: "A notes page with search", state: .running, counts: ["working": 3, "waiting_on_dep": 2, "done": 9], coordinatorPane: "c1")
         let stuckItem = try XCTUnwrap(FactoryAgentsList(agents: [blockedCoord], heads: [stuckHead], questions: []).needsYouHeads.first)
         XCTAssertEqual(stuckItem.stuckHeading, "The notes coordinator is stuck on a prompt")
         XCTAssertEqual(stuckItem.stuckNoHint, "To say what to do instead, open notes and use the keys in its terminal.")
-        XCTAssertEqual(stuckItem.accessibilityLabel, "notes factory, A notes page with search, running, 9 of 14 done, 3 working, 2 not started, the coordinator is stuck on a prompt")
+        XCTAssertEqual(stuckItem.accessibilityLabel, "notes, factory project, A notes page with search, running, 9 of 14 done, 3 working, 2 not started, the coordinator is stuck on a prompt")
     }
 
     /// Two projects of one name on a computer are told apart by their folder, on the card and by VoiceOver.
@@ -185,8 +185,8 @@ final class FactoryAgentsTests: XCTestCase {
                      try head(id: "c", name: "photos", folder: "~/code/photos")]
         let items = FactoryAgentsList(agents: [], heads: heads, questions: []).items
         XCTAssertEqual(items.map(\.path), ["~/code/notes", "~/work/notes", nil])
-        XCTAssertTrue(items[0].sidebarAccessibilityLabel.hasPrefix("notes factory, ~/code/notes, "))
-        XCTAssertEqual(items[1].accessibilitySummary, "notes factory, ~/work/notes, A notes page with search, running, no tasks yet")
+        XCTAssertTrue(items[0].sidebarAccessibilityLabel.hasPrefix("notes, factory project, ~/code/notes, "))
+        XCTAssertEqual(items[1].accessibilitySummary, "notes, factory project, ~/work/notes, A notes page with search, running, no tasks yet")
     }
 
     /// Pins FactoryAskCard, FactoryAskCardStates, app-factory.md §4, and

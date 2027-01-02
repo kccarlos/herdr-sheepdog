@@ -1403,7 +1403,15 @@ struct FactoryProjectCard: View {
     }
 
     private var name: some View { Text(item.head.name).font(.body.weight(.semibold)).foregroundStyle(Theme.ink) }
-    private var kind: some View { Text(item.kindWord).font(.caption).foregroundStyle(Theme.muted) }
+    private var kind: some View {
+        Text(FactoryAgentsList.Item.mark)
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(Theme.muted)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Theme.outline))
+            .fixedSize()
+    }
 
     private var state: some View {
         HStack(spacing: 8) {

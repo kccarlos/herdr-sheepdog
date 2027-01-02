@@ -409,13 +409,10 @@ struct IPadSidebar: View {
                     .frame(width: 8, height: 8)
                     .padding(.horizontal, 7)
                 VStack(alignment: .leading, spacing: 2) {
-                    (Text(item.head.name)
+                    Text(item.head.name)
                         .font(.body.weight(selected ? .semibold : .regular))
                         .foregroundStyle(Theme.ink)
-                        + Text(" \(item.kindWord)")
-                            .font(.caption)
-                            .foregroundStyle(Theme.muted))
-                    .lineLimit(2)
+                        .lineLimit(2)
                     item.path.map { Text($0).font(.caption.monospaced()).foregroundStyle(Theme.muted) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

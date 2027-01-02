@@ -136,6 +136,26 @@ final class ProjectStoreTests: XCTestCase {
         XCTAssertEqual(store.heads, [])
     }
 
+    /// Catches a New project sheet that calls a computer too old, or able, that has not said anything.
+    func testTheComputerSaysWhatItCanStart() async {
+        XCTAssertEqual(model.facts, StartFacts())
+        var told: [StartFacts] = []
+        model.onFacts = { told.append($0) }
+        await online()
+        XCTAssertTrue(model.facts.hasAnswered && model.facts.hasProjects)
+        XCTAssertFalse(model.facts.offers(Projects.optionalGoalFeature))
+        model.features = [Projects.optionalGoalFeature]
+        XCTAssertTrue(model.facts.offers(Projects.optionalGoalFeature))
+        XCTAssertEqual(told.last, model.facts)
+        let count = told.count
+        await model.refresh()
+        XCTAssertEqual(told.count, count, "the same answer tells nothing")
+        daemon.heads = nil
+        await model.refresh()
+        XCTAssertFalse(model.facts.hasProjects)
+        XCTAssertTrue(model.facts.offers(Projects.optionalGoalFeature), "its features stay known")
+    }
+
     /// Catches a page that stays as it was opened, and one that reads the project again for every event.
     func testAnOpenProjectFollowsItsEventsOnceASecond() async {
         await online()

@@ -72,6 +72,10 @@ final class ProjectPageModel {
     private(set) var isFresh = false
     /// Why words that wait could not be changed or taken back.
     private(set) var heldError: String?
+    /// The first message of a project that has not started, and why its start failed.
+    private(set) var beginning = ProjectBeginning.Step.none
+    private(set) var startError: String?
+    private var offeredDraft: String?
 
     init(_ route: ProjectRoute, _ session: SessionViewModel) {
         self.route = route
@@ -85,7 +89,9 @@ final class ProjectPageModel {
     var store: ProjectStore? { computer?.projects }
     var detail: ProjectDetail? { store?.details[route.id] }
     /// Also from the list, before the page is read.
-    var head: ProjectHead? { detail?.head ?? store?.head(route.id) }
+    var head: ProjectHead? { (detail?.head ?? store?.head(route.id)).map { ProjectBeginning.head($0, beginning) } }
+    /// No message yet: the page says how to begin.
+    var isEmpty: Bool { head?.notStarted == true }
     var isGone: Bool { store?.gone.contains(route.id) == true }
     var problem: String? { store?.problems[route.id] }
 
@@ -147,14 +153,16 @@ final class ProjectPageModel {
     struct Story: Equatable {
         var held: HeldMessage?
         var unsent: [ProjectUnsent]
+        var beginning: ProjectBeginning.Step
     }
 
-    var story: Story { Story(held: lead?.heldMessage, unsent: outbox.unsent) }
+    var story: Story { Story(held: lead?.heldMessage, unsent: outbox.unsent, beginning: beginning) }
 
     /// What stands between the messages changed. The page tells the chat, which draws both.
     /// - Parameter inText: the largest text, where the line and the question scroll with the conversation.
     func tellChat(inText: Bool) {
-        guard let detail else { return }
+        guard var detail else { return }
+        detail.head = ProjectBeginning.head(detail.head, beginning)
         chat.story = ProjectStory(detail: detail, held: lead?.heldMessage, unsent: outbox.unsent, hasAllInText: inText)
         chat.agentWorks(detail.head.lead.state == .working)
     }
@@ -200,6 +208,15 @@ final class ProjectPageModel {
     /// Kept on this device until they are sent, as an agent's are.
     var draft: PromptDraft? { session?.agentDrafts.project(computer: route.computerID, id: route.id) }
 
+    /// Words of a start that failed elsewhere, or before the app was closed, come back into the field.
+    func takeDraft() {
+        guard let detail, let draft,
+              let words = ProjectBeginning.returned(detail, beginning, field: draft.text, offered: offeredDraft) else { return }
+        offeredDraft = words
+        draft.text = words
+        if startError == nil { startError = "Send it again, or change it first." }
+    }
+
     func send(_ text: String) {
         let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
         send(words, key: outbox.key(for: words))
@@ -209,7 +226,12 @@ final class ProjectPageModel {
 
     /// The words leave the field at once and stand in the conversation before the computer has them.
     private func send(_ words: String, key: String) {
-        guard !words.isEmpty, let store, let draft else { return }
+        guard !words.isEmpty, let store, let draft, beginning != .going else { return }
+        let begins = isEmpty
+        if begins {
+            beginning = .going
+            startError = nil
+        }
         draft.sending(words)
         draft.clear(sent: words)
         let line = chat.lastLine
@@ -218,6 +240,11 @@ final class ProjectPageModel {
         Task {
             do {
                 let said = try await store.say(route.id, words, key: key)
+                if begins {
+                    beginning = .arrived
+                    // They are the goal now: read it before the bubble goes.
+                    await store.read(route.id)
+                }
                 outbox.delivered()
                 draft.finished(words, arrived: true)
                 // Held words have a row of their own, with the ways to change them.
@@ -226,11 +253,18 @@ final class ProjectPageModel {
                 let why = store.words(error)
                 chat.sent(shown, arrived: false)
                 outbox.failed(shown, words, key: key, after: line, error: error, why: why)
+                if begins {
+                    // Nothing started: the page is empty again, with the words back in the field.
+                    beginning = .none
+                    startError = why
+                    offeredDraft = words
+                    keepUnsent()
+                }
                 // The app is not in front any more, and may end: the words go where they are kept.
                 if session?.projectPages.shown.contains(route) != true { keepUnsent() }
                 draft.finished(words, arrived: false)
                 Haptics.answerFailed()
-                AccessibilityNotification.Announcement(ProjectOutbox.isUnsure(error) ? why : "Not sent. \(why)").post()
+                AccessibilityNotification.Announcement(begins ? "The agent did not start. \(why)" : ProjectOutbox.isUnsure(error) ? why : "Not sent. \(why)").post()
             }
         }
     }

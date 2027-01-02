@@ -1,13 +1,16 @@
 import SheepdogKit
 import SwiftUI
 
+/// New factory project: where, and what to work on; then only what stops Start.
 struct FactoryNewProjectSheet: View {
     @EnvironmentObject private var model: SessionViewModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    /// Nil after its computer was unpaired.
     @State private var computerID: String?
+    @State private var wasOpened = false
     @State private var spaces: Result<SpacesView, Error>?
     @State private var selectedFolder: String?
     @State private var goal = ""
@@ -26,8 +29,10 @@ struct FactoryNewProjectSheet: View {
     /// The iPad's sheet is short: what Start costs must show under it without a scroll.
     private var isTight: Bool { UIDevice.current.userInterfaceIdiom == .pad && !dynamicTypeSize.isAccessibilitySize }
 
-    private var computer: ComputerModel? { computerID.map(model.fleet.model) ?? model.fleet.current }
+    private var computer: ComputerModel? { computerID.flatMap { model.fleet.model($0) } }
     private var host: String { computer?.name ?? model.currentComputerName }
+    private var isUsable: Bool { model.startComputers(.factory).computer(computerID).map { $0.reason == nil } ?? false }
+    private var canStart: Bool { isUsable && form.canStart && !starting }
     private var checking: Bool {
         form.selectedFolder.map { computer?.actions.isInFlight(checkKey($0)) == true } ?? false
     }
@@ -43,23 +48,27 @@ struct FactoryNewProjectSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: isTight ? 8 : 12) {
                     if dynamicTypeSize.isAccessibilitySize {
-                        Text("New project").font(.title2.weight(.bold)).fontDesign(.rounded)
+                        Text("New factory project").font(.title2.weight(.bold)).fontDesign(.rounded)
                             .accessibilityAddTraits(.isHeader)
                     }
                     HStack(spacing: 14) {
                         if !dynamicTypeSize.isAccessibilitySize { Image("LogoColor").resizable().scaledToFit().frame(width: 56).accessibilityHidden(true) }
                         Text(FactoryNewProjectForm.intro).font(.subheadline).foregroundStyle(Theme.muted)
                     }
-                    if unavailable {
-                        unavailableCard
-                    } else {
-                        folderSection
-                        AgentSectionHeader(group: .working, title: "What do you want?").accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 8) {
+                        SheetLabel("Where")
+                        StartComputerRow(sheet: .factory, chosen: $computerID, isLocked: starting)
+                        if unavailable { unavailableCard } else if computerID != nil { folderSection }
+                    }
+                    .padding(.top, isTight ? 0 : 4)
+                    if !unavailable {
+                        SheetLabel("What do you want to work on?").accessibilityHidden(true).padding(.top, 4).padding(.bottom, isTight ? 0 : -4)
                         TextField("", text: $goal, prompt: Text(FactoryNewProjectForm.goalHint).foregroundStyle(Theme.muted), axis: .vertical)
                             .font(.body).lineLimit((isTight ? 2 : 3)...5).padding(14).focused($goalFocused)
-                            .background(Theme.card, in: .rect(cornerRadius: Theme.Radius.card))
+                            .background(Theme.pillFill, in: .rect(cornerRadius: Theme.Radius.card))
                             .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(Theme.line))
-                            .accessibilityLabel("What do you want?")
+                            .disabled(starting)
+                            .accessibilityLabel("What do you want to work on?")
                             .accessibilityIdentifier("factoryNewProject.goal")
                             .id(Self.goalAnchor)
                         problemsCard
@@ -67,23 +76,26 @@ struct FactoryNewProjectSheet: View {
                             Text(actionError).font(.footnote.weight(.semibold)).foregroundStyle(Theme.danger)
                         }
                         Button(starting ? "Starting…" : "Start", action: start)
-                            .buttonStyle(PillButtonStyle(prominent: true)).disabled(!form.canStart || starting)
+                            .buttonStyle(StartButtonStyle(isBusy: starting)).disabled(!canStart)
                             .accessibilityHint(form.canStart ? "" : form.startHint)
                             .accessibilityIdentifier("factoryNewProject.start")
-                        Text(checking && form.canStart ? "Checking the folder…" : form.startHint)
-                            .font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center).frame(maxWidth: .infinity)
+                        // Why it is off while the computer is away stands at the computer.
+                        if isUsable {
+                            Text(checking && form.canStart ? "Checking the folder…" : form.startHint)
+                                .font(.footnote).foregroundStyle(Theme.muted).multilineTextAlignment(.center).frame(maxWidth: .infinity)
+                        }
                     }
                 }
-                .frame(maxWidth: 660, alignment: .leading).padding(16)
+                .frame(maxWidth: 660, alignment: .leading).padding(.horizontal, 20).padding(.vertical, 16)
             }
             .scrollPosition($scroll)
-            .scrollDismissesKeyboard(.interactively).background(Theme.surface)
+            .scrollDismissesKeyboard(.interactively).sheetPaper()
             // The keyboard covers what is below the goal: the checks that fail, Start and its hint.
             .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
                 showBelowGoal()
             }
             .onChange(of: form.shownChecks) { showBelowGoal() }
-            .navigationTitle(dynamicTypeSize.isAccessibilitySize ? "" : "New project")
+            .navigationTitle(dynamicTypeSize.isAccessibilitySize ? "" : "New factory project")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -95,16 +107,38 @@ struct FactoryNewProjectSheet: View {
         // A drag down that puts the keyboard away must not close the sheet and lose the goal.
         .interactiveDismissDisabled(goal.trimmedOrNil != nil)
         .onChange(of: goal) { actionError = nil }
-        .task {
-            computerID = computerID ?? model.fleet.currentID
-            await loadSpaces()
+        .onAppear {
+            guard !wasOpened else { return }
+            wasOpened = true
+            computerID = model.firstComputer(.factory)
+        }
+        .onChange(of: computerID) { old, new in if old != nil, old != new { leave() } }
+        .task(id: Reading(computer: computerID, isUsable: isUsable)) {
+            // The folders that were read stay while the computer is away.
+            if case .success = spaces { return }
+            if isUsable { await loadSpaces() }
         }
         .onDisappear { recheck?.cancel() }
-        .task(id: unavailable ? nil : form.folderToCheck) {
-            if let folder = form.folderToCheck, checks[folder] == nil {
+        .task(id: unavailable || !isUsable ? nil : form.folderToCheck) {
+            if !unavailable, isUsable, let folder = form.folderToCheck, checks[folder] == nil {
                 await check(folder)
             }
         }
+    }
+
+    private struct Reading: Equatable { var computer: String?, isUsable: Bool }
+
+    /// Another computer was chosen, or this one is not paired any more. The words stay; the folder and its
+    /// checks were the other one's.
+    private func leave() {
+        recheck?.cancel()
+        spaces = nil
+        selectedFolder = nil
+        checks = [:]
+        unanswered = nil
+        unavailable = false
+        actionError = nil
+        startAttempt = nil
     }
 
     /// With the keyboard up, moves the goal field to the top so the most of what follows it shows
@@ -141,7 +175,7 @@ struct FactoryNewProjectSheet: View {
                         }
                     }
                 }
-                .buttonStyle(PillButtonStyle(fullWidth: false)).disabled(checking || starting)
+                .buttonStyle(PillButtonStyle(fullWidth: false)).disabled(checking || starting || !isUsable)
             }
         }
     }
@@ -164,10 +198,10 @@ struct FactoryNewProjectSheet: View {
 
     @ViewBuilder
     private var folderSection: some View {
-        AgentSectionHeader(group: .working, title: "Folder on \(host)")
         switch spaces {
         case nil:
-            card { ProgressView("Loading folders…") }
+            // Nothing is on its way from a computer that cannot be used.
+            if isUsable { card { ProgressView("Loading folders…") } }
         case .failure, .success where form.isEmptyFolders:
             card(border: Theme.muted) {
                 Text(FactoryNewProjectForm.spacesFailureMessage(
@@ -177,7 +211,7 @@ struct FactoryNewProjectSheet: View {
                 Button("Try again") {
                     Task { await loadSpaces() }
                 }
-                .buttonStyle(PillButtonStyle(fullWidth: false))
+                .buttonStyle(PillButtonStyle(fullWidth: false)).disabled(!isUsable)
             }
         case .success:
             card(spacing: 0, padding: 0) {
@@ -189,6 +223,7 @@ struct FactoryNewProjectSheet: View {
     @ViewBuilder
     private func folderRow(_ option: FactoryNewProjectForm.FolderOption) -> some View {
         let selected = form.selectedFolder == option.path
+        let isOn = option.isSelectable && isUsable
         if option.id != form.folders.first?.id {
             Divider().overlay(Theme.line).padding(.leading, 14)
         }
@@ -201,18 +236,18 @@ struct FactoryNewProjectSheet: View {
         } label: {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(option.name).fontWeight(selected ? .semibold : .regular)
-                        .foregroundStyle(option.isSelectable ? Theme.ink : Theme.muted)
+                    Text(option.name).fontWeight(selected && isOn ? .semibold : .regular)
+                        .foregroundStyle(isOn ? Theme.ink : Theme.muted)
                     option.shownPath.map { Text($0).font(.footnote.monospaced()).foregroundStyle(Theme.muted) }
-                    option.mark.map { Text($0).font(.footnote).foregroundStyle(option.isSelectable ? Theme.danger : Theme.muted) }
+                    option.mark.map { Text($0).font(.footnote).foregroundStyle(isOn ? Theme.danger : Theme.muted) }
                 }
                 Spacer(minLength: 8)
-                Image(systemName: "checkmark").font(.subheadline.weight(.bold)).foregroundStyle(Theme.primaryText)
+                Image(systemName: "checkmark").font(.subheadline.weight(.bold)).foregroundStyle(isOn ? Theme.primaryText : Theme.muted)
                     .opacity(selected ? 1 : 0).accessibilityHidden(true)
             }
             .padding(.horizontal, 14).padding(.vertical, 8).frame(maxWidth: .infinity, minHeight: 52).contentShape(.rect)
         }
-        .buttonStyle(UndimmedButtonStyle()).disabled(!option.isSelectable)
+        .buttonStyle(UndimmedButtonStyle()).disabled(!isOn || starting)
         .accessibilityLabel(option.accessibilityLabel).accessibilityAddTraits(selected ? .isSelected : [])
     }
 
@@ -221,22 +256,22 @@ struct FactoryNewProjectSheet: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: spacing, content: content).padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.card, in: .rect(cornerRadius: Theme.Radius.card))
+            .background(Theme.pillFill, in: .rect(cornerRadius: Theme.Radius.card))
             .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card).strokeBorder(border))
     }
 
     private func loadSpaces() async {
         unavailable = false
         spaces = nil
-        guard let computer else {
-            spaces = .failure(ComputerFleet.Moved())
-            return
-        }
+        guard let computer else { return }
+        let read: Result<SpacesView, Error>
         do {
-            spaces = .success(try await computer.request(as: DaemonClient.self) { try await $0.spaces() })
+            read = .success(try await computer.request(as: DaemonClient.self) { try await $0.spaces() })
         } catch {
-            spaces = .failure(error)
+            read = .failure(error)
         }
+        // A late answer of a computer that is not the chosen one any more says nothing here.
+        if computer.id == computerID, !Task.isCancelled { spaces = read }
     }
 
     private func checkKey(_ folder: String) -> String { "check:\(folder)" }
@@ -250,6 +285,7 @@ struct FactoryNewProjectSheet: View {
             let results = try await computer.actions.run(
                 checkKey(folder), .init(timeout: 45, keyed: false), as: DaemonClient.self
             ) { try await $0.checkFactory(folder: folder) }
+            guard computer.id == computerID else { return true }
             // A refused Start meanwhile is newer.
             if checks[folder] == before {
                 checks[folder] = results
@@ -259,7 +295,7 @@ struct FactoryNewProjectSheet: View {
             }
             return true
         } catch where FactoryNewProjectForm.isFactoryUnavailable(error) {
-            showUnavailable()
+            if computer.id == computerID { showUnavailable() }
         } catch {
             // Start checks again and says what is wrong; only Check again needs an answer here.
         }
@@ -267,7 +303,7 @@ struct FactoryNewProjectSheet: View {
     }
 
     private func start() {
-        guard let computer, let folder = form.selectedFolder, !starting, form.canStart else { return }
+        guard let computer, let folder = form.selectedFolder, canStart else { return }
         goalFocused = false
         starting = true
         actionError = nil
@@ -285,6 +321,7 @@ struct FactoryNewProjectSheet: View {
                     "new:\(folder)", .init(timeout: 60, keyed: true), as: DaemonClient.self, idempotencyKey: key
                 ) { try await $0.startFactory(folder: folder, goal: trimmedGoal) }
                 startAttempt = nil
+                model.starts.started(.factory, on: computer.id, folder: folder)
                 await computer.refresh()
                 let head = computer.factoryHeads.first { $0.folder.map(FactoryNewProjectForm.normalizePath) == folder }
                 if head == nil { model.notices.banner = .init(tone: .info, message: FactoryNewProjectForm.startedMessage) }
