@@ -77,6 +77,38 @@ public struct ProjectFolders: Equatable, Sendable {
         return recent.lazy.compactMap { path in open.first { $0.path == path } }.first
     }
 
+    /// The folder of a new project on one computer: guessed, until the owner chooses one or starts.
+    public struct Choice: Equatable, Sendable {
+        public private(set) var folder: Folder?
+        /// No guess replaces it: the owner chose it, or something was started in it. A start without an
+        /// answer may have made the project, and its next try must name the same folder.
+        public private(set) var isFixed = false
+        private var guessedFor: String?
+
+        public init() {}
+
+        public mutating func pick(_ folder: Folder) { (self.folder, isFixed) = (folder, true) }
+        public mutating func start() { isFixed = folder != nil }
+
+        /// The name changed since the last guess: the next one waits until typing pauses.
+        public func isTyping(_ name: String) -> Bool { !isFixed && guessedFor != nil && guessedFor != name }
+
+        /// False while the next guess would bring another folder than the one that is shown.
+        public func isSettled(_ name: String, in all: ProjectFolders?, recent: [String]) -> Bool {
+            guard !isFixed, let all else { return true }
+            return all.guess(name: name, recent: recent) == folder
+        }
+
+        /// True when it is another folder now.
+        public mutating func guess(_ name: String, in all: ProjectFolders, recent: [String]) -> Bool {
+            guard !isFixed else { return false }
+            guessedFor = name
+            let next = all.guess(name: name, recent: recent)
+            defer { folder = next }
+            return next != folder
+        }
+    }
+
     /// "Pricing page", "pricing-page" and "pricing_page" are one name.
     static func plain(_ name: String) -> String {
         name.lowercased().filter { !$0.isWhitespace && $0 != "-" && $0 != "_" }

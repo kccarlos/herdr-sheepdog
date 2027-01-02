@@ -24,6 +24,16 @@ final class ProjectBeginningTests: XCTestCase {
         XCTAssertFalse(ProjectHead(id: "p", name: "P").notStarted, "an older Sheepdog never says it")
     }
 
+    /// Catches a first message that waits in the field though it arrived, and is sent a second time.
+    func testAFirstMessageWhoseAnswerWasLost() throws {
+        let running = ProjectDetail(head: ProjectHead(id: "p", name: "P", line: "The lead is starting", lineKind: .working), goal: "Move the site.")
+        XCTAssertTrue(ProjectBeginning.took(" Move the site.\n", running))
+        XCTAssertFalse(ProjectBeginning.took("Move the blog.", running))
+        XCTAssertFalse(ProjectBeginning.took("", running))
+        XCTAssertFalse(ProjectBeginning.took("Move the site.", try detail(draft: "Move the site.")), "it has not started")
+        XCTAssertFalse(ProjectBeginning.took("Move the site.", nil))
+    }
+
     /// Catches a page that stays empty, or turns empty again, while the first message starts the lead.
     func testTheFirstMessageStartsTheLead() throws {
         let head = try detail().head

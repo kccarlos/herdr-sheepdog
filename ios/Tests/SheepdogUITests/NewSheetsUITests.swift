@@ -86,7 +86,12 @@ final class NewSheetsUITests: UITestCase {
         XCTAssertTrue(app.buttons["newAgent.folder.garden"].firstMatch.waitForExistence(timeout: 10))
         choose(app, "Home Mac")
         tapWhenTappable(app.buttons["newAgent.folder.photos"].firstMatch, "photos on Home Mac")
+        home.stub.holdSuffix = "/api/agents"
         tapWhenTappable(scrollToVisible(app, app.buttons["newAgent.start"]), "Start")
+        XCTAssertTrue(app.buttons["newAgent.close"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertEqual(app.navigationBars.buttons.matching(NSPredicate(format: "label == 'New agent' OR label == 'Back'")).count, 0,
+                       "no way back to another computer while it starts")
+        home.stub.releaseHeld()
         let sent = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in lock.withLock { !starts.isEmpty } }, object: nil)
         XCTAssertEqual(XCTWaiter().wait(for: [sent], timeout: 15), .completed, "nothing was started")
         let made = lock.withLock { starts }
@@ -118,11 +123,34 @@ final class NewSheetsUITests: UITestCase {
         let field = any(app, "project.composer")
         let words = field.value as? String ?? ""
         XCTAssertTrue(words.hasPrefix("Look at the recent work in this folder"), "the words are back: \(words)")
+        daemon.stub.holdSuffix = "/say"
         tapWhenTappable(app.buttons["project.send"].firstMatch, "Send")
+        XCTAssertTrue(any(app, "project.begin").waitForNonExistence(timeout: 10))
+        typeWhenFocused(field, "Leave the blog")
+        tapWhenTappable(app.buttons["project.send"].firstMatch, "Send, while the lead starts")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Leave the blog'")).firstMatch.waitForExistence(timeout: 10),
+                      "a second message goes out while the first starts the lead")
+        daemon.stub.releaseHeld()
         XCTAssertTrue(any(app, "project.row.leave").waitForExistence(timeout: 15), "the conversation has begun")
         XCTAssertFalse(any(app, "project.begin").exists)
         XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "identifier BEGINSWITH 'agentChat.' AND label CONTAINS 'Look at the recent work'")).count, 1,
                        "the message stands once")
-        XCTAssertEqual(daemon.posted("/say").count, 2, "one for each tap")
+        XCTAssertEqual(daemon.posted("/say").count, 3, "one for each tap")
+    }
+
+    /// Catches a first message that is called "not started" and waits in the field, though only its answer was lost.
+    // ui-only: the page goes on with the conversation, and the field stays empty.
+    func testAFirstMessageWhoseAnswerIsLost() throws {
+        let daemon = try ProjectDaemon(.empty)
+        defer { daemon.stub.stop() }
+        daemon.stub.lostSuffix = "/say"
+        let app = try launch([daemon])
+        showAgentsPane(app)
+        tapWhenTappable(app.buttons["flock.project.p3k9"].firstMatch, "the project")
+        tapWhenTappable(app.buttons["project.begin.plan"].firstMatch, "Make a plan")
+        XCTAssertTrue(any(app, "project.row.leave").waitForExistence(timeout: 20), "the conversation has begun")
+        XCTAssertFalse(any(app, "project.begin.failed").waitForExistence(timeout: 5))
+        let words = any(app, "project.composer").value as? String ?? ""
+        XCTAssertFalse(words.contains("plan this project"), "the words wait to be sent a second time: \(words)")
     }
 }

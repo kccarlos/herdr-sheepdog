@@ -75,7 +75,10 @@ final class ProjectPageModel {
     /// The first message of a project that has not started, and why its start failed.
     private(set) var beginning = ProjectBeginning.Step.none
     private(set) var startError: String?
+    /// No answer came: nobody knows yet whether it started.
+    private(set) var isStartUnsure = false
     private var offeredDraft: String?
+    private var wasRead = false
 
     init(_ route: ProjectRoute, _ session: SessionViewModel) {
         self.route = route
@@ -210,11 +213,20 @@ final class ProjectPageModel {
 
     /// Words of a start that failed elsewhere, or before the app was closed, come back into the field.
     func takeDraft() {
-        guard let detail, let draft,
-              let words = ProjectBeginning.returned(detail, beginning, field: draft.text, offered: offeredDraft) else { return }
+        guard let detail, let draft else { return }
+        // They did arrive, though their answer was lost, maybe before the app was closed: not a second time.
+        if ProjectBeginning.took(draft.text, detail), !wasRead || draft.text.trimmedOrNil == offeredDraft?.trimmedOrNil { draft.text = "" }
+        wasRead = true
+        guard let words = ProjectBeginning.returned(detail, beginning, field: draft.text, offered: offeredDraft) else { return }
         offeredDraft = words
         draft.text = words
+        isStartUnsure = false
         if startError == nil { startError = "Send it again, or change it first." }
+    }
+
+    /// One of the two ways to begin. A second tap finds the message on its way.
+    func begin(_ starter: ProjectBeginning.Starter) {
+        if isEmpty { send(starter.words) }
     }
 
     func send(_ text: String) {
@@ -226,11 +238,12 @@ final class ProjectPageModel {
 
     /// The words leave the field at once and stand in the conversation before the computer has them.
     private func send(_ words: String, key: String) {
-        guard !words.isEmpty, let store, let draft, beginning != .going else { return }
+        guard !words.isEmpty, let store, let draft else { return }
         let begins = isEmpty
         if begins {
             beginning = .going
             startError = nil
+            isStartUnsure = false
         }
         draft.sending(words)
         draft.clear(sent: words)
@@ -240,7 +253,8 @@ final class ProjectPageModel {
         Task {
             do {
                 let said = try await store.say(route.id, words, key: key)
-                if begins {
+                // Also when the one before it failed meanwhile: then this is the first.
+                if begins || isEmpty {
                     beginning = .arrived
                     // They are the goal now: read it before the bubble goes.
                     await store.read(route.id)
@@ -251,23 +265,39 @@ final class ProjectPageModel {
                 chat.sent(shown, arrived: !said.isHeld)
             } catch {
                 let why = store.words(error)
+                let isUnsure = ActionRunner.isTransport(error)
+                if begins, isUnsure {
+                    // The lead may run, only the answer was lost: the project says it.
+                    await store.read(route.id)
+                    if ProjectBeginning.took(words, detail) {
+                        beginning = .arrived
+                        draft.finished(words, arrived: true)
+                        chat.sent(shown, arrived: false)
+                        return
+                    }
+                }
                 chat.sent(shown, arrived: false)
                 outbox.failed(shown, words, key: key, after: line, error: error, why: why)
                 if begins {
-                    // Nothing started: the page is empty again, with the words back in the field.
+                    // The page is empty again, with the words back in the field.
                     beginning = .none
                     startError = why
+                    isStartUnsure = isUnsure
                     offeredDraft = words
-                    keepUnsent()
                 }
+                // An empty page has no conversation in which they could wait.
+                if begins || isEmpty { keepUnsent() }
                 // The app is not in front any more, and may end: the words go where they are kept.
                 if session?.projectPages.shown.contains(route) != true { keepUnsent() }
                 draft.finished(words, arrived: false)
                 Haptics.answerFailed()
-                AccessibilityNotification.Announcement(begins ? "The agent did not start. \(why)" : ProjectOutbox.isUnsure(error) ? why : "Not sent. \(why)").post()
+                AccessibilityNotification.Announcement(begins ? "\(startTitle). \(why)" : ProjectOutbox.isUnsure(error) ? why : "Not sent. \(why)").post()
             }
         }
     }
+
+    /// Over the words that came back.
+    var startTitle: String { isStartUnsure ? "No answer. It may have started" : "The agent did not start" }
 
     enum HeldStep { case change, takeBack }
 

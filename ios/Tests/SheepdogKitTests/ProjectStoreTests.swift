@@ -121,6 +121,15 @@ final class ProjectStoreTests: XCTestCase {
         await eventually("online with a stream") { model.link.isUsable && daemon.isStreaming }
     }
 
+    /// Catches the start of a second sheet that joins the one of a closed sheet, and opens its project.
+    func testTwoSheetsStartTwoProjects() async throws {
+        await online()
+        async let first = store.start(ProjectStart(folder: "/a", goal: ""), key: "1")
+        async let second = store.start(ProjectStart(folder: "/b", goal: ""), key: "2")
+        _ = try await (first, second)
+        XCTAssertEqual([daemon.count("start /a"), daemon.count("start /b")], [1, 1])
+    }
+
     /// Catches a Projects section on a computer whose Sheepdog has none, and projects that stay after it lost them.
     func testWithoutTheFeatureThereIsNothing() async {
         daemon.heads = nil

@@ -46,9 +46,39 @@ final class ProjectFoldersTests: XCTestCase {
         XCTAssertNil(all.guess(name: "", recent: []))
     }
 
+    /// Catches a second project in another folder when a start without an answer is tried again: the folder
+    /// of the first one is taken by then, and the guess moved on.
+    func testAStartFixesTheGuessedFolder() throws {
+        let recent = ["/Users/me/notes", "/Users/me/photos"]
+        var choice = ProjectFolders.Choice()
+        XCTAssertTrue(choice.guess("", in: try folders(), recent: recent))
+        XCTAssertEqual(choice.folder?.name, "notes")
+        choice.start()
+        let after = try folders(projects: [ProjectHead(id: "a", name: "notes", folder: "/Users/me/notes")])
+        XCTAssertFalse(choice.guess("", in: after, recent: recent))
+        XCTAssertEqual(choice.folder?.name, "notes")
+        XCTAssertTrue(choice.isSettled("", in: after, recent: recent), "it can be tried again")
+    }
+
+    /// Catches a project with a new name that starts in the folder guessed for the old one.
+    func testAStartWaitsForTheGuessOfTheNewName() throws {
+        let all = try folders(), recent = ["/Users/me/photos"]
+        var choice = ProjectFolders.Choice()
+        _ = choice.guess("", in: all, recent: recent)
+        XCTAssertFalse(choice.isSettled("Pricing page", in: all, recent: recent))
+        XCTAssertTrue(choice.isTyping("Pricing page"))
+        XCTAssertTrue(choice.isSettled("Other", in: all, recent: recent), "the same folder: nothing to wait for")
+        XCTAssertTrue(choice.guess("Pricing page", in: all, recent: recent))
+        XCTAssertEqual(choice.folder?.name, "pricing-page")
+        XCTAssertTrue(choice.isSettled("Pricing page", in: all, recent: recent))
+        choice.pick(try XCTUnwrap(all.folder("/Users/me/notes")))
+        XCTAssertFalse(choice.guess("Pricing page", in: all, recent: recent), "the owner's choice stands")
+        XCTAssertEqual(choice.folder?.name, "notes")
+    }
+
     func testAPathIsShownFromTheHomeFolder() {
         XCTAssertEqual(ProjectFolders.display("/Users/me/code/garden"), "~/code/garden")
-        XCTAssertEqual(ProjectFolders.display("/home/orch"), "~")
+        XCTAssertEqual(ProjectFolders.display("/home/me"), "~")
         XCTAssertEqual(ProjectFolders.display("/Volumes/work"), "/Volumes/work")
         XCTAssertEqual(ProjectFolders.display("~/code"), "~/code")
     }

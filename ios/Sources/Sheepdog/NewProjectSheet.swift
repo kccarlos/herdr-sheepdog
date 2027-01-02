@@ -19,13 +19,9 @@ struct NewProjectSheet: View {
     /// field shows what was left unsent for the other one.
     @State private var draft: PromptDraft?
     @State private var name = ""
-    @State private var folder: ProjectFolders.Folder?
-    /// The owner chose it: no guess replaces it.
-    @State private var isPicked = false
+    @State private var place = ProjectFolders.Choice()
     /// The computer on which a folder was chosen before.
     @State private var folderWasOn: String?
-    /// The name of the last guess: a new name is looked up when typing pauses.
-    @State private var guessedFor: String?
     @State private var spaces: SpacesView?
     @State private var spacesFailure: String?
     @State private var kind = "claude"
@@ -41,6 +37,8 @@ struct NewProjectSheet: View {
 
     private var computer: ComputerModel? { computerID.flatMap { model.fleet.model($0) } }
     private var isUsable: Bool { model.startComputers(.project).computer(computerID).map { $0.reason == nil } ?? false }
+    private var folder: ProjectFolders.Folder? { place.folder }
+    private var recent: [String] { computerID.map { model.starts.folders(on: $0) } ?? [] }
     private var goal: String { draft?.text ?? "" }
     private var hasGoal: Bool { goal.trimmedOrNil != nil }
     private var goalIsTooLong: Bool { goal.count > Projects.goalLimit }
@@ -49,7 +47,11 @@ struct NewProjectSheet: View {
         computerID.flatMap { model.startFacts($0).features == nil ? nil : model.offers(Projects.optionalGoalFeature, on: $0) }
     }
     private var kinds: [SpacesView.Kind] { spaces?.kinds.filter { ["claude", "codex"].contains($0.kind) } ?? [] }
-    private var canStart: Bool { isUsable && folder != nil && !starting && !goalIsTooLong && (hasGoal || goalIsOptional == true) }
+    /// The folder that is shown is the one it starts in, also right after the name was typed.
+    private var canStart: Bool {
+        isUsable && folder != nil && !starting && !goalIsTooLong && (hasGoal || goalIsOptional == true)
+            && place.isSettled(name, in: folders, recent: recent)
+    }
 
     /// Once the computer said what is in use.
     private var folders: ProjectFolders? {
@@ -230,8 +232,7 @@ struct NewProjectSheet: View {
     }
 
     private func pick(_ chosen: ProjectFolders.Folder) {
-        folder = chosen
-        isPicked = true
+        place.pick(chosen)
         forget()
         path = NavigationPath()
     }
@@ -240,9 +241,7 @@ struct NewProjectSheet: View {
     /// belonged to that computer goes.
     private func leave(_ old: String) {
         if folder != nil { folderWasOn = model.fleet.model(old)?.name ?? "another computer" }
-        folder = nil
-        isPicked = false
-        guessedFor = nil
+        place = ProjectFolders.Choice()
         spaces = nil
         spacesFailure = nil
         modelName = ""
@@ -273,17 +272,12 @@ struct NewProjectSheet: View {
 
     /// A free folder for the owner, until they choose one.
     private func guess() async {
-        guard !isPicked, !starting, let folders, let computerID else { return }
-        if let guessedFor, guessedFor != name {
+        guard let folders else { return }
+        if place.isTyping(name) {
             try? await Task.sleep(for: .milliseconds(600))
             guard !Task.isCancelled else { return }
         }
-        guessedFor = name
-        let next = folders.guess(name: name, recent: model.starts.folders(on: computerID))
-        if next != folder {
-            folder = next
-            forget()
-        }
+        if place.guess(name, in: folders, recent: recent) { forget() }
     }
 
     /// Why this folder cannot be used, and the way out.
@@ -381,6 +375,7 @@ struct NewProjectSheet: View {
         guard canStart, let computerID, let store = computer?.projects, let folder, let draft else { return }
         focus = nil
         forget()
+        place.start()
         starting = true
         let text = goal.trimmedOrNil ?? ""
         let asked = ProjectStart(folder: folder.path, goal: text, name: name, kind: kind, model: modelName, effort: effort)
