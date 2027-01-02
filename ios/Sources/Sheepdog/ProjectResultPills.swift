@@ -36,11 +36,11 @@ struct ProjectResultPills: View {
     }
 
     @ViewBuilder private func pills(_ files: [String], _ pulls: [ProjectPull]) -> some View {
-        if !files.isEmpty { opener(.files, result.filesWords, "doc", id: "project.result.files") }
+        if !files.isEmpty { opener(.files, result.filesWords, id: "project.result.files") }
         if pulls.count > 1 {
-            opener(.pulls, "\(pulls.count) pull requests", "arrow.triangle.pull", id: "project.result.pulls")
+            opener(.pulls, "\(pulls.count) pull requests", id: "project.result.pulls")
         } else if let pull = pulls.first {
-            Link(destination: pull.address) { pill(pull.words, "arrow.triangle.pull") { ProjectOutMark() } }
+            Link(destination: pull.address) { pill(pull.words, .pulls) { ProjectOutMark() } }
                 .buttonStyle(UndimmedButtonStyle())
                 .padding(.vertical, -6)
                 .accessibilityLabel(pull.spoken)
@@ -48,12 +48,12 @@ struct ProjectResultPills: View {
         }
     }
 
-    private func opener(_ kind: ProjectDetailPlace.List, _ words: String, _ symbol: String, id: String) -> some View {
+    private func opener(_ kind: ProjectDetailPlace.List, _ words: String, id: String) -> some View {
         let isOpen = list == kind
         return Button {
             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { list = isOpen ? nil : kind }
         } label: {
-            pill(words, symbol) {
+            pill(words, kind) {
                 Image(systemName: "chevron.down").font(.caption2.weight(.bold)).rotationEffect(.degrees(isOpen ? 180 : 0))
             }
         }
@@ -67,10 +67,13 @@ struct ProjectResultPills: View {
     }
 
     /// 32 high for the eye, 44 for the finger.
-    private func pill<Mark: View>(_ words: String, _ symbol: String, @ViewBuilder mark: () -> Mark) -> some View {
+    private func pill<Mark: View>(_ words: String, _ kind: ProjectDetailPlace.List, @ViewBuilder mark: () -> Mark) -> some View {
         let shape = RoundedRectangle(cornerRadius: isLarge ? 26 : 16, style: .continuous)
         return HStack(spacing: 7) {
-            Image(systemName: symbol).font(.footnote.weight(.medium))
+            switch kind {
+            case .files: Image(systemName: "doc").font(.footnote.weight(.medium))
+            case .pulls: ProjectPullMark()
+            }
             Text(words).font(.subheadline.weight(.medium)).multilineTextAlignment(.leading)
                 .frame(maxWidth: isLarge ? .infinity : nil, alignment: .leading)
             mark()
@@ -134,7 +137,7 @@ struct ProjectResultPills: View {
     private func pull(_ pull: ProjectPull) -> some View {
         Link(destination: pull.address) {
             HStack(spacing: 10) {
-                Image(systemName: "arrow.triangle.pull").font(.subheadline)
+                ProjectPullMark()
                 Text(pull.wordsInList).font(.subheadline).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
                 ProjectOutMark()
             }
@@ -159,4 +162,27 @@ struct ProjectResultPills: View {
 /// It opens in the browser.
 private struct ProjectOutMark: View {
     var body: some View { Image(systemName: "arrow.up.right.square").font(.caption.weight(.medium)).foregroundStyle(Theme.mutedOnFill) }
+}
+
+/// The sign of a pull request everybody knows. SF Symbols has only a thin arrow for it.
+private struct ProjectPullMark: View {
+    @ScaledMetric(relativeTo: .subheadline) private var side: CGFloat = 18
+
+    var body: some View {
+        Lines().stroke(style: StrokeStyle(lineWidth: side * 0.085, lineCap: .round, lineJoin: .round)).frame(width: side, height: side)
+    }
+
+    /// In a square of 24, as on the web.
+    private struct Lines: Shape {
+        func path(in rect: CGRect) -> Path {
+            var path = Path()
+            for (x, y) in [(6.5, 6.0), (6.5, 18), (17.5, 18)] { path.addEllipse(in: CGRect(x: x - 2, y: y - 2, width: 4, height: 4)) }
+            path.addLines([CGPoint(x: 6.5, y: 8), CGPoint(x: 6.5, y: 16)])
+            path.move(to: CGPoint(x: 17.5, y: 16))
+            path.addArc(tangent1End: CGPoint(x: 17.5, y: 6), tangent2End: CGPoint(x: 11.5, y: 6), radius: 4)
+            path.addLine(to: CGPoint(x: 11.5, y: 6))
+            path.addLines([CGPoint(x: 14, y: 3.5), CGPoint(x: 11.5, y: 6), CGPoint(x: 14, y: 8.5)])
+            return path.applying(CGAffineTransform(scaleX: rect.width / 24, y: rect.height / 24).concatenating(CGAffineTransform(translationX: rect.minX, y: rect.minY)))
+        }
+    }
 }
