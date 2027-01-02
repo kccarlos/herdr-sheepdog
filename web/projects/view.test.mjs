@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { projectRows } from './rows.js';
+import { headSign } from './parts.js';
+import * as suggest from './suggest.js';
 import * as v from './view.js';
 
 const sample = (name) => JSON.parse(readFileSync(new URL(`../../internal/projects/testdata/${name}.json`, import.meta.url), 'utf8'));
@@ -11,6 +13,7 @@ test('nothing an agent wrote becomes markup, whatever field it is in', () => {
   const evil = '<img src=x onerror=alert(1)>"\'';
   const bad = (x, key) => (Array.isArray(x) ? x.map((y) => bad(y, key)) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, y]) => [k, bad(y, k)]))
     : typeof x === 'string' && !/^(at|started|ended|last_at|kind|status|run|id|by|line_kind|state|hold)$/.test(key) ? x + evil : x);
+  const offered = bad(sample('view-suggested')), begun = bad(sample('view-suggested-started'));
   const all = bad(view), stopped = bad(sample('view-stopped'));
   const heads = [all, { ...bad(sample('head-ready')), id: evil }, { ...all, open_decision: { ...all.open_decision, options: [evil] }, asks: undefined }];
   const rows = [];
@@ -22,6 +25,8 @@ test('nothing an agent wrote becomes markup, whatever field it is in', () => {
     ...all.runs.flatMap((r) => [v.threadHTML(r, { files: evil, asks: [{ kind: 'asked', say: evil }] }), v.threadFoot({ ...r, id: evil })]),
     ...[{}, { own: true }, { locked: true }, { answer: { option: 0, error: evil } }].map((how) => v.decisionCard(evil, all.decisions[0], how)),
     v.folderOptions(v.foldersOf({ folders: [{ path: evil }, { path: '/x' }] }, [{ name: evil, folder: '/x' }])), v.emptyHTML({ folder: evil }, evil), v.refusalHTML({ code: 'folder_taken', error: evil, fix: evil }, '/x', [{ id: evil, name: evil, folder: '/x' }]),
+    ...[offered, begun].flatMap((x) => x.suggestions.flatMap((card) => [suggest.cardHTML(x, { ...card, blocked: evil }), suggest.cardHTML(x, card, { says: evil }), suggest.oldCardHTML(x, card), ...card.items.flatMap((item) => [suggest.briefHTML({ card, item: { ...item, kind: evil, model: evil } }), suggest.briefFoot({ card, item: { ...item, failed: { why: evil } } })])])),
+    suggest.liveRows(begun, evil, [...begun.runs, ...begun.runs], false), suggest.liveRows(begun, evil, begun.runs.slice(0, 2), true),
     ...rows.map((r) => r.head || r.html())].join('');
   assert.ok(out.match(/&lt;img src=x/g).length > 60);
   assert.doesNotMatch(out, /<img src=x/);
@@ -36,6 +41,16 @@ test('the list never shows a part of the answers', () => {
   assert.match(list(['a', 'b', 'c', 'd']), /See 4 answers/);
   // A permission is the older one: the open decision is not put in its place.
   assert.doesNotMatch(v.listHTML([view], { cards: true, now }), /data-decide/);
+});
+
+// Catches: a sign that says another thing here than in the app and the command line.
+const LOOK = { question: 'needs_you', pause: 'pause', gone: 'gone', dashed: 'quiet', working: 'working', still: 'still', failed: 'failed', new: 'checked', stopped: 'stopped' };
+for (const c of sample('states')) test('the sign of a project: ' + c.name, () => assert.equal(headSign(c.head), LOOK[c.sign]));
+
+test('a list has first what waits for you, a question before the rest, then what works in its place, then the latest', () => {
+  const h = (id, group, line_kind, last_at) => ({ id, group, line_kind, last_at: `2027-01-02T10:${last_at}:00Z` });
+  const all = [h('rest', 'rest', 'ready', 10), h('w2', 'working', 'working', 20), h('late', 'rest', 'failed', 30), h('w1', 'working', 'working', 50), h('held', 'you', 'held', 59), h('asks', 'you', 'needs_you', 10)];
+  assert.deepEqual(v.sorted(all).map((x) => x.id), ['asks', 'held', 'w2', 'w1', 'late', 'rest']);
 });
 
 test('the sentence of a project is the one `sheepdog projects` prints', () => {
@@ -129,4 +144,18 @@ test('a usage limit is said once in the line and once with the program in the ca
   const row = (line, line_kind) => text(v.listHTML([{ ...view, name: '', say: '', line, line_kind }]));
   assert.equal(row('New header went quiet · 1 working', 'failed'), 'New header went quiet');
   assert.equal(row('2 working · 1 returned', 'working'), '2 working · 1 returned');
+});
+
+test('a thread that ended says when, by whom and what is missing', () => {
+  const text = (h) => h.replace(/<[^>]+>/g, ''), run = { ...view.runs[0], status: 'stopped', started: '2027-01-02T10:00:00Z', ended: '2027-01-02T10:30:00Z', result: null, checked: null };
+  const says = (more) => text(v.threadHTML({ ...run, ...more }).split('</p>')[0]), foot = (more) => text(v.threadFoot({ ...run, ...more }, { alive: false }));
+  assert.match(says({ ended_by: 'owner' }), /^Stopped by you .* · worked 30 min$/);
+  assert.match(says({ ended_by: 'lead' }), /^Stopped by the lead /);
+  assert.match(says({}), /^Stopped \d/); // nobody knows
+  assert.match(says({ status: 'silent' }), /^Quiet since /);
+  const result = { ...view.runs[0].result || { points: [], paths: [], links: [], not_done: [], text: '' }, at: run.ended };
+  assert.match(says({ status: 'returned', result }), /^Returned .* · took 30 min$/);
+  assert.match(says({ status: 'returned', result, checked: { text: '' } }), /^Done /);
+  assert.deepEqual([foot({}), foot({ status: 'silent' }), foot({ status: 'returned', result }), foot({ status: 'returned', result, checked: { text: '' } })],
+    ['It has no result.', 'It ended its turn and said nothing.', 'The lead has not checked this yet.', '']);
 });

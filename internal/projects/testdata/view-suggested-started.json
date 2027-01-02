@@ -1,0 +1,494 @@
+{
+  "id": "p3k9",
+  "name": "Garden site",
+  "folder": "/Users/me/garden",
+  "archived": false,
+  "lead": {
+    "run": "l1",
+    "pane_id": "w3:p2",
+    "kind": "claude",
+    "state": "idle",
+    "number": 1
+  },
+  "hold": "",
+  "line": "2 working · 2 returned",
+  "line_kind": "working",
+  "group": "working",
+  "needs_you": 0,
+  "question_ids": [],
+  "threads": {
+    "working": 2,
+    "waiting": 0,
+    "returned": 2
+  },
+  "results": 2,
+  "last_at": "2027-01-02T11:00:00Z",
+  "say": "Theme is in.",
+  "goal": "Move the garden site to the new theme and check every page.",
+  "at_once": 3,
+  "limits": {
+    "at_once_max": 5,
+    "per_day": 12,
+    "today": 4
+  },
+  "state_note": {
+    "at": "2027-01-02T10:39:00Z",
+    "text": "Theme is in. Three pages left."
+  },
+  "runs": [
+    {
+      "id": "t1",
+      "title": "Build the new theme",
+      "kind": "claude",
+      "pane_id": "w5:p1",
+      "status": "returned",
+      "write": true,
+      "branch": "sheepdog/p3k9/t1",
+      "brief": "Move the two page templates to the new theme.",
+      "points": [],
+      "files": [
+        "theme",
+        "layouts/page.html"
+      ],
+      "steps": [
+        {
+          "text": "Templates",
+          "done": true
+        },
+        {
+          "text": "Colours",
+          "done": true
+        }
+      ],
+      "done": 2,
+      "of": 2,
+      "now": "",
+      "question_id": "",
+      "why": "",
+      "started": "2027-01-02T09:05:00Z",
+      "ended": null,
+      "result": {
+        "at": "2027-01-02T09:50:00Z",
+        "text": "Both page templates use the new theme.",
+        "points": [
+          "The dark colours are new too"
+        ],
+        "paths": [
+          "layouts/page.html"
+        ],
+        "links": [
+          "https://example.com/theme"
+        ],
+        "not_done": [
+          "Print styles"
+        ],
+        "question": "",
+        "facts": {
+          "paths": [
+            {
+              "path": "layouts/page.html",
+              "found": true
+            }
+          ],
+          "git": {
+            "commits": 2,
+            "uncommitted": false,
+            "outside": [
+              "config.toml"
+            ]
+          }
+        }
+      },
+      "checked": {
+        "at": "2027-01-02T09:55:00Z",
+        "by": "l1",
+        "text": "Opened both pages."
+      }
+    },
+    {
+      "id": "t2",
+      "title": "Check the links",
+      "kind": "claude",
+      "pane_id": "w3:p4",
+      "status": "returned",
+      "write": false,
+      "branch": "",
+      "brief": "Check every link on the built pages.",
+      "points": [
+        "Report dead links only"
+      ],
+      "files": [],
+      "steps": [
+        {
+          "text": "Build",
+          "done": true
+        },
+        {
+          "text": "Crawl",
+          "done": true
+        }
+      ],
+      "done": 2,
+      "of": 2,
+      "now": "",
+      "question_id": "",
+      "why": "",
+      "started": "2027-01-02T10:00:00Z",
+      "ended": null,
+      "result": {
+        "at": "2027-01-02T10:20:00Z",
+        "text": "Two dead links.",
+        "points": [
+          "about.html: old shop",
+          "contact.html: old map"
+        ],
+        "paths": [
+          "reports/links.md",
+          "reports/links.csv"
+        ],
+        "links": [],
+        "not_done": [
+          "The blog"
+        ],
+        "question": "Shall I remove them?",
+        "facts": {
+          "paths": [
+            {
+              "path": "reports/links.md",
+              "found": true
+            },
+            {
+              "path": "reports/links.csv",
+              "found": false
+            }
+          ],
+          "git": null
+        }
+      },
+      "checked": null,
+      "suggestion": "s1"
+    },
+    {
+      "id": "t3",
+      "title": "Shrink the pictures",
+      "kind": "claude",
+      "pane_id": "w5:p3",
+      "status": "working",
+      "write": true,
+      "branch": "sheepdog/p3k9/t3",
+      "brief": "Make every picture in pictures at most 1600 pixels wide. Done when the folder is below 20 MB.",
+      "points": [
+        "Keep the names"
+      ],
+      "files": [
+        "pictures"
+      ],
+      "steps": [],
+      "done": 0,
+      "of": 0,
+      "now": "",
+      "question_id": "",
+      "why": "",
+      "started": "2027-01-02T10:30:00Z",
+      "ended": null,
+      "result": null,
+      "checked": null,
+      "suggestion": "s2"
+    },
+    {
+      "id": "t4",
+      "title": "Redirect the old addresses",
+      "kind": "claude",
+      "pane_id": "",
+      "status": "starting",
+      "write": true,
+      "branch": "sheepdog/p3k9/t4",
+      "brief": "Write a redirect for each of the 14 addresses in old-urls.txt. Done when each of them opens its new page.",
+      "points": [
+        "The list is in old-urls.txt",
+        "Keep the two that are still right"
+      ],
+      "files": [
+        "redirects.conf"
+      ],
+      "steps": [],
+      "done": 0,
+      "of": 0,
+      "now": "",
+      "question_id": "",
+      "why": "",
+      "started": "2027-01-02T10:59:30Z",
+      "ended": null,
+      "result": null,
+      "checked": null,
+      "suggestion": "s4"
+    }
+  ],
+  "decisions": [],
+  "notes": [
+    {
+      "n": 1,
+      "at": "2027-01-02T10:01:00Z",
+      "by": "l1",
+      "text": "Pages are built with make site.",
+      "pinned": false
+    },
+    {
+      "n": 2,
+      "at": "2027-01-02T10:42:00Z",
+      "by": "owner",
+      "text": "The old site stays up.",
+      "pinned": true
+    }
+  ],
+  "events": [
+    {
+      "n": 1,
+      "at": "2027-01-02T09:00:00Z",
+      "kind": "lead",
+      "run": "l1",
+      "say": "The lead started."
+    },
+    {
+      "n": 2,
+      "at": "2027-01-02T09:05:00Z",
+      "kind": "started",
+      "run": "t1",
+      "say": "Build the new theme started."
+    },
+    {
+      "n": 3,
+      "at": "2027-01-02T09:50:00Z",
+      "kind": "returned",
+      "run": "t1",
+      "say": "Build the new theme returned."
+    },
+    {
+      "n": 4,
+      "at": "2027-01-02T09:55:00Z",
+      "kind": "checked",
+      "run": "t1",
+      "say": "Checked by the lead: opened both pages."
+    },
+    {
+      "n": 5,
+      "at": "2027-01-02T10:06:30Z",
+      "kind": "suggested",
+      "run": "l1",
+      "say": "The lead suggests: Check the links; Shrink the pictures; Write a guide for new posts.",
+      "card": 1
+    },
+    {
+      "n": 6,
+      "at": "2027-01-02T10:08:00Z",
+      "kind": "started",
+      "run": "t2",
+      "say": "Check the links started.",
+      "suggestion": "s1",
+      "by": "owner"
+    },
+    {
+      "n": 7,
+      "at": "2027-01-02T10:20:00Z",
+      "kind": "returned",
+      "run": "t2",
+      "say": "Check the links returned."
+    },
+    {
+      "n": 8,
+      "at": "2027-01-02T10:30:00Z",
+      "kind": "started",
+      "run": "t3",
+      "say": "Shrink the pictures started.",
+      "suggestion": "s2",
+      "by": "l1"
+    },
+    {
+      "n": 9,
+      "at": "2027-01-02T10:56:30Z",
+      "kind": "suggested",
+      "run": "l1",
+      "say": "The lead suggests: Redirect the old addresses; Repair the two dead links; Make the pictures smaller.",
+      "card": 2
+    },
+    {
+      "n": 10,
+      "at": "2027-01-02T10:59:30Z",
+      "kind": "started",
+      "run": "t4",
+      "say": "Redirect the old addresses started.",
+      "suggestion": "s4",
+      "by": "owner"
+    },
+    {
+      "n": 11,
+      "at": "2027-01-02T10:59:30Z",
+      "kind": "started",
+      "run": "t5",
+      "say": "Repair the two dead links started.",
+      "suggestion": "s5",
+      "by": "owner"
+    },
+    {
+      "n": 12,
+      "at": "2027-01-02T11:00:00Z",
+      "kind": "unstarted",
+      "run": "t5",
+      "say": "Repair the two dead links did not start: The terminal did not open.",
+      "suggestion": "s5"
+    }
+  ],
+  "waiting": {
+    "reports": 0,
+    "why": ""
+  },
+  "leads": [
+    {
+      "run": "l1",
+      "number": 1,
+      "started": "2027-01-02T09:00:00Z",
+      "ended": null
+    }
+  ],
+  "suggestions": [
+    {
+      "n": 1,
+      "at": "2027-01-02T10:06:00Z",
+      "closed": "2027-01-02T10:06:30Z",
+      "old": true,
+      "room": 0,
+      "room_say": "",
+      "blocked": "",
+      "items": [
+        {
+          "id": "s1",
+          "title": "Check the links",
+          "line": "Opens every page and lists the links that lead nowhere.",
+          "brief": "Open every page of the site and try each link. Done when every dead link is listed with its page.",
+          "points": [],
+          "files": [],
+          "write": false,
+          "copy": false,
+          "kind": "claude",
+          "model": "",
+          "begin": true,
+          "run": "t2",
+          "by": "owner",
+          "blocked": ""
+        },
+        {
+          "id": "s2",
+          "title": "Shrink the pictures",
+          "line": "Pages open faster on a phone.",
+          "brief": "Make every picture in pictures at most 1600 pixels wide. Done when the folder is below 20 MB.",
+          "points": [
+            "Keep the names"
+          ],
+          "files": [
+            "pictures"
+          ],
+          "write": true,
+          "copy": true,
+          "kind": "claude",
+          "model": "",
+          "begin": false,
+          "run": "t3",
+          "by": "lead",
+          "blocked": ""
+        },
+        {
+          "id": "s3",
+          "title": "Write a guide for new posts",
+          "line": "You can add a post without asking.",
+          "brief": "Write one page that says how a post is added. Done when a reader needs no other file.",
+          "points": [],
+          "files": [
+            "GUIDE.md"
+          ],
+          "write": true,
+          "copy": true,
+          "kind": "claude",
+          "model": "",
+          "begin": false,
+          "run": "",
+          "by": "",
+          "blocked": ""
+        }
+      ]
+    },
+    {
+      "n": 2,
+      "at": "2027-01-02T10:56:00Z",
+      "closed": "2027-01-02T10:56:30Z",
+      "old": false,
+      "room": 1,
+      "room_say": "Only 1 more can run now.",
+      "blocked": "",
+      "items": [
+        {
+          "id": "s4",
+          "title": "Redirect the old addresses",
+          "line": "Links from other sites go on working after the move.",
+          "brief": "Write a redirect for each of the 14 addresses in old-urls.txt. Done when each of them opens its new page.",
+          "points": [
+            "The list is in old-urls.txt",
+            "Keep the two that are still right"
+          ],
+          "files": [
+            "redirects.conf"
+          ],
+          "write": true,
+          "copy": true,
+          "kind": "claude",
+          "model": "",
+          "begin": true,
+          "run": "t4",
+          "by": "owner",
+          "blocked": ""
+        },
+        {
+          "id": "s5",
+          "title": "Repair the two dead links",
+          "line": "The old shop and the old map lead nowhere now.",
+          "brief": "Point the links to the shop and the map at their new pages. Done when both open.",
+          "points": [],
+          "files": [
+            "about.html",
+            "contact.html"
+          ],
+          "write": true,
+          "copy": true,
+          "kind": "claude",
+          "model": "",
+          "begin": true,
+          "run": "",
+          "by": "",
+          "blocked": "",
+          "failed": {
+            "at": "2027-01-02T11:00:00Z",
+            "code": "start_failed",
+            "why": "The terminal did not open."
+          }
+        },
+        {
+          "id": "s6",
+          "title": "Make the pictures smaller",
+          "line": "The home page opens in half the time.",
+          "brief": "Make the pictures of the home page smaller without a loss that can be seen. Done when they are below 300 KB together.",
+          "points": [],
+          "files": [
+            "pictures/home"
+          ],
+          "write": true,
+          "copy": true,
+          "kind": "claude",
+          "model": "",
+          "begin": false,
+          "run": "",
+          "by": "",
+          "blocked": "Shrink the pictures works on the same files."
+        }
+      ]
+    }
+  ]
+}

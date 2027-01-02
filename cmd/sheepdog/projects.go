@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/projects"
@@ -42,6 +43,7 @@ type projectsView struct {
 	o, e        style.Out
 	out, errw   io.Writer
 	flags, base string
+	now         time.Time
 }
 
 // runProjects implements `sheepdog projects`.
@@ -74,7 +76,7 @@ func runProjects(ctx context.Context, args []string, stdout, stderr io.Writer) i
 	if !ok {
 		return code
 	}
-	v := projectsView{out: stdout, errw: stderr, flags: l.flags()}
+	v := projectsView{out: stdout, errw: stderr, flags: l.flags(), now: time.Now()}
 	if !*plain {
 		v.o, v.e = style.For(stdout), style.For(stderr)
 	}
@@ -199,44 +201,76 @@ func callNamed[T any](v T, all []T, called func(T) (name, id string)) string {
 	return id
 }
 
-// projectOrder is which kind of line comes first, and its sign.
-var projectOrder = []struct {
-	kind string
-	sign style.Sign
-}{
-	{projects.LineNeedsYou, style.Warn},
-	{projects.LineGone, style.Bad},
-	{projects.LineFailed, style.Bad},
-	{projects.LineStopped, style.Skip},
-	{projects.LineHeld, style.Skip},
-	{projects.LineWorking, style.Busy},
-	{projects.LineReady, style.OK},
+// projectGroup is where a project stands in the list. An older daemon does not
+// say it.
+func projectGroup(h projects.Head) string {
+	switch {
+	case h.Group != "":
+		return h.Group
+	case h.NotStarted, h.LineKind == projects.LineHeld && h.Hold == projects.HoldQuota:
+		return projects.GroupRest
+	case h.LineKind == projects.LineNeedsYou, h.LineKind == projects.LineGone, h.LineKind == projects.LineHeld:
+		return projects.GroupYou
+	case h.LineKind == projects.LineWorking:
+		return projects.GroupWorking
+	}
+	return projects.GroupRest
 }
 
-func projectSign(h projects.Head) style.Sign {
-	if h.NotStarted {
-		return style.Skip // nothing is done yet
-	}
-	for _, k := range projectOrder {
-		if k.kind == h.LineKind {
-			return k.sign
-		}
+// projectSign is the sign of a project's line (internal/projects/testdata/states.json).
+// now makes one that was ready on an earlier day a quiet one.
+func projectSign(h projects.Head, now time.Time) style.Sign {
+	switch {
+	case h.NotStarted, h.Archived:
+		return style.Skip // nothing is done yet, or any more
+	case h.LineKind == projects.LineNeedsYou:
+		return style.Warn
+	case h.LineKind == projects.LineGone, h.LineKind == projects.LineFailed:
+		return style.Bad
+	case h.LineKind == projects.LineHeld && projectGroup(h) == projects.GroupYou:
+		return style.Pause
+	case h.LineKind == projects.LineWorking:
+		return style.Busy
+	case h.LineKind == projects.LineReady && lastDay(h.LastAt, now) == "":
+		return style.OK
 	}
 	return style.Skip
 }
 
-// byNeed sorts by projectOrder; the newest stays first within a sign.
+// lastDay is the day of a time, "" for today and for no time at all.
+func lastDay(at, now time.Time) string {
+	at, now = at.Local(), now.Local()
+	switch {
+	case at.Year() < 2000 || at.Format(time.DateOnly) == now.Format(time.DateOnly):
+		return ""
+	case now.Sub(at) < 6*24*time.Hour:
+		return at.Format("Monday")
+	}
+	return at.Format(time.DateOnly)
+}
+
+// byNeed puts first what waits for the person, the questions before the rest,
+// then what works, then the others. What works keeps its place, since its last
+// event is always a moment ago.
 func byNeed(heads []projects.Head) []projects.Head {
 	rank := func(h projects.Head) int {
-		for i, k := range projectOrder {
-			if !h.NotStarted && k.sign == projectSign(h) { // one that has not started comes last
-				return i
-			}
+		switch g := projectGroup(h); {
+		case g == projects.GroupYou && h.LineKind == projects.LineNeedsYou:
+			return 0
+		case g == projects.GroupYou:
+			return 1
+		case g == projects.GroupWorking:
+			return 2
 		}
-		return len(projectOrder)
+		return 3
 	}
 	out := slices.Clone(heads)
-	slices.SortStableFunc(out, func(a, b projects.Head) int { return cmp.Compare(rank(a), rank(b)) })
+	slices.SortStableFunc(out, func(a, b projects.Head) int {
+		if by := cmp.Compare(rank(a), rank(b)); by != 0 || rank(a) == 2 {
+			return by
+		}
+		return b.LastAt.Compare(a.LastAt)
+	})
 	return out
 }
 
@@ -300,26 +334,49 @@ func (v projectsView) list(l projects.List) {
 		return
 	}
 	var rows []style.Row
-	need := 0
+	need, wait := 0, 0
 	for _, h := range heads {
-		if h.LineKind == projects.LineNeedsYou {
+		line, group := h.Line, projectGroup(h)
+		switch {
+		case h.LineKind == projects.LineNeedsYou:
 			need++
+		case group == projects.GroupYou:
+			wait++
+		case group == projects.GroupRest && lastDay(h.LastAt, v.now) != "":
+			line += " · " + lastDay(h.LastAt, v.now)
 		}
-		rows = append(rows, style.Row{Sign: projectSign(h), Name: h.Name, Text: h.Line, More: projectSentence(h)})
+		rows = append(rows, style.Row{Sign: projectSign(h, v.now), Name: h.Name, Text: line, More: projectSentence(h)})
 	}
-	switch need {
-	case 0:
-		v.o.Title("No project needs you")
-	case 1:
-		v.o.Title("One project needs you")
-	default:
-		v.o.Title(fmt.Sprintf("%d projects need you", need))
-	}
+	v.o.Title(whoNeeds(need, wait))
 	v.o.Rows(rows)
-	if need > 0 {
+	if need+wait > 0 {
 		v.o.Gap()
 		v.o.Next("sheepdog projects open " + callIt(heads[0], heads) + v.flags)
 	}
+}
+
+// whoNeeds is the title of the list: how many have a question, and how many
+// wait for the person without one.
+func whoNeeds(need, wait int) string {
+	waits := fmt.Sprintf("%d wait for you", wait)
+	if wait == 1 {
+		waits = "one waits for you"
+	}
+	switch {
+	case need == 0 && wait == 0:
+		return "No project needs you"
+	case need == 0 && wait == 1:
+		return "One project waits for you"
+	case need == 0:
+		return fmt.Sprintf("%d projects wait for you", wait)
+	case need == 1 && wait == 0:
+		return "One project needs you"
+	case need == 1:
+		return "One project needs you, " + waits
+	case wait == 0:
+		return fmt.Sprintf("%d projects need you", need)
+	}
+	return fmt.Sprintf("%d projects need you, %s", need, waits)
 }
 
 // none says how to start one. Plain, it goes to stderr: no project is no line.
@@ -389,8 +446,10 @@ func (v projectsView) one(p projects.View, called string) {
 			threads = append(threads, fmt.Sprintf("%d %s", t.n, t.what))
 		}
 	}
-	facts := [][2]string{{"threads", cmp.Or(strings.Join(threads, " · "), "none")}, {"folder", p.Folder}}
-	if p.Unreadable {
+	facts := [][2]string{{"folder", p.Folder}}
+	if need { // else the line has the numbers
+		facts = [][2]string{{"threads", cmp.Or(strings.Join(threads, " · "), "none")}, {"folder", p.Folder}}
+	} else if p.Unreadable {
 		facts = nil
 	}
 	if !v.o.Styled {
@@ -412,14 +471,19 @@ func (v projectsView) one(p projects.View, called string) {
 	v.o.Column = 14
 	if !need {
 		v.o.Title(p.Name)
-		v.o.Rows([]style.Row{{Sign: projectSign(p.Head), Name: p.Line, More: projectSentence(p.Head)}})
+		v.o.Rows([]style.Row{{Sign: projectSign(p.Head, v.now), Name: p.Line, More: projectSentence(p.Head)}})
 		v.o.Gap()
 		v.o.Pairs(facts)
-		if p.NotStarted && !p.Archived {
-			v.o.Gap()
-			v.o.Say("Nothing runs yet. Your first message on its page starts the lead:")
-			v.o.Next("sheepdog projects open " + called + v.flags)
+		if p.Archived || p.Unreadable {
+			return
 		}
+		v.o.Gap()
+		if p.NotStarted {
+			v.o.Say("Nothing runs yet. Your first message on its page starts the lead:")
+		} else if p.Suggested > 0 {
+			v.o.Say("Read and start them on its page:")
+		}
+		v.o.Next("sheepdog projects open " + called + v.flags)
 		return
 	}
 	v.o.Title(p.Name + " needs you")

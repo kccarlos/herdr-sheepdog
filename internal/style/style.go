@@ -121,18 +121,20 @@ func (o Out) paint(code, s string) string {
 // Sign stands at the start of a line, always beside a word that says the same.
 type Sign int
 
-// The signs: fine, broken, needs you, does not apply, at work.
+// The signs: fine, broken, needs you, does not apply, at work, waits for you
+// without a question.
 const (
 	OK Sign = iota
 	Bad
 	Warn
 	Skip
 	Busy
+	Pause
 )
 
 func (o Out) sign(s Sign) string {
 	type look struct{ utf8, ascii, code string }
-	l := [...]look{OK: {"✓", "ok", green}, Bad: {"✗", "x", red}, Warn: {"!", "!", accent}, Skip: {"-", "-", muted}, Busy: {"●", "*", ""}}[s]
+	l := [...]look{OK: {"✓", "ok", green}, Bad: {"✗", "x", red}, Warn: {"!", "!", accent}, Skip: {"-", "-", muted}, Busy: {"●", "*", ""}, Pause: {"‖", "||", ""}}[s]
 	if o.UTF8 {
 		return o.paint(l.code, l.utf8)
 	}

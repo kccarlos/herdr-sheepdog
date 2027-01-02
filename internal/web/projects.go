@@ -190,6 +190,7 @@ func projectAct(verb string, r *http.Request) (projects.Act, error) {
 		Pinned  *bool  `json:"pinned"`
 
 		ReadyAt time.Time `json:"ready_at"`
+		Items   []string  `json:"items"`
 	}
 	switch verb {
 	case projects.ActStop, projects.ActContinue, projects.ActThreadStop, projects.ActThreadClose, projects.ActNoteDelete:
@@ -223,6 +224,10 @@ func projectAct(verb string, r *http.Request) (projects.Act, error) {
 		want = `{"ready_at": "…"}`
 		bad = bad || in.ReadyAt.IsZero()
 		act.At = in.ReadyAt
+	case projects.ActSuggestStart:
+		want = `{"items": ["s4"]}`
+		bad = bad || len(in.Items) == 0
+		act.Items = in.Items
 	case projects.ActNote:
 		want = `{"text": "…"}`
 		act.Text, act.On = in.Text, in.Pinned != nil && *in.Pinned

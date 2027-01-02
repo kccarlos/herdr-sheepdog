@@ -26,6 +26,15 @@ lead answered a thread (tap for the question and the whole answer), what you cho
 on which device, and whether you or the lead stopped a thread. A project that is
 ready has a green tick until you open it on one of your devices.
 
+**Suggested threads.** The lead starts what you asked for. For what you did not ask
+for, it can show you a card with up to three threads, each with a line on what you get.
+Tick the ones you want and press **Start 2**. Press a row to read first what the thread
+would be told; there you can also start just that one, or ask for a change. You can answer
+in your own words instead, such as "yes, the first two". Nothing starts before you say so.
+A card says why a thread cannot start now, such as three that run already. It can be used
+until the lead suggests something newer, for one day at most; after that it is one line,
+and **Ask for it again** puts the words into the message field.
+
 - **The line under the title** says how the project stands. Tap it for the
   threads. A thread's page has what it was asked, its steps, its **Chat** and
   **Terminal**, and **Stop**.

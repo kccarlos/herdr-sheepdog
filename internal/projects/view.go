@@ -25,7 +25,7 @@ func (e *Engine) Heads() []Head {
 	created := map[string]time.Time{}
 	for id, p := range all {
 		if p == nil {
-			out = append(out, Head{ID: id, Name: id, Unreadable: true, Line: "Its record could not be read", LineKind: LineFailed, QuestionIDs: []string{}})
+			out = append(out, Head{ID: id, Name: id, Unreadable: true, Line: "Its record could not be read", LineKind: LineFailed, Group: GroupRest, QuestionIDs: []string{}})
 			continue
 		}
 		created[id] = p.Created
@@ -102,6 +102,9 @@ func (e *Engine) view(id string, p *Project, at map[string]seen) View {
 			}
 			continue
 		}
+		if r.Void {
+			continue
+		}
 		rv := runView(r, s)
 		switch rv.Status {
 		case PhaseStarting, PhaseWorking:
@@ -168,88 +171,117 @@ func (e *Engine) view(id string, p *Project, at map[string]seen) View {
 		v.ReadyAt = p.ReadyAt
 		v.Opened = p.ReadyAt != nil && p.Opened != nil && p.Opened.Equal(*p.ReadyAt)
 	}
-	v.Line, v.LineKind, v.LineRun = e.line(p, &v, wakes, unsent)
+	if !v.NotStarted {
+		v.Suggestions = e.cards(p, v.Lead.State, now)
+	}
+	e.line(p, &v, wakes, unsent)
 	return v
 }
 
-// line is the status line of design 5.1, the first that applies, what it is
-// about, and the one thread it names.
-func (e *Engine) line(p *Project, v *View, wakes []time.Time, unsent bool) (line, kind, run string) {
-	wait := count(v.Waiting.Reports, "result waits", "results wait")
-	also := func(s, more string) string {
-		if more != "" {
-			s += " · " + more
+// line sets the status line of design 5.1, the first that applies, what it is
+// about, the one thread it names, and where the project stands in a list. Only
+// what waits for the owner is in GroupYou: nothing else there goes on by itself.
+func (e *Engine) line(p *Project, v *View, wakes []time.Time, unsent bool) {
+	say := func(kind, group string, parts ...string) {
+		v.LineKind, v.Group = kind, group
+		v.Line = strings.Join(slices.DeleteFunc(parts, func(s string) bool { return s == "" }), " · ")
+	}
+	some := func(n int, one, many string) string {
+		if n == 0 {
+			return ""
 		}
-		return s
+		return count(n, one, many)
 	}
-	working := ""
-	if v.Threads.Working > 0 {
-		working = count(v.Threads.Working, "working", "working")
-	}
+	waits := some(v.Waiting.Reports, "result waits", "results wait")
+	working := some(v.Threads.Working, "working", "working")
+	threads := []string{working, some(v.Threads.Waiting, "waiting", "waiting"), some(v.Threads.Returned, "returned", "returned")}
 	message := ""
 	if unsent {
 		message = "a message of yours was not sent"
 	}
-	said := func() string { return strings.TrimSuffix(p.lastHold().Say, ".") }
+	open := p.openThreads()
 	failed, which := p.failedSince()
+	suggested := p.suggestedNow(v.Suggestions)
+	rests := p.nothingOpen() && v.Lead.State == LeadIdle
 	switch {
 	case p.Archived:
-		return "Archived", LineStopped, ""
-	case v.NotStarted:
-		return "Not started", LineReady, ""
+		say(LineStopped, GroupRest, "Archived")
+	case v.NeedsYou == 1 && v.Asks.Role == RoleThread:
+		v.LineRun = v.Asks.Run
+		say(LineNeedsYou, GroupYou, v.Asks.Title+" needs you", working)
 	case v.NeedsYou == 1:
-		if v.Asks.Role == RoleThread {
-			return also(v.Asks.Title+" needs you", working), LineNeedsYou, v.Asks.Run
-		}
-		return also("The lead needs you", working), LineNeedsYou, ""
+		say(LineNeedsYou, GroupYou, "The lead needs you", working)
 	case v.NeedsYou > 1:
-		return also(count(v.NeedsYou, "", "things need you"), working), LineNeedsYou, ""
+		say(LineNeedsYou, GroupYou, count(v.NeedsYou, "", "things need you"), working)
+	case v.NotStarted:
+		say(LineReady, GroupRest, "Not started")
+	case p.Hold == HoldStopped && unsent:
+		say(LineStopped, GroupYou, "Stopped by you", message)
 	case p.Hold == HoldStopped:
-		return also("Stopped", message), LineStopped, ""
+		say(LineStopped, GroupRest, "Stopped by you")
+	case v.Lead.State == LeadGone: // before the other holds: to go on would not help
+		say(LineGone, GroupYou, "The lead is not running", waits)
 	case p.Hold == HoldRestart:
-		return also("Waiting since a restart", message), LineHeld, ""
+		say(LineHeld, GroupYou, "Waiting since a restart", message)
+	case p.Hold == HoldQuota && p.HoldUntil == nil:
+		say(LineHeld, GroupYou, "Usage limit", message)
+	case p.Hold == HoldQuota && e.clock().Before(*p.HoldUntil) && !unsent:
+		say(LineHeld, GroupRest, "Usage limit until "+e.when(*p.HoldUntil))
+	case p.Hold == HoldQuota && e.clock().Before(*p.HoldUntil):
+		say(LineHeld, GroupYou, "Usage limit until "+e.when(*p.HoldUntil), message)
 	case p.Hold == HoldQuota:
-		return also(said(), message), LineHeld, ""
-	case v.Lead.State == LeadGone && v.Waiting.Reports > 0:
-		return also("The lead is not running", wait), LineGone, ""
-	case v.Lead.State == LeadGone:
-		return "The lead is not running", LineGone, ""
+		say(LineHeld, GroupYou, "The limit is over", message)
 	case unsent:
-		return also("A message of yours was not sent", working), LineHeld, ""
-	case failed == 1 && which.Phase == PhaseSilent:
-		return also(which.Title+" went quiet", working), LineFailed, which.ID
-	case failed == 1:
-		return also(which.Title+" stopped with an error", working), LineFailed, which.ID
-	case failed > 1:
-		return also(count(failed, "", "threads did not finish"), working), LineFailed, ""
+		say(LineHeld, GroupYou, "A message of yours was not sent", working)
 	case p.Hold == HoldUnsure:
-		return said(), LineHeld, ""
+		say(LineHeld, GroupYou, strings.TrimSuffix(p.lastHold().Say, "."))
 	case len(p.unsure(v.Lead.Run)) > 0:
-		return strings.TrimSuffix(sayUnsure, "."), LineHeld, ""
-	case v.Waiting.Why == WhyHour:
-		return wait + " until " + e.time(slices.MinFunc(wakes, time.Time.Compare).Add(time.Hour)), LineHeld, ""
-	case p.WakesAlone >= WakesAlone:
-		return "Waits for you", LineHeld, ""
-	case p.nothingOpen() && v.Lead.State == LeadIdle:
-		if v.Results == 0 {
-			return "Ready", LineReady, ""
+		say(LineHeld, GroupYou, strings.TrimSuffix(sayUnsure, "."))
+	case p.WakesAlone >= WakesAlone && waits != "":
+		say(LineHeld, GroupYou, "Waits for you", waits)
+	case open > 0 && strings.Join(threads, "") != "":
+		say(LineWorking, GroupWorking, threads...)
+	case open == 0 && v.Waiting.Why == WhyHour:
+		say(LineHeld, GroupRest, waits+" until "+e.time(slices.MinFunc(wakes, time.Time.Compare).Add(time.Hour)))
+	case !rests && v.Lead.State == LeadStarting:
+		say(LineWorking, GroupWorking, "The lead is starting")
+	case !rests:
+		say(LineWorking, GroupWorking, "The lead is working")
+	case failed == 1:
+		v.LineRun = which.ID
+		how := " stopped with an error"
+		if which.Phase == PhaseSilent {
+			how = " went quiet"
 		}
-		return also("Ready", count(v.Results, "result", "results")), LineReady, ""
-	case p.openThreads() == 0 && v.Lead.State == LeadStarting:
-		return "The lead is starting", LineWorking, ""
-	case p.openThreads() == 0:
-		return "The lead is working", LineWorking, ""
+		say(LineFailed, GroupRest, which.Title+how)
+	case failed > 1:
+		say(LineFailed, GroupRest, count(failed, "", "threads did not finish"))
+	case suggested > 0 && !p.resultSince():
+		v.Suggested = suggested
+		say(LineReady, GroupRest, "Ready", count(suggested, "thread suggested", "threads suggested"))
+	default:
+		say(LineReady, GroupRest, "Ready", some(v.Results, "result", "results"))
 	}
-	var parts []string
-	for _, c := range []struct {
-		n    int
-		what string
-	}{{v.Threads.Working, "working"}, {v.Threads.Waiting, "waiting"}, {v.Threads.Returned, "returned"}} {
-		if c.n > 0 {
-			parts = append(parts, count(c.n, c.what, c.what))
+}
+
+// suggestedNow counts the rows that can be started, until the owner writes.
+func (p *Project) suggestedNow(cards []CardView) int {
+	if len(cards) == 0 || cards[len(cards)-1].Old || p.wrote().After(cards[len(cards)-1].Closed) {
+		return 0
+	}
+	n := 0
+	for _, it := range cards[len(cards)-1].Items {
+		if it.Run == "" {
+			n++
 		}
 	}
-	return strings.Join(parts, " · "), LineWorking, ""
+	return n
+}
+
+// resultSince: a thread returned since the owner last wrote.
+func (p *Project) resultSince() bool {
+	wrote := p.wrote()
+	return slices.ContainsFunc(p.Runs, func(r Run) bool { return r.Result != nil && !r.Result.At.Before(wrote) })
 }
 
 // begins: the first message of a project is starting its lead.
@@ -316,7 +348,7 @@ func runView(r *Run, s seen) RunView {
 	v := RunView{
 		ID: r.ID, Title: r.Title, Kind: r.Kind, PaneID: r.Pane, Status: status(r, s), Write: r.Write, Branch: r.Branch,
 		Points: []string{}, Files: []string{}, Steps: list(r.Steps), Of: len(r.Steps), Why: r.Why,
-		Started: r.Started, Ended: r.Ended, Result: r.Result, Checked: r.Checked,
+		Started: r.Started, Ended: r.Ended, Result: r.Result, Checked: r.Checked, Suggestion: r.Suggestion, EndedBy: r.EndedBy,
 	}
 	if s.ok {
 		v.QuestionID = s.Question

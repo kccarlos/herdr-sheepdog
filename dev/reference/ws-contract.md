@@ -107,6 +107,7 @@ binary version.
   | `plans` | the plans assistants proposed, `/api/plans` (*Plans*) | when `plans.json` can be read (always, in practice) |
   | `projects` | one conversation with a lead and its threads, `/api/projects` (*Projects*) | when the records of projects can be read (always, in practice) |
   | `project-goal-optional` | `POST /api/projects` takes no `goal`; the first message becomes it (*Projects*) | with `projects` |
+  | `project-suggest` | suggested threads and their start, `suggestions`, `group`, `suggested`, `suggestion`, `ended_by` (*Projects*) | with `projects` |
   | `voice-call` | a call put through to an agent's own voice: the `call` message, `call` on an agent of `/api/state`, `POST /api/agents/{pane_id}/call`, `POST /api/call/end`, `voice_calls` in the settings (*Voice calls*) | with a voice and real agents (not with `--voice=off` or `--herdr=mock`) |
   | `pending-edit` | the change a question is about: `edit` on a question, `GET /api/pending/{id}/edit`, `edit_hash` and `edit_seen` on an answer (*The edit*) | with `screen` |
   | `agent-later` | `POST /api/agents/{pane_id}/put-away` and `/later`; `put_away`, `later` and `back_from_later` in an `attention` (*Later and Put away*) | with `attention` |
@@ -3070,6 +3071,7 @@ device: this computer itself gets `403 proof_required`.
 | `POST /{id}/archive` | `{"on":true}` | View |
 | `POST /{id}/opened` | `{"ready_at"}`, as the Head had it | View with `opened`. For another `ready_at` nothing changes. An older daemon has no such route: `404` |
 | `POST /{id}/decisions/{n}` | `{"option":0}`, `{"text"}` or `{"dismiss":true}` | View; options count from 0 |
+| `POST /{id}/suggestions/{n}/start` | `{"items":["s4","s5"]}`, 1 to 3 of the card `n` | View: each item has its `run`, `failed` or `blocked`. One that did not start is no error |
 | `POST /{id}/notes` | `{"text","pinned"?}` | View |
 | `POST /{id}/notes/{n}` | `{"pinned":true}` | View |
 | `DELETE /{id}/notes/{n}` | | View, also when the note is gone |
@@ -3098,18 +3100,37 @@ device: this computer itself gets `403 proof_required`.
   started the refusal says why, the project has not started, and `draft` of the View, else left out, has the words to send
   again, also after a restart of the daemon in between. Send them with a new `Idempotency-Key`, since an error is replayed too. Until the
   first message, `/lead` is `409 not_started`, and `/stop` and `/continue` change nothing. `view-not-started.json` is a sample.
+- **The order of a list**, with the feature `project-suggest`: `group` of the Head is `you`, `working` or `rest`. Show them in
+  that order; in `you` those with `line_kind` `needs_you` first; in `you` and `rest` the latest `last_at` first; `working` as the
+  daemon sends it. `suggested` is how many threads can be started, while `line` says so. Without `group` take `needs_you`, `gone`
+  and `held` (but not with `hold` `quota`) for `you`, and `working` for `working`. `states.json` has one Head for each line.
+- **Suggested threads**, with the same feature. `suggestions` of the View are cards, the oldest first, at most five; a card
+  comes when the lead's turn is over. Of an item, `title` and `line` are for the person, and `brief`, `points` and `files` are what the
+  thread will get, word for word. `begin`: tick it at first, in order and up to `room`, unless it is `blocked`. `room` is how many more can
+  start now, `room_say` says so when that is less than the rows left, `blocked` of the card why none can, `blocked` of an item why
+  that one cannot. `run` is the thread it became, `by` `owner` or `lead`; `failed`, `{"at","code","why"}`, the last try, and it can be
+  started again. `copy`: it works in its own copy of the folder, without changes that are not committed. `old`: only to read.
+  A card stands after the lead's last words before the first message that is later than `at`; `cards.json` has the cases. Do not draw
+  the events `suggested` and `unstarted`, nor a `started` with a `suggestion`: the card shows them. A `suggested` whose
+  `card` is not in the View any more shows its `say`.
+- **The start of a suggestion** needs the person's tap on a paired device. One tap is one request: an item that runs
+  already stays as it is and is no error, so two devices cannot start it twice. When no answer came, do not send again: read the View.
+  `card_old` (409): a newer card, a fresh lead or 24 hours made it old. `unknown_item` (404): no such card or item. `view-suggested.json`
+  and `view-suggested-started.json` are before and after.
 - **View** is Head and the rest of the page. `question_ids`, and `question_id` of a thread, are ids of
   `questions` in `/api/state`: draw that card. `status` of a thread is `starting`, `working`, `waiting`, `asked`,
   `blocked`, `returned`, `silent`, `stopped`, `failed` or `closed`. `result` is the thread's word, `checked` the
   lead's, and `facts` in `result` what code found; a path that is not in `facts`, or `git` null, was not
-  looked at. `by` is `owner` or a run's id. A decision may have a `reason`, why the lead asks,
+  looked at. `by` is `owner` or a run's id. `ended_by` of a thread is `owner` or `lead`, left out when neither stopped or closed it
+  or it is not known; `suggestion` is the row it came from. A decision may have a `reason`, why the lead asks,
   and an `answer`, which is given and waits in the lead's held message: show it as answered. It is gone again when the
   message is taken back. `waiting.why` `message`: an unsent message of the person goes first. `stop` has the `roles`
   of the runs it names, run to `lead` or `thread`; while `done` is below `of`, Stop all still runs and its lists are not
   full. An event `included` has the number of reports in `count`.
 - **What an event knows**, each absent when it is not known and in every event of an older daemon: `text`, what the lead
   wrote, and `answers`, the `n` of the `asked` it answers (`told`); `decision`, the `n` of the decision (`decision`,
-  `decided`); `by`, `owner`, the lead's run or the thread's own when its agent ended (`stopped`, `closed`); `device`, the
+  `decided`); `by`, `owner`, the lead's run or the thread's own when its agent ended (`stopped`, `closed`; of a `started` with a
+  `suggestion`, who took it up); `card` of `suggested`; `suggestion` of `started` and `unstarted`; `device`, the
   name of the device the person answered on (`decided`). Show them, and never take one for an approval. `events.json` has
   the words of each row.
 - **The chat** goes over all leads, and over what a lead wrote before `/clear`. `line` is the number of the record times

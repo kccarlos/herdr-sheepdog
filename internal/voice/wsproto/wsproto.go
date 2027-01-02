@@ -144,6 +144,10 @@ const (
 	// first message to that project becomes it ("Projects"). Always with
 	// FeatureProjects.
 	FeatureProjectGoalOptional = "project-goal-optional"
+	// FeatureProjectSuggest: threads the lead suggests and a device starts
+	// ("suggestions" of a project and its route), and where a project stands in
+	// a list ("group"). Always with FeatureProjects.
+	FeatureProjectSuggest = "project-suggest"
 	// FeatureVoiceCall: a call put through to an agent's own voice: the call
 	// message, "call" on an agent of /api/state, POST
 	// /api/agents/{pane_id}/call, POST /api/call/end and voice_calls in

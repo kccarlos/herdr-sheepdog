@@ -172,6 +172,14 @@
         "code": "record",
         "error": "Its record could not be read."
       }
+    },
+    {
+      "status": 409,
+      "body": {
+        "code": "card_old",
+        "error": "This is from an older card.",
+        "fix": "Ask for it again."
+      }
     }
   ],
   "command": [
@@ -276,6 +284,12 @@
       "code": "record",
       "why": "The project's record could not be written.",
       "fix": "Tell the user."
+    },
+    {
+      "ok": false,
+      "code": "not_answered",
+      "why": "The user has not answered this card.",
+      "fix": "End your turn. They press Start, or answer on the project's page."
     }
   ]
 }

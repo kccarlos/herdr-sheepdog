@@ -1,0 +1,920 @@
+[
+  {
+    "name": "a question of a thread",
+    "sign": "question",
+    "head": {
+      "id": "p3k9",
+      "name": "Garden site",
+      "folder": "/Users/me/garden",
+      "archived": false,
+      "lead": {
+        "run": "l1",
+        "pane_id": "w3:p2",
+        "kind": "claude",
+        "state": "idle",
+        "number": 1
+      },
+      "hold": "",
+      "line": "New header needs you · 2 working",
+      "line_kind": "needs_you",
+      "line_run": "t1",
+      "group": "you",
+      "needs_you": 1,
+      "question_ids": [
+        "act-1"
+      ],
+      "asks": {
+        "run": "t1",
+        "title": "New header",
+        "role": "thread",
+        "question_id": "act-1"
+      },
+      "threads": {
+        "working": 2,
+        "waiting": 1,
+        "returned": 0
+      },
+      "results": 0,
+      "last_at": "2027-01-02T10:58:00Z"
+    }
+  },
+  {
+    "name": "a question of the lead",
+    "sign": "question",
+    "head": {
+      "id": "p3k9",
+      "name": "Garden site",
+      "folder": "/Users/me/garden",
+      "archived": false,
+      "lead": {
+        "run": "l1",
+        "pane_id": "w3:p2",
+        "kind": "claude",
+        "state": "waiting",
+        "number": 1
+      },
+      "hold": "",
+      "line": "The lead needs you",
+      "line_kind": "needs_you",
+      "group": "you",
+      "needs_you": 1,
+      "question_ids": [
+        "act-1"
+      ],
+      "asks": {
+        "run": "l1",
+        "title": "",
+        "role": "lead",
+        "question_id": "act-1"
+      },
+      "threads": {
+        "working": 0,
+        "waiting": 0,
+        "returned": 0
+      },
+      "results": 0,
+      "last_at": "2027-01-02T10:58:00Z"
+    }
+  },
+  {
+    "name": "a question and a decision",
+    "sign": "question",
+    "head": {
+      "id": "p3k9",
+      "name": "Garden site",
+      "folder": "/Users/me/garden",
+      "archived": false,
+      "lead": {
+        "run": "l1",
+        "pane_id": "w3:p2",
+        "kind": "claude",
+        "state": "idle",
+        "number": 1
+      },
+      "hold": "",
+      "line": "2 things need you · 1 working",
+      "line_kind": "needs_you",
+      "group": "you",
+      "needs_you": 2,
+      "question_ids": [
+        "act-1"
+      ],
+      "asks": {
+        "run": "t1",
+        "title": "New header",
+        "role": "thread",
+        "question_id": "act-1"
+      },
+      "threads": {
+        "working": 1,
+        "waiting": 1,
+        "returned": 0
+      },
+      "results": 0,
+      "last_at": "2027-01-02T10:58:00Z",
+      "open_decision": {
+        "n": 1,
+        "at": "2027-01-02T10:50:00Z",
+        "text": "Keep the blog?",
+        "options": [
+          "Keep",
+          "Drop"
+        ]
+      }
+    }
+  },
+  {
+    "name": "stopped, and a message was not sent",
+    "sign": "stopped",
+    "head": {
+      "id": "p3k9",
+      "name": "Garden site",
+      "folder": "/Users/me/garden",
+      "archived": false,
+      "lead": {
+        "run": "l1",
+        "pane_id": "w3:p2",
+        "kind": "claude",
+        "state": "idle",
+        "number": 1
+      },
+      "hold": "stopped",
+      "line": "Stopped by you · a message of yours was not sent",
+      "line_kind": "stopped",
+      "group": "you",
+      "needs_you": 0,
+      "question_ids": [],
+      "threads": {
+        "working": 0,
+        "waiting": 0,
+        "returned": 0
+      },
+      "results": 0,
+      "last_at": "2027-01-02T10:58:00Z"
+    }
+  },
+  {
+    "name": "the lead is gone after a restart",
+    "sign": "gone",
+    "head": {
+      "id": "p3k9",
+      "name": "Garden site",
+      "folder": "/Users/me/garden",
+      "archived": false,
+      "lead": {
+        "run": "l1",
+        "pane_id": "w3:p2",
+        "kind": "claude",
+        "state": "gone",
+        "number": 1
+      },
+      "hold": "restart",
+      "line": "The lead is not running · 1 result waits",
+      "line_kind": "gone",
+      "group": "you",
+      "needs_you": 0,
+      "question_ids": [],
+      "threads": {
+        "working": 0,
+        "waiting": 0,
+        "returned": 0
+      },
+      "results": 0,
+      "last_at": "2027-01-02T10:58:00Z"
+    }
+  },
+  {
+    "name": "a restart",
+    "sign": "pause",
+    "head": {
+      "id": "p3k9",
+      "name": "Garden site",
+      "folder": "/Users/me/garden",
+      "archived": false,
+      "lead": {
+        "run": "l1",
+        "pane_id": "w3:p2",
+        "kind": "claude",
+        "state": "idle",
+        "number": 1
+      },
+      "hold": "restart",
+      "line": "Waiting since a restart",
+      "line_kind": "held",
+      "group": "you",
+      "needs_you": 0,
+      "question_ids": [],
+      "threads": {
+        "working": 1,
+        "waiting": 0,
+        "returned": 0
+      },
+      "results": 0,
+      "last_at": "2027-01-02T10:58:00Z"
+    }
+  },
+  {
+    "name": "the limit is over",
+    "sign": "pause",
+    "head": {
+      "id": "p3k9",
+      "name": "Garden site",
+      "folder": "/Users/me/garden",
+      "archived": false,
+      "lead": {
+        "run": "l1",
+        "pane_id": "w3:p2",
+        "kind": "claude",
+        "state": "idle",
+        "number": 1
+      },
+      "hold": "quota",
+      "line": "The limit is over",
+      "line_kind": "held",
+      "group": "you",
+      "needs_you": 0,
+      "question_ids": [],
+      "threads": {
+        "working": 0,
+        "waiting": 0,
+        "returned": 0
+      },
+      "results": 0,
+      "last_at": "2027-01-02T10:58:00Z",
+      "hold_until": "2027-01-02T10:30:00Z"
+    }
+  },
+  {
+    "name": "a usage limit, no time known",
+    "sign": "pause",
+    "head": {
+      "id": "p3k9",
+      "name": "Garden site",
+      "folder": "/Users/me/garden",
+      "archived": false,
+      "lead": {
+        "run": "l1",
+        "pane_id": "w3:p2",
+        "kind": "claude",
+        "state": "idle",
+        "number": 1
+      },
+      "hold": "quota",
+      "line": "Usage limit",
+      "line_kind": "held",
+      "group": "you",
+      "needs_you": 0,
+      "question_ids": [],
+      "threads": {
+        "working": 0,
+        "waiting": 0,
+        "returned": 0
+      },
+      "results": 0,
+      "last_at": "2027-01-02T10:58:00Z"
+    }
+  },
+  {
+    "name": "a usage limit, and a message was not sent",
+    "sign": "pause",
+    "head": {
+      "id": "p3k9",
+      "name": "Garden site",
+      "folder": "/Users/me/garden",
+      "archived": false,
+      "lead": {
+        "run": "l1",
+        "pane_id": "w3:p2",
+        "kind": "claude",
+        "state": "idle",
+        "number": 1
+      },
+      "hold": "quota",
+      "line": "Usage limit until 14:10 · a message of yours was not sent",
+      "line_kind": "held",
+      "group": "you",
+      "needs_you": 0,
+      "question_ids": [],
+      "threads": {
+        "working": 0,
+        "waiting": 0,
+        "returned": 0
+      },
+      "results": 0,
+      "last_at": "2027-01-02T10:58:00Z",
+      "hold_until": "2027-01-02T14:10:00Z"
+    }
+  },
+  {
+    "name": "a message was not sent",
+    "sign": "pause",
+    "head": {
+      "id": "p3k9",
+      "name": "Garden site",
+      "folder": "/Users/me/garden",
+      "archived": false,
+      "lead": {
+        "run": "l1",
+        "pane_id": "w3:p2",
+        "kind": "claude",
+        "state": "idle",
+        "number": 1
+      },
+      "hold": "",
+      "line": "A message of yours was not sent · 1 working",
+      "line_kind": "held",
+      "group": "you",
+      "needs_you": 0,
+      "question_ids": [],
+      "threads": {
+        "working": 1,
+        "waiting": 0,
+        "returned": 0
+      },
+      "results": 0,
+      "last_at": "2027-01-02T10:58:00Z"
+    }
+  },
+  {
+    "name": "a message may be lost",
+    "sign": "pause",
+    "head": {
+      "id": "p3k9",
+      "name": "Garden site",
+      "folder": "/Users/me/garden",
+      "archived": false,
+      "lead": {
+        "run": "l1",
+        "pane_id": "w3:p2",
+        "kind": "claude",
+        "state": "idle",
+        "number": 1
+      },
+      "hold": "unsure",
+      "line": "A message may not have arrived",
+      "line_kind": "held",
+      "group": "you",
+      "needs_you": 0,
+      "question_ids": [],
+      "threads": {
+        "working": 0,
+        "waiting": 0,
+        "returned": 0
+      },
+      "results": 0,
+      "last_at": "2027-01-02T10:58:00Z"
+    }
+  },
+  {
+    "name": "woken often enough",
+    "sign": "pause",
+    "head": {
+      "id": "p3k9",
+      "name": "Garden site",
+      "folder": "/Users/me/garden",
+      "archived": false,
+      "lead": {
+        "run": "l1",
+        "pane_id": "w3:p2",
+        "kind": "claude",
+        "state": "idle",
+        "number": 1
+      },
+      "hold": "",
+      "line": "Waits for you · 1 result waits",
+      "line_kind": "held",
+      "group": "you",
+      "needs_you": 0,
+      "question_ids": [],
+      "threads": {
+        "working": 0,
+        "waiting": 0,
+        "returned": 0
+      },
+      "results": 0,
+      "last_at": "2027-01-02T10:58:00Z"
+    }
+  },
+  {
+    "name": "threads work",
+    "sign": "working",
+    "head": {
+      "id": "p3k9",
+      "name": "Garden site",
+      "folder": "/Users/me/garden",
+      "archived": false,
+      "lead": {
+        "run": "l1",
+        "pane_id": "w3:p2",
+        "kind": "claude",
+        "state": "idle",
+        "number": 1
+      },
+      "hold": "",
+      "line": "2 working · 1 waiting · 1 returned",
+      "line_kind": "working",
+      "group": "working",
+      "needs_you": 0,
+      "question_ids": [],
+      "threads": {
+        "working": 2,
+        "waiting": 1,
+        "returned": 1
+      },
+      "results": 1,
+      "last_at": "2027-01-02T10:58:00Z"
+    }
+  },
+  {
+    "name": "a thread failed while another works",
+    "sign": "working",
+    "head": {
+      "id": "p3k9",
+      "name": "Garden site",
+      "folder": "/Users/me/garden",
+      "archived": false,
+      "lead": {
+        "run": "l1",
+        "pane_id": "w3:p2",
+        "kind": "claude",
+        "state": "idle",
+        "number": 1
+      },
+      "hold": "",
+      "line": "1 working",
+      "line_kind": "working",
+      "group": "working",
+      "needs_you": 0,
+      "question_ids": [],
+      "threads": {
+        "working": 1,
+        "waiting": 0,
+        "returned": 0
+      },
+      "results": 0,
+      "last_at": "2027-01-02T10:58:00Z"
+    }
+  },
+  {
+    "name": "the lead starts",
+    "sign": "working",
+    "head": {
+      "id": "p3k9",
+      "name": "Garden site",
+      "folder": "/Users/me/garden",
+      "archived": false,
+      "lead": {
+        "run": "l1",
+        "pane_id": "w3:p2",
+        "kind": "claude",
+        "state": "starting",
+        "number": 1
+      },
+      "hold": "",
+      "line": "The lead is starting",
+      "line_kind": "working",
+      "group": "working",
+      "needs_you": 0,
+      "question_ids": [],
+      "threads": {
+        "working": 0,
+        "waiting": 0,
+        "returned": 0
+      },
+      "results": 0,
+      "last_at": "2027-01-02T10:58:00Z"
+    }
+  },
+  {
+    "name": "the lead works",
+    "sign": "working",
+    "head": {
+      "id": "p3k9",
+      "name": "Garden site",
+      "folder": "/Users/me/garden",
+      "archived": false,
+      "lead": {
+        "run": "l1",
+        "pane_id": "w3:p2",
+        "kind": "claude",
+        "state": "working",
+        "number": 1
+      },
+      "hold": "",
+      "line": "The lead is working",
+      "line_kind": "working",
+      "group": "working",
+      "needs_you": 0,
+      "question_ids": [],
+      "threads": {
+        "working": 0,
+        "waiting": 0,
+        "returned": 0
+      },
+      "results": 0,
+      "last_at": "2027-01-02T10:58:00Z"
+    }
+  },
+  {
+    "name": "threads wait, and the lead rests",
+    "sign": "still",
+    "head": {
+      "id": "p3k9",
+      "name": "Garden site",
+      "folder": "/Users/me/garden",
+      "archived": false,
+      "lead": {
+        "run": "l1",
+        "pane_id": "w3:p2",
+        "kind": "claude",
+        "state": "idle",
+        "number": 1
+      },
+      "hold": "",
+      "line": "1 waiting · 1 returned",
+      "line_kind": "working",
+      "group": "working",
+      "needs_you": 0,
+      "question_ids": [],
+      "threads": {
+        "working": 0,
+        "waiting": 1,
+        "returned": 1
+      },
+      "results": 1,
+      "last_at": "2027-01-02T10:58:00Z"
+    }
+  },
+  {
+    "name": "not started",
+    "sign": "dashed",
+    "head": {
+      "id": "p3k9",
+      "name": "Garden site",
+      "folder": "/Users/me/garden",
+      "archived": false,
+      "not_started": true,
+      "lead": {
+        "run": "l1",
+        "pane_id": "",
+        "kind": "claude",
+        "state": "idle",
+        "number": 1
+      },
+      "hold": "",
+      "line": "Not started",
+      "line_kind": "ready",
+      "group": "rest",
+      "needs_you": 0,
+      "question_ids": [],
+      "threads": {
+        "working": 0,
+        "waiting": 0,
+        "returned": 0
+      },
+      "results": 0,
+      "last_at": "2027-01-02T09:00:00Z"
+    }
+  },
+  {
+    "name": "stopped",
+    "sign": "stopped",
+    "head": {
+      "id": "p3k9",
+      "name": "Garden site",
+      "folder": "/Users/me/garden",
+      "archived": false,
+      "lead": {
+        "run": "l1",
+        "pane_id": "w3:p2",
+        "kind": "claude",
+        "state": "idle",
+        "number": 1
+      },
+      "hold": "stopped",
+      "line": "Stopped by you",
+      "line_kind": "stopped",
+      "group": "rest",
+      "needs_you": 0,
+      "question_ids": [],
+      "threads": {
+        "working": 0,
+        "waiting": 0,
+        "returned": 0
+      },
+      "results": 0,
+      "last_at": "2027-01-02T10:58:00Z"
+    }
+  },
+  {
+    "name": "at the usage limit for now",
+    "sign": "dashed",
+    "head": {
+      "id": "p3k9",
+      "name": "Garden site",
+      "folder": "/Users/me/garden",
+      "archived": false,
+      "lead": {
+        "run": "l1",
+        "pane_id": "w3:p2",
+        "kind": "claude",
+        "state": "idle",
+        "number": 1
+      },
+      "hold": "quota",
+      "line": "Usage limit until 14:10",
+      "line_kind": "held",
+      "group": "rest",
+      "needs_you": 0,
+      "question_ids": [],
+      "threads": {
+        "working": 0,
+        "waiting": 0,
+        "returned": 0
+      },
+      "results": 0,
+      "last_at": "2027-01-02T10:58:00Z",
+      "hold_until": "2027-01-02T14:10:00Z"
+    }
+  },
+  {
+    "name": "woken too often in an hour",
+    "sign": "dashed",
+    "head": {
+      "id": "p3k9",
+      "name": "Garden site",
+      "folder": "/Users/me/garden",
+      "archived": false,
+      "lead": {
+        "run": "l1",
+        "pane_id": "w3:p2",
+        "kind": "claude",
+        "state": "idle",
+        "number": 1
+      },
+      "hold": "",
+      "line": "1 result waits until 11:20",
+      "line_kind": "held",
+      "group": "rest",
+      "needs_you": 0,
+      "question_ids": [],
+      "threads": {
+        "working": 0,
+        "waiting": 0,
+        "returned": 0
+      },
+      "results": 0,
+      "last_at": "2027-01-02T10:58:00Z"
+    }
+  },
+  {
+    "name": "a thread went quiet",
+    "sign": "failed",
+    "head": {
+      "id": "p3k9",
+      "name": "Garden site",
+      "folder": "/Users/me/garden",
+      "archived": false,
+      "lead": {
+        "run": "l1",
+        "pane_id": "w3:p2",
+        "kind": "claude",
+        "state": "idle",
+        "number": 1
+      },
+      "hold": "",
+      "line": "New header went quiet",
+      "line_kind": "failed",
+      "line_run": "t1",
+      "group": "rest",
+      "needs_you": 0,
+      "question_ids": [],
+      "threads": {
+        "working": 0,
+        "waiting": 0,
+        "returned": 0
+      },
+      "results": 0,
+      "last_at": "2027-01-02T10:58:00Z",
+      "ready_at": "2027-01-02T10:59:00Z"
+    }
+  },
+  {
+    "name": "a thread failed",
+    "sign": "failed",
+    "head": {
+      "id": "p3k9",
+      "name": "Garden site",
+      "folder": "/Users/me/garden",
+      "archived": false,
+      "lead": {
+        "run": "l1",
+        "pane_id": "w3:p2",
+        "kind": "claude",
+        "state": "idle",
+        "number": 1
+      },
+      "hold": "",
+      "line": "New header stopped with an error",
+      "line_kind": "failed",
+      "line_run": "t1",
+      "group": "rest",
+      "needs_you": 0,
+      "question_ids": [],
+      "threads": {
+        "working": 0,
+        "waiting": 0,
+        "returned": 0
+      },
+      "results": 0,
+      "last_at": "2027-01-02T10:58:00Z",
+      "ready_at": "2027-01-02T10:59:00Z"
+    }
+  },
+  {
+    "name": "two threads failed",
+    "sign": "failed",
+    "head": {
+      "id": "p3k9",
+      "name": "Garden site",
+      "folder": "/Users/me/garden",
+      "archived": false,
+      "lead": {
+        "run": "l1",
+        "pane_id": "w3:p2",
+        "kind": "claude",
+        "state": "idle",
+        "number": 1
+      },
+      "hold": "",
+      "line": "2 threads did not finish",
+      "line_kind": "failed",
+      "group": "rest",
+      "needs_you": 0,
+      "question_ids": [],
+      "threads": {
+        "working": 0,
+        "waiting": 0,
+        "returned": 0
+      },
+      "results": 0,
+      "last_at": "2027-01-02T10:58:00Z",
+      "ready_at": "2027-01-02T10:59:00Z"
+    }
+  },
+  {
+    "name": "ready with new results",
+    "sign": "new",
+    "head": {
+      "id": "p3k9",
+      "name": "Garden site",
+      "folder": "/Users/me/garden",
+      "archived": false,
+      "lead": {
+        "run": "l1",
+        "pane_id": "w3:p2",
+        "kind": "claude",
+        "state": "idle",
+        "number": 1
+      },
+      "hold": "",
+      "line": "Ready · 1 result",
+      "line_kind": "ready",
+      "group": "rest",
+      "needs_you": 0,
+      "question_ids": [],
+      "threads": {
+        "working": 0,
+        "waiting": 0,
+        "returned": 1
+      },
+      "results": 1,
+      "last_at": "2027-01-02T10:58:00Z",
+      "ready_at": "2027-01-02T10:59:00Z"
+    }
+  },
+  {
+    "name": "ready with suggestions",
+    "sign": "new",
+    "head": {
+      "id": "p3k9",
+      "name": "Garden site",
+      "folder": "/Users/me/garden",
+      "archived": false,
+      "lead": {
+        "run": "l1",
+        "pane_id": "w3:p2",
+        "kind": "claude",
+        "state": "idle",
+        "number": 1
+      },
+      "hold": "",
+      "line": "Ready · 2 threads suggested",
+      "line_kind": "ready",
+      "group": "rest",
+      "suggested": 2,
+      "needs_you": 0,
+      "question_ids": [],
+      "threads": {
+        "working": 0,
+        "waiting": 0,
+        "returned": 0
+      },
+      "results": 0,
+      "last_at": "2027-01-02T10:58:00Z",
+      "ready_at": "2027-01-02T10:59:00Z"
+    }
+  },
+  {
+    "name": "ready with new results and suggestions",
+    "sign": "new",
+    "head": {
+      "id": "p3k9",
+      "name": "Garden site",
+      "folder": "/Users/me/garden",
+      "archived": false,
+      "lead": {
+        "run": "l1",
+        "pane_id": "w3:p2",
+        "kind": "claude",
+        "state": "idle",
+        "number": 1
+      },
+      "hold": "",
+      "line": "Ready · 1 result",
+      "line_kind": "ready",
+      "group": "rest",
+      "needs_you": 0,
+      "question_ids": [],
+      "threads": {
+        "working": 0,
+        "waiting": 0,
+        "returned": 1
+      },
+      "results": 1,
+      "last_at": "2027-01-02T10:58:00Z",
+      "ready_at": "2027-01-02T10:59:00Z"
+    }
+  },
+  {
+    "name": "ready",
+    "sign": "new",
+    "head": {
+      "id": "p3k9",
+      "name": "Garden site",
+      "folder": "/Users/me/garden",
+      "archived": false,
+      "lead": {
+        "run": "l1",
+        "pane_id": "w3:p2",
+        "kind": "claude",
+        "state": "idle",
+        "number": 1
+      },
+      "hold": "",
+      "line": "Ready",
+      "line_kind": "ready",
+      "group": "rest",
+      "needs_you": 0,
+      "question_ids": [],
+      "threads": {
+        "working": 0,
+        "waiting": 0,
+        "returned": 0
+      },
+      "results": 0,
+      "last_at": "2027-01-02T10:58:00Z",
+      "ready_at": "2027-01-02T10:59:00Z"
+    }
+  },
+  {
+    "name": "archived",
+    "sign": "stopped",
+    "head": {
+      "id": "p3k9",
+      "name": "Garden site",
+      "folder": "/Users/me/garden",
+      "archived": true,
+      "lead": {
+        "run": "l1",
+        "pane_id": "w3:p2",
+        "kind": "claude",
+        "state": "idle",
+        "number": 1
+      },
+      "hold": "",
+      "line": "Archived",
+      "line_kind": "stopped",
+      "group": "rest",
+      "needs_you": 0,
+      "question_ids": [],
+      "threads": {
+        "working": 0,
+        "waiting": 0,
+        "returned": 0
+      },
+      "results": 0,
+      "last_at": "2027-01-02T10:58:00Z"
+    }
+  }
+]

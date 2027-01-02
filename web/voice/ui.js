@@ -17,6 +17,7 @@ import { onThisComputer } from './pairing.js';
 import { conversationList, demoNote, keptList, nowList, otherQuestions, put, questionCard, searchList } from './screens.js';
 import { fitCommand, pressWhole } from './command.js';
 import { createSlash } from './slash.js';
+import { showMark } from '../projects/mark.js';
 
 const $ = (id) => document.getElementById(id);
 export const SETTLE_MS = 700; // a tap or key this soon was meant for what was there before; one value for every page
@@ -376,7 +377,7 @@ export function createUI({ calls, state, approvals, openCard, misread, say, load
     $('btn-connect').hidden = !state.userDisconnected || typed || strip() !== null || noVoice || Boolean(offer && !wide.matches);
     $('btn-connect').setAttribute('aria-label', offer ? 'Talk to Sheepdog' : 'Talk');
     $('btn-hold').hidden = noVoice;
-    $('projects-link').hidden = !state.appState?.projects;
+    showMark($('projects-link'), state.appState?.projects);
     if (state.appState?.demo) for (const id of ['settings-link', 'assistants-link', 'add-menu', 'factory-link']) $(id).hidden = true; // the demo has neither Setup nor herdr
     $('app-main').classList.toggle('voiceless', noVoice); // no T and M among the keys
     $('app-main').classList.toggle('nobody', (!aim || Boolean(state.appState?.demo)) && nobodyAnswers(state.appState)); // a real agent still takes words

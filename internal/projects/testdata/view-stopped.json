@@ -11,8 +11,9 @@
     "number": 2
   },
   "hold": "stopped",
-  "line": "Stopped",
+  "line": "Stopped by you",
   "line_kind": "stopped",
+  "group": "rest",
   "needs_you": 0,
   "question_ids": [],
   "threads": {
@@ -220,7 +221,8 @@
       "started": "2027-01-02T10:41:00Z",
       "ended": null,
       "result": null,
-      "checked": null
+      "checked": null,
+      "ended_by": "owner"
     },
     {
       "id": "t5",
@@ -242,7 +244,8 @@
       "started": "2027-01-02T10:41:30Z",
       "ended": null,
       "result": null,
-      "checked": null
+      "checked": null,
+      "ended_by": "owner"
     }
   ],
   "decisions": [],
@@ -381,14 +384,16 @@
       "at": "2027-01-02T10:50:02Z",
       "kind": "stopped",
       "run": "t4",
-      "say": "Check the pictures was stopped."
+      "say": "Check the pictures was stopped.",
+      "by": "owner"
     },
     {
       "n": 18,
       "at": "2027-01-02T10:50:03Z",
       "kind": "stopped",
       "run": "t5",
-      "say": "Try the contact form was stopped."
+      "say": "Try the contact form was stopped.",
+      "by": "owner"
     }
   ],
   "waiting": {
@@ -429,5 +434,6 @@
     },
     "done": 4,
     "of": 4
-  }
+  },
+  "suggestions": []
 }

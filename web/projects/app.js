@@ -18,8 +18,10 @@ import { onlySteadyTouches } from '../voice/steady.js';
 import { put, questionCard } from '../voice/screens.js';
 import { followKeyboard } from '../voice/ui.js';
 import { createCallBar } from './callbar.js';
+import { KEY, seen } from './mark.js';
 import { lineSign, projectHref, sign, voiceHref } from './parts.js';
 import { projectRows } from './rows.js';
+import * as suggest from './suggest.js';
 import * as html from './view.js';
 
 const $ = (id) => document.getElementById(id);
@@ -42,6 +44,7 @@ let failed = []; // words that did not go: { no, id, text, why, key }
 let no = 0, opener = '', fromForm = false, phones = 0;
 const answers = new Map(); // by project/decision: what was pressed here
 const stopping = new Set();
+const ticked = new Map(), starts = new Map(); // by project/card: the rows ticked here; the start that is on its way, and what came of it
 const trays = new Map(); // by project: files that go with the next message
 
 const host = () => state.host || 'Your computer';
@@ -126,6 +129,7 @@ const refresh = coalesce(async () => {
     await Promise.all([readState(), route.id && readView(route.id)]);
     if (state.heads.map((h) => h.id).join() !== was || !state.listRead) await readList();
     if (state.offline) { state.offline = false; listen(); look(); }
+    for (const [key, was] of starts) if (was.lost && key.startsWith(route.id + '/') && !gone.has(route.id)) starts.delete(key); // what came of it is on the card
   } catch (_) {
     state.offline = true;
   }
@@ -209,8 +213,6 @@ function leave() {
 
 // ---------------------------------------------------------------- ready, and seen
 
-const KEY = 'sheepdog.projects.opened';
-const seen = () => { try { return JSON.parse(store('local', KEY)) || {}; } catch (_) { return {}; } };
 /** On this browser, or on any of your devices. */
 const opened = (h) => !h.ready_at || (fresh !== h.id && (Boolean(h.opened) || seen()[h.id] === h.ready_at));
 let there = false; // you did something since the page shows what it shows: a tab that was left open has read nothing
@@ -345,9 +347,51 @@ const chat = createChat({
   state, authedFetch, tell, changed: () => paint(),
   base: (id) => '/api/projects/' + enc(id) + '/chat',
   folder: () => view()?.lead.pane_id || '',
-  draw: (got, how) => projectRows(got, { ...how, view: view(), after: below(got) }),
+  draw: (got, how) => projectRows(got, { ...how, view: view(), after: below(got), cards: cardHow }),
   around: () => beside,
 });
+
+// ---------------------------------------------------------------- the threads the lead suggests
+
+const cardKey = (card) => route.id + '/' + card.n;
+/** What a card shows of this page: the ticks, and a start from here. */
+function cardHow(card) {
+  const now = starts.get(cardKey(card));
+  return { kept: ticked.get(cardKey(card)), busy: now?.items, says: now?.says, shut: state.offline || paired === false };
+}
+const cardOf = (n) => view()?.suggestions?.find((c) => c.n === Number(n));
+
+/** One tap, one request: without an answer the page looks what came of it, and never sends it again. */
+async function startThreads(card, ids) {
+  const id = route.id, key = cardKey(card), items = suggest.inOrder(card, ids);
+  if (!items.length || starts.get(key)?.items || state.offline) return false;
+  starts.set(key, { items });
+  paint();
+  const r = await act(`/api/projects/${enc(id)}/suggestions/${card.n}/start`, { items }, { ms: START_MS });
+  starts.delete(key);
+  if (r.got) took(id, r.got);
+  else if (r.lost) {
+    starts.set(key, { items, says: suggest.NO_ANSWER, lost: true });
+    tell(suggest.NO_ANSWER);
+    refresh();
+  } else if (r.needsPairing) $('pair-code').focus();
+  else {
+    starts.set(key, { says: why(r) });
+    tell(why(r));
+    refresh();
+  }
+  paint();
+  return Boolean(r.got);
+}
+/** The words about a suggestion go into the field, over the page of it. */
+function begin(words) {
+  if (route.part) leave();
+  $('words').value = words + $('words').value;
+  store('session', 'projects.draft.' + route.id, $('words').value);
+  grow();
+  paint();
+  setTimeout(() => { $('words').focus(); $('words').setSelectionRange?.(words.length, words.length); }, 100); // the sheet gives the focus back first
+}
 
 const held = () => state.appState?.agents?.find((a) => a.pane_id === view()?.lead.pane_id)?.held_message;
 
@@ -536,7 +580,7 @@ function paintPage() {
     put($('menu-body'), () => html.menuHTML(v));
     put($('drop'), () => html.dropHTML(v));
     put($('aside'), () => html.asideHTML(v));
-    beside = JSON.stringify([state.host, v.goal, v.not_started, v.draft, v.events.at(-1)?.n, v.runs.map((r) => [r.status, r.title, r.result?.at, r.checked]), v.lead, v.line_kind, v.results, v.notes.length, v.archived, held(), failed.length, phones, notify.view().act]);
+    beside = JSON.stringify([state.host, v.goal, v.not_started, v.draft, v.events.at(-1)?.n, v.runs.map((r) => [r.status, r.title, r.result?.at, r.checked]), v.lead, v.line_kind, v.results, v.notes.length, v.archived, v.runs.map((r) => [r.done, r.of, r.now, r.ended_by]), v.suggestions, [...ticked], [...starts], state.offline, paired, held(), failed.length, phones, notify.view().act]);
   } else { beside = false; put($('aside'), () => ''); }
   paintDock(v);
   const box = $('agent-chat-rows');
@@ -647,22 +691,32 @@ function showSheet() {
 
 function paintSheet() {
   const v = view(), part = route.page === 'project' ? route.part : '';
-  const run = v?.runs.find((r) => r.id === part);
+  const offer = part ? suggest.suggestionOf(v, part) : null, run = v?.runs.find((r) => r.id === (offer?.item.run || part)); // a suggestion that was started is its thread
   $('note-form').hidden = part !== 'note';
   $('set-form').hidden = part !== 'settings' || !v;
   if (!part) return;
   if (part === 'settings') fillSettings();
   const alive = (pane) => Boolean(pane && state.appState?.agents?.some((a) => a.pane_id === pane));
-  $('sheet-title').textContent = { results: 'Results and notes', note: 'Add a note', settings: 'Project settings' }[part] || run?.title || (v ? 'That thread is not here' : '');
+  $('sheet-title').textContent = { results: 'Results and notes', note: 'Add a note', settings: 'Project settings' }[part] || run?.title || offer?.item.title || (v ? 'That thread is not here' : '');
+  const mine = run && queue().find((q) => q.card && q.card.pending.pane_id === run.pane_id && (!q.done || q.age < 2 * MOVE_MS + SLOW_MS)), box = $('sheet-ask');
+  const was = box.contains(document.activeElement) && document.activeElement?.dataset.words ? document.activeElement : null;
+  put(box, () => (mine ? questionCard(mine.card, { here: true, mark: sign('needs_you'), busy: approvals.busy() || paired === false, say: bar.says() }) : ''));
+  keepWords(box, approvals, was);
+  fitCommand(box);
+  fitEdit(box);
+  if (mine && !mine.done) { askedIn.set(mine.key, v.id); approvals.saw(mine.card); }
+  settling(box, mine && !mine.done ? marked(mine) : '');
   put($('sheet-body'), () => {
     if (!v || part === 'note' || part === 'settings') return '';
     if (part === 'results') return html.resultsHTML(v);
+    if (!run && offer) return suggest.briefHTML(offer);
     if (!run) return '<p class="mu">It may belong to another project.</p>';
     const files = [run.pane_id, run.branch ? '' : v.lead.pane_id].find(alive) || '';
     const asks = v.events.filter((e) => e.run === run.id && (e.kind === 'asked' || e.kind === 'told'));
-    return html.threadHTML(run, { alive: alive(run.pane_id), files, asks });
+    const other = v.line_kind === 'needs_you' && !(mine && v.needs_you < 2) ? [html.lineParts(v)[0], projectHref(v.id)] : null;
+    return html.threadHTML(run, { alive: alive(run.pane_id), files, asks, other });
   });
-  put($('sheet-foot'), () => (run ? html.threadFoot(run, { alive: alive(run.pane_id), busy }) : ''));
+  put($('sheet-foot'), () => (run ? html.threadFoot(run, { alive: alive(run.pane_id), busy }) : offer ? suggest.briefFoot(offer, { ...cardHow(offer.card), busy: Boolean(starts.get(cardKey(offer.card))?.items) }) : ''));
   if (v) $('set-note').textContent = `${v.limits.today} of ${v.limits.per_day} threads were started in the last 24 hours.`;
 }
 
@@ -832,6 +886,17 @@ const DOES = {
   dismiss: (b) => decide(route.id, Number(b.dataset.n), { dismiss: true }),
   'thread-stop': (b) => project('thread-stop', `/threads/${enc(b.dataset.run)}/stop`, {}),
   'thread-close': (b) => project('thread-close', `/threads/${enc(b.dataset.run)}/close`, {}),
+  tick(b) {
+    const card = cardOf(b.dataset.card);
+    if (!card) return;
+    ticked.set(cardKey(card), suggest.tick(card, ticked.get(cardKey(card)), b.dataset.item));
+    if (starts.get(cardKey(card))?.says) starts.delete(cardKey(card));
+    paint();
+  },
+  'start-ticked'(b) { const card = cardOf(b.dataset.card); if (card) startThreads(card, suggest.ticksOf(card, ticked.get(cardKey(card)))); },
+  'start-one'(b) { const card = cardOf(b.dataset.card); if (card) startThreads(card, [b.dataset.item]); },
+  about: (b) => { const of = suggest.suggestionOf(view(), b.dataset.item); if (of) begin(suggest.aboutWords(of.item)); },
+  'again-suggest': (b) => { const of = suggest.suggestionOf(view(), b.dataset.item); if (of) begin(suggest.againWords(of.item)); },
   pin: (b) => project('note', '/notes/' + b.dataset.n, { pinned: true }),
   unpin: (b) => project('note', '/notes/' + b.dataset.n, { pinned: false }),
   forget: (b) => project('note', '/notes/' + b.dataset.n, undefined, { method: 'DELETE' }),
@@ -882,7 +947,7 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('button, a'), inMenu = e.target.closest('#menu'), inDrop = e.target.closest('#drop, #line-open');
   closeMenus(inMenu && !e.target.closest('#menu-body') ? 'menu' : inDrop ? 'drop' : '');
   if (!b || b.disabled) return;
-  const card = b.closest('#cards, #heads, #edit-full-answers');
+  const card = b.closest('#cards, #heads, #edit-full-answers, #sheet-ask');
   if (card && b.matches('[data-decide], [data-pending-id], [data-act="dismiss"]') && tooSoon(card, e)) return e.preventDefault();
   const d = b.dataset;
   if (bar.live() && b.getAttribute?.('href') === '/voice' && bar.there()) return e.preventDefault(); // the page that has the call, and no second one
@@ -891,7 +956,7 @@ document.addEventListener('click', (e) => {
     const [id, n] = d.decide.split('/');
     if (paired === false) { location.hash = enc(id); return; } // where it can be paired
     decide(id, Number(n), { option: Number(d.option) }, Number(d.option));
-  } else if (d.whole) { pressWhole($('cards'), d.whole); fit(); }
+  } else if (d.whole) { pressWhole(b.closest('#sheet-ask') || $('cards'), d.whole); fit(); }
   else if (d.pendingId) { if (paired) pressCard(approvals, questionsOf(), d); }
   else if (d.q) {
     const open = queue().filter((q) => !q.done), i = open.findIndex((q) => q.key === picked);
@@ -899,6 +964,11 @@ document.addEventListener('click', (e) => {
     paint();
   } else if (b.id === 'edit-full-close') full.close();
   else if (d.edit) {
+    if (b.closest('#sheet-ask')) { // it opens over the conversation, where the same question is
+      [picked, own] = [d.edit, 0];
+      if ($('sheet').matches(':modal')) leave();
+      paint();
+    }
     if (front?.pending.id !== d.edit) return;
     full.open(front.pending, Number(d.file) || 0);
     paint();
@@ -934,10 +1004,12 @@ $('sheet').addEventListener('click', (e) => { if (e.target === $('sheet') && $('
 $('sheet-close').addEventListener('click', leave);
 $('line-open').addEventListener('click', () => drop($('drop').hidden));
 $('toast-act').addEventListener('click', () => { $('toast').hidden = true; toastDoes?.(); });
-$('cards').addEventListener('input', (e) => {
-  const q = openQuestions(questionsOf()).find((x) => x.id === e.target.dataset?.words);
-  if (q) approvals.write(q, e.target.value);
-});
+for (const id of ['cards', 'sheet-ask']) {
+  $(id).addEventListener('input', (e) => {
+    const q = openQuestions(questionsOf()).find((x) => x.id === e.target.dataset?.words);
+    if (q) approvals.write(q, e.target.value);
+  });
+}
 
 $('composer').addEventListener('submit', async (e) => {
   e.preventDefault();

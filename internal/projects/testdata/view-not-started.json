@@ -14,6 +14,7 @@
   "hold": "",
   "line": "Not started",
   "line_kind": "ready",
+  "group": "rest",
   "needs_you": 0,
   "question_ids": [],
   "threads": {

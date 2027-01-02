@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -39,6 +38,7 @@ func init() { // status prints the verbs, so the map cannot be a plain value
 		VerbStatus:  {run: (*Engine).cmdStatus},
 		VerbNote:    {flags: map[string]int{"pin": 1}, run: (*Engine).cmdNote},
 		VerbStart:   {role: RoleLead, flags: map[string]int{"brief": 1, "point": MaxPoints, "file": MaxFiles, "write": 1, "agent": 1, "model": 1}, run: (*Engine).cmdStart},
+		VerbSuggest: {role: RoleLead, flags: map[string]int{"line": 1, "brief": 1, "point": MaxPoints, "file": MaxFiles, "write": 1, "agent": 1, "model": 1, "begin": 1}, run: (*Engine).cmdSuggest},
 		VerbTell:    {role: RoleLead, run: (*Engine).cmdTell},
 		VerbAccept:  {role: RoleLead, run: (*Engine).cmdAccept},
 		VerbStop:    {role: RoleLead, run: (*Engine).cmdStop},
@@ -279,32 +279,53 @@ func (e *Engine) room(p *Project, self string, writes bool, files []string) erro
 	if n := p.openThreads(); n >= p.AtOnce {
 		return refuse(CodeLimitAtOnce, count(n, "thread is", "threads are")+" open, the most for this project.", "Wait for one to return, or stop one.")
 	}
+	if all := e.allOpen(p); all >= MaxOpenThreads {
+		return refuse(CodeLimitComputer, fmt.Sprintf("%d threads are open on this computer, the most for all projects.", all), "Wait for one to return.")
+	}
+	if !writes {
+		return nil
+	}
+	if o, theirs := p.writes(self, files); o != nil {
+		return refuse(CodeSameFiles, threadName(o)+" already writes "+theirs+".", "Tell that thread, or wait for it.")
+	}
+	return nil
+}
+
+// allOpen counts the open threads on this computer, those of p as p has them.
+func (e *Engine) allOpen(p *Project) int {
 	all := p.openThreads()
 	for id, en := range e.all {
 		if id != p.ID && en.p != nil && !en.p.Archived {
 			all += en.p.openThreads()
 		}
 	}
-	if all >= MaxOpenThreads {
-		return refuse(CodeLimitComputer, fmt.Sprintf("%d threads are open on this computer, the most for all projects.", all), "Wait for one to return.")
-	}
-	if !writes {
-		return nil
-	}
+	return all
+}
+
+// writes is another thread than self that works on one of these files.
+func (p *Project) writes(self string, files []string) (*Run, string) {
 	for i := range p.Runs {
 		o := &p.Runs[i]
 		if o.ID == self || !o.Write || o.Brief == nil || !p.takesPlace(o) {
 			continue
 		}
-		for _, theirs := range o.Brief.Files {
-			for _, mine := range files {
-				if overlaps(mine, theirs) {
-					return refuse(CodeSameFiles, threadName(o)+" already writes "+theirs+".", "Tell that thread, or wait for it.")
-				}
+		if theirs, same := shared(files, o.Brief.Files); same {
+			return o, theirs
+		}
+	}
+	return nil, ""
+}
+
+// shared is the first of theirs that overlaps with one of mine.
+func shared(mine, theirs []string) (string, bool) {
+	for _, t := range theirs {
+		for _, m := range mine {
+			if overlaps(m, t) {
+				return t, true
 			}
 		}
 	}
-	return nil
+	return "", false
 }
 
 // overlaps: equal, above or below. Case does not tell two files apart on a Mac.
@@ -327,109 +348,21 @@ func (e *Engine) mayStart(p *Project, writes bool, files []string) error {
 }
 
 func (e *Engine) cmdStart(ctx context.Context, c call) (string, error) {
-	for _, err := range []error{c.words("A title", MaxTitle), short("A --brief", c.one("brief"), MaxBrief), c.parts(MaxPart, "point", "file")} {
-		if err != nil {
-			return "", err
-		}
-	}
-	if c.one("brief") == "" {
-		return "", errInput("A thread needs a --brief.", "Say what to do and when it is done.")
+	if reSuggestion.MatchString(c.Text) {
+		return e.cmdStartSuggested(ctx, c)
 	}
 	p, err := e.get(c.project)
 	if err != nil {
 		return "", err
 	}
-	write, model, kind := c.one("write") != "", c.one("model"), c.one("agent")
-	if kind == "" {
-		kind = c.run.Kind
-	}
-	if kind != KindClaude && kind != KindCodex {
-		return "", refuse(CodeNotKind, "A thread is claude or codex.", "Use --agent claude or --agent codex.")
-	}
-	if err := checkProgram(kind, model, ""); err != nil {
-		return "", err
-	}
-	files := []string{}
-	for _, f := range c.Flags["file"] {
-		f = filepath.ToSlash(inFolder(p.Folder, f))
-		if write && (f == ".." || strings.HasPrefix(f, "../") || filepath.IsAbs(f)) {
-			return "", errInput("A --file of a thread that writes is inside the project's folder.", "Name it as seen from "+flow.CleanText(p.Folder)+".")
-		}
-		files = append(files, f)
-	}
-	if write && len(files) == 0 {
-		return "", refuse(CodeNoFiles, "A thread that writes needs its files.", "Name them with --file.")
-	}
-
-	// The same checks again below: this only spares the calls to Host.
-	e.mu.Lock()
-	err = e.mayStart(p, write, files)
-	e.mu.Unlock()
+	t, err := c.task(p)
 	if err != nil {
 		return "", err
 	}
-	spec := StartSpec{Project: p.ID, Kind: kind, Model: model, Folder: p.Folder, Name: flow.CapRunes(c.Text, MaxName)}
-	base, dirty := "", false
-	if write {
-		is, head, changes := repository(ctx, p.Folder)
-		if is && head == "" {
-			return "", refuse(CodeNoWorktree, "Git has no commit here that a branch can begin at.", "Start it without --write, or do the work yourself.")
-		}
-		if is {
-			base, dirty = head, changes
-			spec.Branch = "sheepdog/" + p.ID + "/new" // the run has no number yet
-		}
-	}
-	if spec.Branch == "" {
-		spec.Beside = c.run.Pane
-	}
-	if _, err := e.host.Ready(ctx, spec); err != nil {
-		if isCode(err, CodeNotKind) {
-			other := map[string]string{KindClaude: KindCodex, KindCodex: KindClaude}[kind]
-			return "", refuse(CodeNotKind, sentence(err), "Use --agent "+other+".")
-		}
-		if isCode(err, CodeNoWorktree) {
-			return "", refuse(CodeNoWorktree, sentence(err), "Start it without --write, or do the work yourself.")
-		}
-		return "", passed(err, CodeUnreachable, "herdr does not answer.", "Try again in a moment.")
-	}
-	if err := e.quota(ctx, kind, model); err != nil {
+	if err := p.suggestedAs(t.title, e.now()); err != nil {
 		return "", err
 	}
-
-	say, err := e.apply(c, func(_ *entry, p *Project, lead *Run) (string, error) {
-		if err := e.mayStart(p, write, files); err != nil {
-			return "", err
-		}
-		now := e.now()
-		p.Last.Thread++
-		r := Run{ID: "t" + strconv.Itoa(p.Last.Thread), Role: RoleThread, Kind: kind, Model: model, Cwd: p.Folder, Phase: PhaseStarting, Started: now,
-			Title: c.Text, Write: write, Base: base, Brief: &Brief{Text: c.one("brief"), Points: list(c.Flags["point"]), Files: files}}
-		r.Key = newKey(p.ID, r.ID)
-		if spec.Branch != "" {
-			spec.Branch = "sheepdog/" + p.ID + "/" + r.ID
-			r.Branch = spec.Branch
-		} else {
-			spec.Beside = lead.Pane
-		}
-		spec.Run, spec.Args = r.ID, e.args(p.ID, r.ID, kind)
-		p.Runs = append(p.Runs, r)
-		p.Starts = append(p.Starts, now)
-		p.event(EventStarted, r.ID, r.Title+" started.", now)
-		say := threadName(&r) + " starts. Its report comes to you by itself."
-		if r.Branch != "" {
-			say += " It works on the branch " + r.Branch + "."
-			if dirty {
-				say += " Changes in the folder that are not committed are not in it."
-			}
-		}
-		return say, nil
-	})
-	if err != nil {
-		return "", err
-	}
-	e.launch(c.project, spec.Run, spec)
-	return say, nil
+	return e.startByLead(ctx, c, t, "")
 }
 
 // quota refuses when little of the subscription is left. Not known: go on.
@@ -444,6 +377,11 @@ func (e *Engine) quota(ctx context.Context, kind, model string) error {
 		e.usage[kind] = u
 		e.mu.Unlock()
 	}
+	return u.low(kind, model, now)
+}
+
+// low refuses when one of the windows that count for a model is nearly empty.
+func (u usageSeen) low(kind, model string, now time.Time) error {
 	for _, w := range u.windows {
 		ours := w.Model == "" || model != "" && strings.Contains(strings.ToLower(model), strings.ToLower(w.Model))
 		began := !w.ResetsAt.IsZero() && !w.ResetsAt.After(now) // the window is over, so the number is old
@@ -643,7 +581,7 @@ func (e *Engine) cmdBlocked(_ context.Context, c call) (string, error) {
 
 func (e *Engine) toLead(c call, phase, event, item, say, report string) (string, error) {
 	return e.apply(c, func(_ *entry, p *Project, r *Run) (string, error) {
-		r.Phase, r.Why, r.Nudged = phase, c.Text, false
+		r.Phase, r.Why, r.EndedBy, r.Nudged = phase, c.Text, "", false
 		p.drop(r.ID, ItemRemind)
 		p.event(event, r.ID, r.Title+say+c.Text, e.now())
 		p.queue(p.lead().ID, item, r.ID, threadName(r)+report+c.Text, e.now())
@@ -665,7 +603,7 @@ func (e *Engine) cmdResult(ctx context.Context, c call) (string, error) {
 	return e.apply(c, func(_ *entry, p *Project, r *Run) (string, error) {
 		r.Result = &Result{At: e.now(), Text: c.Text, Points: list(c.Flags["point"]), Paths: list(c.Flags["path"]), Links: list(c.Flags["link"]),
 			NotDone: list(c.Flags["not-done"]), Question: c.one("question"), Facts: facts}
-		r.Phase, r.Why, r.Nudged, r.Checked = PhaseReturned, "", false, nil
+		r.Phase, r.Why, r.EndedBy, r.Nudged, r.Checked = PhaseReturned, "", "", false, nil
 		p.drop(r.ID, ItemRemind)
 		p.event(EventReturned, r.ID, r.Title+" returned.", e.now())
 		p.queue(p.lead().ID, ItemResult, r.ID, resultText(r), e.now())
@@ -705,7 +643,7 @@ func (e *Engine) cmdStatus(_ context.Context, c call) (string, error) {
 	none := true
 	for i := range p.Runs {
 		r := &p.Runs[i]
-		if r.Role != RoleThread {
+		if r.Role != RoleThread || r.Void {
 			continue
 		}
 		none = false
@@ -733,6 +671,9 @@ func (e *Engine) cmdStatus(_ context.Context, c call) (string, error) {
 	}
 	if none {
 		out += "\n> none"
+	}
+	if rows := p.suggestedLines(e.now()); len(rows) > 0 {
+		out += "\nSuggested to the user:\n" + quoteAll(rows)
 	}
 	var open, answered []string
 	for _, d := range p.Decisions {

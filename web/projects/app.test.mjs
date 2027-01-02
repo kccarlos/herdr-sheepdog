@@ -357,3 +357,43 @@ test('a project that was opened on another device is not new here', async (t) =>
   const row = (id) => new RegExp(`data-k="${id}"[^]*?class="sign s-(\\w+)`).exec(page.els.heads.innerHTML)[1];
   assert.deepEqual([row('pb'), row('pc')], ['idle', 'checked']);
 });
+
+const offer = (more) => ({ ...JSON.parse(readFileSync(new URL('../../internal/projects/testdata/view-suggested.json', import.meta.url), 'utf8')), id: 'pa', ...more });
+// Catches: a start that the page sends again by itself, or a second one while the first is on its way.
+test('one tap is one request, and without an answer the page only looks', async (t) => {
+  let lose;
+  const net = { views: [offer()], answer: () => new Promise((_, no) => { lose = no; }) };
+  const page = await boot(t, net, '#pa');
+  await page.tick();
+  assert.match(page.chat(), /Start 2/);
+  page.press({ act: 'start-ticked', card: '2' });
+  page.press({ act: 'start-ticked', card: '2' });
+  page.press({ act: 'start-one', card: '2', item: 's6' });
+  await page.settle();
+  await page.tick();
+  assert.match(page.chat(), /Starting/);
+  let read;
+  net.hold = new Promise((r) => { read = r; });
+  lose(new Error('gone'));
+  await page.settle();
+  await page.tick();
+  assert.match(page.chat(), /No answer\. Looking again…/);
+  net.hold = null;
+  read();
+  await page.news();
+  await page.tick();
+  assert.doesNotMatch(page.chat(), /No answer/);
+  assert.deepEqual(net.posts.filter(([to]) => !to.endsWith('/opened')), [['/api/projects/pa/suggestions/2/start', { items: ['s4', 's5'] }]]);
+});
+
+test('a tick stays on its card, and its words go into the field before a draft', async (t) => {
+  const net = { views: [offer()], answer: () => [200, net.views[0]] };
+  const page = await boot(t, net, '#pa');
+  page.press({ act: 'tick', card: '2', item: 's4' });
+  page.type('and the map');
+  page.press({ act: 'about', item: 's6' });
+  assert.equal(page.field.value, 'About “Make the pictures smaller”: and the map');
+  page.press({ act: 'start-ticked', card: '2' });
+  await page.settle();
+  assert.deepEqual(net.posts.filter(([to]) => !to.endsWith('/opened')), [['/api/projects/pa/suggestions/2/start', { items: ['s5'] }]]);
+});

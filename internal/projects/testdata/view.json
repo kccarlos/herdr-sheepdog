@@ -13,6 +13,7 @@
   "hold": "",
   "line": "2 things need you · 1 working",
   "line_kind": "needs_you",
+  "group": "you",
   "needs_you": 2,
   "question_ids": [
     "act-12"
@@ -414,5 +415,6 @@
       "started": "2027-01-02T10:40:00Z",
       "ended": null
     }
-  ]
+  ],
+  "suggestions": []
 }

@@ -126,6 +126,7 @@ A `result` is `{at, text, points, paths, links, not_done, question, facts}`; `fa
 | `decisions` open | 3 | refused |
 | `events` / `deliveries` / `replies` | 300 / 50 / 20 | oldest dropped |
 | `steps` | 12, each 80 characters | refused |
+| `cards` | 5, each 3 rows | oldest dropped; a fourth row is refused |
 
 Every text from an agent goes through `flow.CleanText` and becomes one line. A record that cannot be read is left alone: that project shows "Its record could not be read" and takes no act. Keys are kept in clear because deliveries repeat them (section 8.2); they never go to a client, an event or a log.
 
@@ -150,6 +151,7 @@ All routes are in `internal/web/projects.go`; `server.go` only lists them. Featu
 | `POST /api/projects/{id}/archive` | paired | `{"on":true}` | View |
 | `POST /api/projects/{id}/opened` | paired | `{"ready_at":"…"}`, the Head's that was on the screen | View. Another `ready_at` than the present one changes nothing and is no error |
 | `POST /api/projects/{id}/decisions/{n}` | paired | `{"option":0}` or `{"text"}` or `{"dismiss":true}` | View |
+| `POST /api/projects/{id}/suggestions/{n}/start` | paired | `{"items":["s4","s5"]}` | View (section 6.5) |
 | `POST /api/projects/{id}/notes` | paired | `{"text","pinned"?}` | View |
 | `POST /api/projects/{id}/notes/{n}` | paired | `{"pinned":true}` | View |
 | `DELETE /api/projects/{id}/notes/{n}` | paired | | View |
@@ -173,6 +175,7 @@ A refusal is `{"code","error","fix"}`, the shape `writeFactoryRefusal` gives:
 | `lead_asks` | 409 | "The lead waits for your answer to its question first." |
 | `typing` | 409 | "There is unfinished text in the lead's terminal. Send or clear it there, then answer again." For a message: "…, then send your message again." |
 | `message_waits` | 409 | the held message's own sentence, such as "Another message waits that no longer goes by itself. Send, edit or delete it first." |
+| `card_old` | 409 | "This is from an older card." |
 | `unsure` | 409 | "This may have reached the lead. Look at its terminal before you send it again." |
 | `not_kind` | 409 | "Codex is not installed on this computer." |
 | `lead_busy` | 409 | "The lead is working. Stop it, or let it finish first." |
@@ -199,20 +202,32 @@ A refusal is `{"code","error","fix"}`, the shape `writeFactoryRefusal` gives:
 
 `line` is the status line, by code; the first that applies. `line_kind` is one fixed word for the sign beside it, so that no client reads the sentence. The owner always reads "result", never "report".
 
-| When | `line` | `line_kind` |
-|---|---|---|
-| a question or decision is open | "New header needs you · 2 working", "The lead needs you"; from two on "2 things need you · 2 working" | `needs_you` |
-| `hold` = `stopped`, or archived | "Stopped", "Archived" | `stopped` |
-| `hold` = `restart` / `quota` | "Waiting since a restart" / "The lead is at its usage limit until 14:10", or the thread's title (without the time when it is not known) | `held` |
-| the lead is gone | "The lead is not running · 2 results wait" | `gone` |
-| a held message of the owner no longer goes by itself | "A message of yours was not sent"; after a hold: "Stopped · a message of yours was not sent" | `held` |
-| a thread failed or went quiet since the owner last wrote | "New header stopped with an error · 1 working", "New header went quiet · 1 working", "2 threads did not finish" | `failed` |
-| a delivery is unsure, or a text could not be sent | "A message may not have arrived", or the reason | `held` |
-| the hourly cap is reached | "2 results wait until 11:05" | `held` |
-| 30 wakes without the owner | "Waits for you" | `held` |
-| nothing is open and the lead rests | "Ready · 4 results": the threads with a result | `ready` |
-| no thread is open | "The lead is working" | `working` |
-| otherwise | "2 working · 1 waiting · 2 returned" | `working` |
+| | When | `line` | `line_kind` | `group` |
+|---|---|---|---|---|
+| 1 | archived | "Archived" | `stopped` | `rest` |
+| 2 | one question, on a screen or a decision | "New header needs you · 2 working", "The lead needs you" | `needs_you` | `you` |
+| 3 | more | "3 things need you · 1 working" | `needs_you` | `you` |
+| 4 | not started | "Not started" | `ready` | `rest` |
+| 5 | Stop all, and a message was not sent | "Stopped by you · a message of yours was not sent" | `stopped` | `you` |
+| 6 | Stop all | "Stopped by you" | `stopped` | `rest` |
+| 7 | the lead is gone | "The lead is not running · 2 results wait" | `gone` | `you` |
+| 8 | `hold` = `restart` | "Waiting since a restart" | `held` | `you` |
+| 9 | `quota`, until a time to come | "Usage limit until 14:10", "… until Mon 14:10" | `held` | `rest` |
+| 10 | `quota`, that time is over | "The limit is over" | `held` | `you` |
+| 11 | `quota`, no time known | "Usage limit" | `held` | `you` |
+| 12 | a held message no longer goes by itself | "A message of yours was not sent · 1 working" | `held` | `you` |
+| 13 | a delivery is unsure, or a text could not be sent | "A message may not have arrived", or the reason | `held` | `you` |
+| 14 | 30 wakes without the owner, and results wait | "Waits for you · 2 results wait" | `held` | `you` |
+| 15 | threads work, or wait for a lead at work | "2 working · 1 waiting · 1 returned" | `working` | `working` |
+| 16 | the hourly cap is reached, and no thread is open | "3 results wait until 14:20" | `held` | `rest` |
+| 17 | the lead starts or works, or results are on the way | "The lead is starting", "The lead is working" | `working` | `working` |
+| 18 | open threads, none works, the lead rests | "1 waiting · 1 returned" | `working` | `working` |
+| 19 to 21 | since the owner last wrote, threads went quiet or failed | "New header went quiet", "New header stopped with an error", "2 threads did not finish" | `failed` | `rest` |
+| 22 | ready, with results since the owner last wrote | "Ready · 2 results" | `ready` | `rest` |
+| 23 | ready, with suggestions nobody has answered | "Ready · 3 threads suggested" | `ready` | `rest` |
+| 24 | ready | "Ready · 2 results", "Ready" | `ready` | `rest` |
+
+Rows 7 to 11 end with " · a message of yours was not sent" when there is one. `group` is the place in a list: `you`, then `working`, then `rest`. A thread that failed comes after the work: while the lead works, it is the lead's matter. `testdata/states.json` has a case for each row.
 
 For the list, Head also has `question_ids`; `asks`, who asks the oldest thing that needs the owner, `{run, title, role, question_id}`, without `question_id` when it is the open decision; `line_run`, the one thread that `line` names (it needs the owner, failed or went quiet); `steps`, `{done, of}` over the open threads that gave steps; `results`, the number of threads with a result; and `left_out`, the not-done lines of the results since the owner last wrote. All but `question_ids` and `results` are left out when they say nothing.
 
@@ -247,12 +262,13 @@ An event has these beside its sentence, each left out when it is not known, as i
 | `text` | `told` | what the lead wrote, at most 2,000 characters; several messages are lines |
 | `answers` | `told` | the `n` of the event `asked` that it answers; absent for words nobody asked for |
 | `decision` | `decision`, `decided` | the `n` of the decision, as on its card |
-| `by` | `stopped`, `closed` | `owner`, the lead's run, or the thread's own run when its agent ended. Absent after a stop in its terminal: nobody can tell who pressed the key |
+| `card`, `suggestion` | `suggested`; `started`, `unstarted` | the card, and the row of one (section 6.5) |
+| `by` | `stopped`, `closed`, `started` with a `suggestion` | `owner`, the lead's run, or the thread's own run when its agent ended. Absent after a stop in its terminal: nobody can tell who pressed the key |
 | `device` | `decided` | the name of the paired device at that time; absent for the voice |
 
 These are words to show. None of them approves anything (section 8.4). `testdata/events.json` has the row of each.
 
-Event kinds: `started`, `returned`, `checked`, `asked`, `told`, `blocked`, `failed`, `silent`, `stopped`, `closed`, `decision`, `decided`, `included`, `note`, `lead`, `hold`. A client shows an unknown kind by its `say`.
+Event kinds: `started`, `returned`, `checked`, `asked`, `told`, `blocked`, `failed`, `silent`, `stopped`, `closed`, `decision`, `decided`, `included`, `note`, `lead`, `hold`, `suggested`, `unstarted`. A client shows an unknown kind by its `say`.
 
 The event log gets `project.changed {"project":"p3k9"}` after each change of the record or of a run's status. Clients read the view again, at most once a second. It carries no words. Commands and deliveries are logged as `project.command {project, run, verb, code}` and `project.delivery {project, run, n, items, state, error}`, also without words.
 
@@ -302,6 +318,8 @@ Flags may repeat. Everything is on one line: a Claude Code permission rule for a
 | `status` | lead | | prints every thread with status, steps, last result and facts, open decisions, pinned notes, what waits |
 | `status` | thread | | prints its own brief again, its steps and the pinned notes |
 | `start` | lead | title (80); `--brief` (one, 2,000 characters), `--point` (10), `--file` (20), `--write`, `--agent claude\|codex`, `--model` | starts a thread, answers at once with its id |
+| `start` | lead | `s4`, no flags | starts that suggestion, once the owner said yes (section 6.5) |
+| `suggest` | lead | title, as `start`; `--line` (140), `--begin` | a thread the owner may start (section 6.5) |
 | `tell` | lead | target, text (2,000) | a delivery to that thread; answers its question |
 | `accept` | lead | target, text (500) | marks a result as checked, with what was checked |
 | `stop` / `close` | lead | target | interrupts a thread / ends a thread that is not working |
@@ -334,6 +352,10 @@ One `--point`, `--file`, `--path`, `--link`, `--not-done` or `--question` has at
 | `no_files` | `--write` without `--file` |
 | `no_worktree` | `--write` in a git folder where herdr cannot make a worktree: herdr-core, or the folder is itself a linked worktree |
 | `not_kind` | the program is not installed, or is not `claude` or `codex` |
+| `limit_suggest` | the card has three rows |
+| `suggested`, `started` | the same work stands in the card, or runs already |
+| `no_suggestion`, `card_old` | no such row, or its card is old |
+| `not_answered` | `start s4` in a turn that the owner's words after the card did not begin |
 | `not_returned` | `accept` of a thread without a result |
 | `still_working` | `close` of a working thread |
 | `record` | the record could not be written |
@@ -349,6 +371,16 @@ They are two fields and two labels. **Returned** is the thread's word. **Checked
 - each `--link`: shown as given. It is not fetched.
 
 Progress "5/8" is `done` and `of`, counted from `steps`. It is shown while the thread is working and never wakes the lead.
+
+### 6.5 Suggested threads
+
+`start` is for what the owner asked for. What they did not ask for, the lead suggests: up to three rows on one **card**, each a whole brief. The owner sees it when the lead's turn is over, and starts rows with one tap, or says yes in their own words, and the lead runs `start s4`.
+
+- **A card** is open while the lead's turn runs, then closed. It is old, only to read, when a newer one is closed, after 24 hours, with a fresh lead, or in an archive. Five are kept. A row's words never change, so what the owner read is what the thread gets. A card that is open at a restart stays open: the lead may still be at work.
+- **Started once.** A tap on two devices, a repeat and the lead's own `start s4` all end in one write that sets `run`, and only while it is empty. `run` is never emptied but by a start that did not begin: an error of the start, a restart between the write and the start, or an agent that ended before its task. Then the run is `void`, nobody sees it, and the row says why.
+- **Who may.** The tap of the owner on a paired device. The lead only in a turn that the owner's words began, written after the card was closed (`answers`, in memory, set before a letter is typed); never in a wake, after a restart, after `/clear`, or after words in its terminal. What the words meant is the lead's judgement. `start` with the title of a suggestion is refused too; another title for the same work cannot be seen by code, and the lead's text forbids it.
+- **No more rights.** Both ways use the one function of `start`: the same limits, arguments and text. Neither lifts a hold.
+- **The lead learns of a tap** by a line in the next text that goes to it. It is not woken for it.
 
 ## 7. Rules
 
@@ -566,6 +598,8 @@ The user talks only to you. You may do small work yourself. For work that is sep
 Your command. Run it alone: one command in each call, written out in full as here, on one line. With a variable, a ; or && beside it, or a pipe, the user is asked for permission each time.
   {cmd} status
   {cmd} start "short title" --brief "what to do and when it is done" [--point "detail"]… [--write --file "path"]…
+  {cmd} suggest "short title" --line "what the user gets" --brief "…" [--write --file "path"]… [--begin]
+  {cmd} start s4        (a suggestion the user said yes to)
   {cmd} tell t2 "answer or next step"
   {cmd} accept t2 "what you checked yourself"
   {cmd} stop t2        {cmd} close t2
@@ -580,6 +614,9 @@ How to work:
 - Give --write only to a thread that changes files, and name its files. In a git repository it works on its own branch; you bring the branch together yourself after you checked it.
 - A thread that returned says it is done. That is not proof. Look, then use accept, or tell it what is missing.
 - Answer a thread's ordinary question about the work. If you do not know, ask the user with decide.
+- Start what the user asked for. Suggest what they did not ask for: when they ask what is next, when the goal is reached and you see more, or when it is theirs to choose. At most three in a turn, --begin for those to begin with. Say in one sentence why, then end your turn.
+- Do not list suggestions again in your words. Do not start one, under any title, before the user says yes; no answer is not a yes. New suggestions replace the earlier ones: to change one, suggest the others again too.
+- Use decide when you cannot go on without an answer, suggest when nothing waits.
 - Use decide only for what the user must choose, and give --reason in one or two sentences: what each choice means for them. Otherwise choose, and say what you chose.
 - After each important change, update state. A new lead would begin from it.
 
@@ -708,7 +745,8 @@ Menu (`project.menu`): Stop all (`project.stopAll`), Notes and results, the lead
 
 | Event | Row |
 |---|---|
-| `started` | the thread, with its **present** status: "Check the links · working 1/2". Tap opens its sheet |
+| `started` | the thread, with its **present** status: "Check the links · 1 of 2". Tap opens its sheet. With a `suggestion`: no row, the card has it |
+| `suggested` | the card, after the lead's last words before the next message (`testdata/cards.json`); an old one is one line |
 | `returned` | "Check the links returned", then the first two lines of the result, "2 not checked", Open |
 | `checked` | "Checked by the lead: opened both pages" |
 | `asked`, `told` | "New header asked the lead"; then "New header asked, the lead answered" with at most two lines of the answer. Tap opens the question and the whole answer |
@@ -751,8 +789,9 @@ VoiceOver reads a chip as "Check the links, working, step 1 of 2" and a row as i
 |---|---|
 | Old app, new daemon | the lead and the threads as ordinary agents with names, chats and questions. Deliveries look like the user's messages. A push opens the lead |
 | New app, old daemon | no Projects |
+| App that does not know suggestions | the titles as a grey row; the owner says yes in words |
 | Old `sheepdog` command in a running thread | the absolute path runs the installed version; an unknown verb answers `bad_input` with the list |
-| Daemon goes back to an old version | records stay and are not read. The command says the daemon does not know projects |
+| Daemon goes back to an old version | records stay and are not read. One that knows projects but not suggestions drops the cards at its next write; the threads stay. The command says the daemon does not know projects |
 | A record with a higher `v` | shown as unreadable, not written |
 
 `docs/privacy.md` gets two facts: a push about a project carries its name and a count or the question; the record with goal, messages and results stays on the computer.

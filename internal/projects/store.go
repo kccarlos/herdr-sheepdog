@@ -48,6 +48,13 @@ type entry struct {
 	// looks counts the changes of Held: a look from before one says nothing
 	// about it.
 	looks int
+	// answers is the card that the words of the owner which began the lead's
+	// present turn can answer, 0 for none. Only such a turn may start a
+	// suggestion. What is open of the cards up to cut is of an earlier turn.
+	answers, cut int64
+	// turn is the last proof that a turn of the lead runs. herdr tells of a new
+	// turn a little later.
+	turn time.Time
 }
 
 // live is what is known of a run only while the daemon runs.
@@ -251,8 +258,10 @@ func (e *Engine) recover(en *entry, p *Project) error {
 	for i := range p.Runs {
 		r := &p.Runs[i]
 		if r.Role == RoleThread && r.Phase == PhaseStarting && r.Pane == "" {
-			p.fail(r, "Sheepdog stopped while it was starting.", e.now())
-			changed, work = true, true
+			changed = true
+			if p.neverBegan(r, "Sheepdog stopped while it was starting.", e.now()) != ByOwner {
+				work = true
+			} // else its row can be started again, and nothing is open
 		}
 		if isOpen(r.Phase) && !p.notStarted() {
 			work = true
@@ -310,6 +319,9 @@ func (p *Project) tidy(now time.Time) {
 			continue
 		}
 		i++
+	}
+	if len(p.Cards) > MaxCards {
+		p.Cards = last(p.Cards, MaxCards)
 	}
 	p.Events = last(p.Events, MaxEvents)
 	p.Replies = last(p.Replies, MaxReplies)
@@ -610,9 +622,11 @@ func (p *Project) settleHeld(en *entry, lead seen, gone bool, now, clock time.Ti
 	for _, w := range p.Held {
 		switch {
 		case lead.HeldSent == w.ID:
+			p.closeCard(now) // of the turn before, whose end nobody saw
 			p.said(w)
 			p.heardOut(en, w, now, clock)
 			en.wake = false // this turn is the owner's, and its end is told as theirs
+			en.answers, en.turn = w.Card, clock
 		case lead.ok && lead.Held == w.ID, !lead.ok && !gone:
 			left = append(left, w)
 		} // else the owner took it back or changed it, or it left with the lead
@@ -642,16 +656,27 @@ func (p *Project) fail(r *Run, why string, now time.Time) {
 	p.queue(p.lead().ID, ItemFailed, r.ID, threadName(r)+" failed: "+why, now)
 }
 
+// endedBy is Run.EndedBy for an Event.By.
+func endedBy(r *Run, by string) string {
+	switch by {
+	case ByOwner:
+		return ByOwner
+	case "", r.ID:
+		return ""
+	}
+	return ByLead
+}
+
 // stopped and closed: by is Event.By.
 func (p *Project) stopped(r *Run, by string, now time.Time) {
-	r.Phase, r.Why = PhaseStopped, ""
+	r.Phase, r.Why, r.EndedBy = PhaseStopped, "", endedBy(r, by)
 	p.drop(r.ID, ItemRemind)
 	p.event(EventStopped, r.ID, r.Title+" was stopped.", now)
 	p.Events[len(p.Events)-1].By = by
 }
 
 func (p *Project) closed(r *Run, by string, now time.Time) {
-	r.Phase, r.Ended = PhaseClosed, &now
+	r.Phase, r.Ended, r.EndedBy = PhaseClosed, &now, endedBy(r, by)
 	p.drop(r.ID, ItemTell, ItemRemind)
 	p.event(EventClosed, r.ID, r.Title+" was closed.", now)
 	p.Events[len(p.Events)-1].By = by

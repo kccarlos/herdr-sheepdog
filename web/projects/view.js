@@ -3,18 +3,16 @@
 
 import { esc } from '../static/markdown.js';
 import { ago, clock, dayOf } from '../voice/model.js';
-import { glyph, lineSign, projectHref, sign, threadHref, voiceHref } from './parts.js';
+import { AGENT, glyph, isOpen, lineSign, projectHref, runSays, runSign, sentence, short, sign, sorted, threadHref, voiceHref } from './parts.js';
+
+export { sentence, short, sorted } from './parts.js';
 
 const MIN = 60_000;
 const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const at = (t) => clock(Date.parse(t));
 const upper = (s) => String(s).replace(/^\p{Ll}/u, (c) => c.toUpperCase());
-/** Words of the computer or an agent as a sentence. */
-export const sentence = (s) => { const t = upper(String(s || '').trim()); return t && (/[.!?。！？…]$/.test(t) ? t : t + '.'); };
 const act = (name, words, cls = 'pill', more = '') => `<button class="${cls}" data-act="${name}"${more}>${words}</button>`;
 const link = (to, words, cls = 'pill') => `<a class="${cls}" href="${to}" data-k="${to}">${words}</a>`;
-/** A folder as a person writes it. */
-export const short = (path) => String(path || '').replace(/^\/(Users|home)\/[^/]+(?=\/|$)/, '~');
 const last = (path) => String(path || '').split('/').filter(Boolean).at(-1) || '';
 
 // ---------------------------------------------------------------- the line
@@ -38,18 +36,18 @@ export function lineHTML(head, stopping = false) {
 
 // ---------------------------------------------------------------- the list
 
-/** What needs you first, then the newest. */
-export const sorted = (heads) => [...heads].sort((a, b) => (b.line_kind === 'needs_you') - (a.line_kind === 'needs_you'));
-
 /** When it was ready, in little room: "10:52", "yesterday", "2 Jan". */
 function since(t, now) {
   const day = dayOf(Date.parse(t), now);
   return day === 'Today' ? at(t) : day === 'Yesterday' ? 'yesterday' : new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short' });
 }
 
+const onDay = (head, now) => (head.archived || dayOf(Date.parse(head.last_at), now) === 'Today' ? '' : ' · ' + since(head.last_at, now));
+
 function listRow(head, { on, opened, now }) {
   const [what] = lineParts(head), mine = head.line_kind === 'needs_you', seen = opened(head);
-  const line = mine ? what : head.ready_at && seen ? 'Ready · ' + since(head.ready_at, now) : /^(working|ready)$/.test(head.line_kind) ? head.line : what;
+  const ready = head.suggested ? `Ready · ${head.suggested} suggested` : head.ready_at && seen ? 'Ready · ' + since(head.ready_at, now) : head.line;
+  const line = { working: head.line, ready, stopped: what + onDay(head, now) }[head.line_kind] || what;
   return `<a class="prow" href="${projectHref(head.id)}" data-k="${esc(head.id)}"${head.id === on ? ' aria-current="page"' : ''}>${lineSign(head, { opened: seen })}<span class="grow"><b class="cut">${esc(head.name)}</b>`
     + (head.say ? `<span class="cut stands">${esc(head.say)}</span>` : '') + `<span class="cut${mine ? ' warn' : ''}">${esc(line)}</span></span>${glyph('right')}</a>`;
 }
@@ -148,7 +146,7 @@ export function noticeHTML(view, { now = Date.now(), busy = '' } = {}) {
 
 /** What a press sends as your first message, in the words of the app. */
 export const STARTERS = [
-  ['clock', 'Pick up recent work', 'Look at the recent work in this folder and change nothing. Tell me where it stands, then suggest up to three next steps and ask me which to start.'],
+  ['clock', 'Pick up recent work', 'Look at the recent work in this folder and change nothing. Tell me where it stands, then suggest up to three things; start nothing yet.'],
   ['list', 'Make a plan', 'Help me plan this project. Look at the folder and change nothing, then ask me what you need to know, one question at a time.'],
 ];
 /** In the place of the conversation, before there is one. */
@@ -168,34 +166,6 @@ export function fieldOf(view, { asksLead = false } = {}) {
 
 // ---------------------------------------------------------------- the threads
 
-const DONE = ['returned', 'silent', 'stopped', 'failed', 'closed'];
-const AGENT = { claude: 'Claude Code', codex: 'Codex' };
-export const isOpen = (run) => !DONE.includes(run.status);
-
-export function runSign(run) {
-  const look = { working: 'working', starting: 'working', waiting: 'needs_you', asked: 'quiet', blocked: 'quiet', silent: 'quiet', returned: 'returned', failed: 'failed', stopped: 'stopped', closed: 'idle' }[run.status];
-  return sign(run.checked && /^(returned|closed)$/.test(run.status) ? 'checked' : run.status === 'closed' && run.result ? 'returned' : look || 'working', run);
-}
-
-/** Where a thread is, in a few words. */
-export function runSays(run) {
-  const step = run.now && `${run.now} · ${run.done} of ${run.of}`;
-  switch (run.status) {
-    case 'starting': return 'Starting';
-    case 'working': return step || 'Working since ' + at(run.started);
-    case 'waiting': return 'Waits for your answer';
-    case 'asked': return 'Asked the lead';
-    case 'blocked': return 'Stuck, and told the lead';
-    case 'silent': return 'Went quiet without a result';
-    case 'failed': return 'Stopped with an error';
-    case 'stopped': return 'Stopped';
-    case 'returned': case 'closed':
-      if (run.checked) return 'Checked by the lead';
-      return run.result ? `Returned ${at(run.result.at)} · not checked yet` : 'Closed';
-    default: return run.status;
-  }
-}
-
 /** Every thread: what is open, then the newest results. */
 export function threadRows(view) {
   const ended = (r) => Date.parse(r.result?.at || r.ended || r.started);
@@ -210,24 +180,37 @@ export const dropHTML = (view) => (threadRows(view) || '<p class="mu none">No th
 const section = (title, body, more = '') => (body ? `<section class="part"><div class="ph"><h2>${title}</h2>${more}</div>${body}</section>` : '');
 const para = (words, cls = '') => (words ? `<p${cls && ` class="${cls}"`}>${esc(words)}</p>` : '');
 const bullets = (list, cls = '') => (list?.length ? `<ul${cls && ` class="${cls}"`}>${list.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '');
-const took = (ms) => { const m = Math.max(1, Math.round(ms / MIN)); return m < 90 ? `took ${m} min` : `took ${Math.round(m / 60)} h`; };
+const long = (from, to) => { const m = Math.max(1, Math.round((Date.parse(to) - Date.parse(from)) / MIN)); return m < 90 ? `${m} min` : `${Math.round(m / 60)} h`; };
+
+/** What a thread is at: [the words, what goes with them]. */
+function stateOf(run) {
+  const worked = run.ended ? `worked ${long(run.started, run.ended)}` : AGENT[run.kind] || run.kind, ended = run.ended ? ' ' + at(run.ended) : '', says = runSays(run);
+  if (run.result && /^(returned|closed)$/.test(run.status)) return [`${run.checked ? 'Done' : 'Returned'} ${at(run.result.at)}`, 'took ' + long(run.started, run.result.at)];
+  switch (run.status) {
+    case 'working': return run.of ? [`${run.done} of ${run.of}`, 'working since ' + at(run.started)] : ['Working since ' + at(run.started), AGENT[run.kind] || run.kind];
+    case 'waiting': return [says, run.of ? `step ${Math.min(run.done + 1, run.of)} of ${run.of}` : ''];
+    case 'silent': return [run.ended ? 'Quiet since' + ended : says, worked];
+    case 'failed': case 'stopped': case 'closed': return [says + ended, worked];
+    default: return [says, AGENT[run.kind] || run.kind];
+  }
+}
 
 /** One thread. alive: its agent still runs; files: the agent in whose folder they
- * are, or ''; asks: its events asked and told, for what it asked the lead. */
-export function threadHTML(run, { alive = true, files = '', asks = [] } = {}) {
-  const r = run.result;
-  const line = run.status === 'returned' || (run.status === 'closed' && r) ? `Returned ${at(r.at)}<span class="mu"> · ${took(Date.parse(r.at) - Date.parse(run.started))}</span>`
-    : run.status === 'working' ? `Working since ${at(run.started)}<span class="mu"> · ${esc(AGENT[run.kind] || run.kind)}</span>` : `${esc(runSays(run))}<span class="mu"> · ${esc(AGENT[run.kind] || run.kind)}</span>`;
+ * are, or ''; asks: its events asked and told, for what it asked the lead; other:
+ * what needs you elsewhere, as [words, address]. */
+export function threadHTML(run, { alive = true, files = '', asks = [], other = null } = {}) {
+  const r = run.result, [what, more] = stateOf(run), mine = run.status === 'waiting';
+  const line = `${mine ? `<b class="warn">${esc(what)}</b>` : esc(what)}${more && `<span class="mu"> · ${esc(more)}</span>`}`;
+  const state = (other ? `<p class="state other"><a href="${other[1]}" data-k="other">${sign('needs_you')}<b class="warn">${esc(other[0])}</b>${glyph('right')}</a></p>` : '') + `<p class="state">${runSign(run)}<span>${line}</span></p>`;
   const brief = section('What the lead asked for', `${para(run.brief, r ? 'mu' : '')}${bullets(run.points, r ? 'mu' : '')}`);
-  const steps = section('Steps', run.steps.length && !r ? `<ol class="steps-of">${run.steps.map((s) => { const now = !s.done && s.text === run.now && run.status === 'working'; return `<li class="${s.done ? '' : now ? 'now' : 'mu'}">${sign(s.done ? 'checked' : now ? 'working' : 'idle')}<span><span class="sr">${s.done ? 'Done: ' : now ? 'Now: ' : 'To come: '}</span>${esc(s.text)}</span></li>`; }).join('')}</ol>` : '');
+  const steps = section('Steps', run.steps.length && !r ? `<ol class="steps-of">${run.steps.map((s) => { const now = !s.done && s.text === run.now; return `<li class="${s.done ? '' : now ? 'now' : 'mu'}">${sign(s.done ? 'checked' : now && mine ? 'needs_you' : 'idle')}<span><span class="sr">${s.done ? 'Done: ' : now ? 'Now: ' : 'To come: '}</span>${esc(s.text)}</span></li>`; }).join('')}</ol>` : '');
   const questions = asks.flatMap((e, i) => (e.kind === 'asked' ? [[e.say.slice(e.say.indexOf(' asked the lead: ') + 17), asks.slice(i + 1).some((x) => x.kind === 'told')]] : []));
   const asked = section('It asked the lead', questions.map(([words, answered]) => para(words) + para(answered ? 'The lead answered.' : 'No answer yet.', 'mu')).join(''))
     + (run.why && /^(blocked|failed)$/.test(run.status) ? section(run.status === 'blocked' ? 'Why it is stuck' : 'What happened', para(run.why)) : '');
   const own = run.branch ? section('Works on its own copy', `<p class="branch">${glyph('branch')}<code>${esc(run.branch)}</code></p>${gitHTML(r?.facts?.git)}`) : '';
-  if (!r) return `<p class="state">${runSign(run)}<span>${line}</span></p>${brief}${steps}${asked}${own}${alive || run.status === 'starting' ? '' : para('Its terminal is closed.', 'mu')}`;
-  return `<p class="state">${runSign(run)}<span>${line}</span></p>`
-    + section('It says', `${para(r.text, 'big')}${bullets(r.points)}`) + section('It did not do', r.not_done.length === 1 ? para(sentence(r.not_done[0])) : bullets(r.not_done.map(upper))) + section('It asks the lead', para(r.question))
-    + section('Checked by the lead', run.checked ? `<p class="line">${sign('checked')}<span>${esc(run.checked.text || 'Yes')}</span></p>` : `<p class="line">${sign('quiet')}<span>Not yet</span></p>`)
+  if (!r) return `${state}${brief}${steps}${asked}${own}${alive || run.status === 'starting' ? '' : para('Its terminal is closed.', 'mu')}`;
+  return state + section('It says', `${para(r.text, 'big')}${bullets(r.points)}`) + section('It did not do', r.not_done.length === 1 ? para(sentence(r.not_done[0])) : bullets(r.not_done.map(upper))) + section('It asks the lead', para(r.question))
+    + section('Checked by the lead', run.checked && para(run.checked.text || 'Yes'))
     + section('Files', r.paths.map((p) => fileRow(p, r.facts?.paths || [], files)).join('')) + section('Links', r.links.map((l) => (/^https?:\/\//i.test(l) ? `<p><a class="act" href="${esc(l)}" target="_blank" rel="noopener noreferrer">${esc(l)}</a></p>` : para(l))).join(''))
     + asked + brief + own + (alive ? '' : para('Its terminal is closed.', 'mu'));
 }
@@ -246,10 +229,11 @@ function fileRow(path, facts, pane) {
   return open ? `<a class="file" href="${voiceHref(pane, 'file')}/${esc(path.split('/').map(encodeURIComponent).join('/'))}" data-k="f-${esc(path)}">${name}${glyph('right')}</a>` : `<p class="file">${name}</p>`;
 }
 
-/** The buttons under a thread. */
+/** What is missing at a thread that ended, and its buttons. */
 export function threadFoot(run, { alive = true, busy = '' } = {}) {
   const off = busy ? ' disabled' : '';
-  return (alive ? link(voiceHref(run.pane_id), glyph('speech') + 'Chat') + link(voiceHref(run.pane_id, 'term'), glyph('term') + 'Terminal') : '')
+  const lacks = isOpen(run) || run.checked ? '' : run.result ? 'The lead has not checked this yet.' : run.status === 'silent' ? 'It ended its turn and said nothing.' : 'It has no result.';
+  return para(lacks) + (alive ? link(voiceHref(run.pane_id), glyph('speech') + 'Chat') + link(voiceHref(run.pane_id, 'term'), glyph('term') + 'Terminal') : '')
     + (isOpen(run) ? act('thread-stop', glyph('stop') + (busy === 'thread-stop' ? 'Stopping…' : 'Stop'), 'pill', ` data-run="${esc(run.id)}"${off}`)
       : alive && run.status !== 'closed' ? act('thread-close', glyph('stop') + 'End agent', 'pill', ` data-run="${esc(run.id)}"${off} title="Its work and its files stay."`) : '');
 }

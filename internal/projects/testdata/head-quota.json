@@ -11,8 +11,9 @@
     "number": 2
   },
   "hold": "quota",
-  "line": "The lead is at its usage limit until 3pm",
+  "line": "Usage limit until 15:00",
   "line_kind": "held",
+  "group": "rest",
   "needs_you": 0,
   "question_ids": [],
   "threads": {

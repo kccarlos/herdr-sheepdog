@@ -745,6 +745,7 @@ func (s *Server) routeTable() ([]route, error) {
 		route{"POST /api/projects/{id}/archive", accessDevice, s.handleProjectAct(projects.ActArchive)},
 		route{"POST /api/projects/{id}/opened", accessDevice, s.handleProjectAct(projects.ActOpened)},
 		route{"POST /api/projects/{id}/decisions/{n}", accessDevice, s.handleProjectAct(projects.ActDecide)},
+		route{"POST /api/projects/{id}/suggestions/{n}/start", accessDevice, s.handleProjectAct(projects.ActSuggestStart)},
 		route{"POST /api/projects/{id}/notes", accessDevice, s.handleProjectAct(projects.ActNote)},
 		route{"POST /api/projects/{id}/notes/{n}", accessDevice, s.handleProjectAct(projects.ActNotePin)},
 		route{"DELETE /api/projects/{id}/notes/{n}", accessDevice, s.handleProjectAct(projects.ActNoteDelete)},

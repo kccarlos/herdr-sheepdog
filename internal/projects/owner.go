@@ -347,6 +347,9 @@ func (e *Engine) say(ctx context.Context, dev, id string, w HeldWords) (Said, er
 				}
 			}
 			w.ID = held
+			if !alone {
+				w.Card = p.seenCard()
+			}
 			p.Held = append(p.Held, w)
 			return nil
 		})
@@ -401,22 +404,29 @@ func (e *Engine) say(ctx context.Context, dev, id string, w HeldWords) (Said, er
 			if r.needsBrief() {
 				brief = e.leadText(p, r)
 			}
+			d.answers = p.seenCard()
 			words = p.said(w)
+			note, told := e.startedNote(p, r, brief != "")
+			room -= len(note)
 			switch {
 			case brief != "" && len(brief) <= room:
-				d.brief = true
-				d.text += head + brief + tail
+				d.brief, d.done = true, told
+				d.text += head + brief + note + tail
 				return d, nil
 			case brief != "":
 				return d, nil
 			}
 			reports, items, _ := p.batch(room)
-			if len(items) == 0 && (len(p.unsure(r.ID)) == 0 || room < 0) {
+			if len(items) == 0 && (len(p.unsure(r.ID)) == 0 && note == "" || room < 0) {
 				return d, nil
 			}
+			if len(items) == 0 { // it follows the head line
+				note = strings.TrimPrefix(note, "\n")
+			}
 			d.items, included = items, len(items)
-			d.text += strings.TrimRight(head+reports, " ") + tail
+			d.text += strings.TrimRight(head+reports+note, " ") + tail
 			d.done = func(p *Project, r *Run) {
+				told(p, r)
 				if included > 0 {
 					p.event(EventIncluded, r.ID, count(included, "result", "results")+" included.", e.now())
 					p.Events[len(p.Events)-1].Count = included
@@ -503,6 +513,8 @@ func (e *Engine) Act(ctx context.Context, dev, id string, a Act) (View, error) {
 		err = e.archive(id, a.On)
 	case ActDecide:
 		err = e.decide(ctx, dev, id, a)
+	case ActSuggestStart:
+		err = e.startSuggested(ctx, dev, id, a)
 	case ActNote:
 		err = e.change(id, must, func(_ *entry, p *Project) error {
 			// A client whose connection broke sends the same note again.

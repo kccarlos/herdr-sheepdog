@@ -26,5 +26,13 @@ a { color: var(--primary-text); }
 .update-now { margin-left: .25rem; min-height: 32px; padding: .2rem .8rem; border: 0; border-radius: var(--radius-sm); background: var(--primary); color: var(--on-primary); font: inherit; font-weight: 600; cursor: pointer; }
 .update-now:disabled { opacity: .6; cursor: default; }
 
+/* The sign of what is there for you, at the link to the projects page (projects/mark.js). */
+#projects-link .sign { flex: none; width: 16px; height: 16px; margin-right: 7px; vertical-align: -3px; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+#projects-link .o { stroke: var(--muted); stroke-width: 1.7; }
+#projects-link .in { stroke: var(--card); stroke-width: 2; }
+#projects-link .s-needs_you .f { fill: var(--act); }
+#projects-link .s-needs_you .in { stroke: var(--ink); stroke-width: 1.9; }
+#projects-link .s-checked .f { fill: var(--done); }
+
 /* Safari on a phone zooms into a field with smaller text, and stays zoomed. */
 @media (pointer: coarse) { input, select, textarea { font-size: max(16px, 1em) !important; } }

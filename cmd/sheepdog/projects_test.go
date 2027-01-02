@@ -10,6 +10,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/daemon"
 	"github.com/kccarlos/herdr-sheepdog/internal/projects"
@@ -40,10 +41,12 @@ func asking(id, name, question string) projects.Head {
 	return h
 }
 
+var today = time.Date(2027, 1, 2, 12, 0, 0, 0, time.Local)
+
 // drawn is what a view prints in a window of that width.
 func drawn(width int, utf8 bool, draw func(projectsView)) string {
 	var b bytes.Buffer
-	draw(projectsView{o: style.On(&b, width, false, utf8), out: &b, flags: ""})
+	draw(projectsView{o: style.On(&b, width, false, utf8), out: &b, flags: "", now: today})
 	return b.String()
 }
 
@@ -67,24 +70,35 @@ func TestProjectsListNeedsFirst(t *testing.T) {
 	l := projects.List{Projects: []projects.Head{
 		projectHead("p1", "Invoice import", projects.LineReady, "Ready · 2 results", "All invoices are in."),
 		projectHead("p2", "家庭相册整理", projects.LineWorking, "2 working · 1 returned", "已经分好。"),
-		projectHead("p3", "Price list", projects.LineStopped, "Stopped", ""),
+		projectHead("p3", "Price list", projects.LineHeld, "Waiting since a restart", "The sheet has all 40 prices."),
 		projectHead("p4", "Holiday rota", projects.LineFailed, "New plan stopped with an error", ""),
 		asking("p5", "Garden site", "Keep the old blog, or drop it?"),
 		projectHead("p6", "Team handbook", projects.LineGone, "The lead is not running", ""),
+		projectHead("p8", "Old shop", projects.LineStopped, "Stopped by you", ""),
+		projectHead("p9", "Flyer", projects.LineReady, "Ready", ""),
 	}}
-	want := `▐•▾•▌ One project needs you
+	l.Projects[0].LastAt = today
+	l.Projects[3].LastAt = today.Add(-time.Hour)
+	l.Projects[6].LastAt = today.AddDate(0, 0, -2)
+	l.Projects[7].LastAt = today.AddDate(0, 0, -9)
+	want := `▐•▾•▌ One project needs you, 2 wait for you
 
   !  Garden site     The lead needs you · 2 working
      Keep the old blog, or drop it?
 
-  ✗  Holiday rota    New plan stopped with an error
+  ‖  Price list      Waiting since a restart
+     The sheet has all 40 prices.
+
   ✗  Team handbook   The lead is not running
-  -  Price list      Stopped
   ●  家庭相册整理    2 working · 1 returned
      已经分好。
 
   ✓  Invoice import  Ready · 2 results
      All invoices are in.
+
+  ✗  Holiday rota    New plan stopped with an error
+  -  Old shop        Stopped by you · Thursday
+  -  Flyer           Ready · 2026-12-24
 
   → sheepdog projects open garden
 `
@@ -97,11 +111,11 @@ func TestProjectsListNeedsFirst(t *testing.T) {
 			t.Errorf("wider than the window: %q", line)
 		}
 	}
-	if strings.ContainsAny(narrow, "·●✓✗→") || !strings.Contains(narrow, "  *   家庭相册整理\n      2 working - 1 returned\n") {
+	if strings.ContainsAny(narrow, "·●✓✗‖→") || !strings.Contains(narrow, "  *   家庭相册整理\n      2 working - 1 returned\n") {
 		t.Errorf("without UTF-8, 44 columns:\n%s", narrow)
 	}
 	l.Projects = append(l.Projects, asking("p7", "Shop", "Which one?"))
-	if got := drawn(80, true, func(v projectsView) { v.list(l) }); !strings.Contains(got, " 2 projects need you\n") || strings.Count(got, "→") != 1 {
+	if got := drawn(80, true, func(v projectsView) { v.list(l) }); !strings.Contains(got, " 2 projects need you, 2 wait for you\n") || strings.Count(got, "→") != 1 {
 		t.Errorf("two need the person:\n%s", got)
 	}
 	l.Projects = l.Projects[:2]
@@ -143,8 +157,43 @@ func TestProjectsOne(t *testing.T) {
 		t.Errorf("a thread asks too:\n%s", got)
 	}
 	p = projectSample[projects.View](t, "view-stopped.json")
-	if got := drawn(80, true, func(v projectsView) { v.one(p, "garden") }); strings.Contains(got, "nswer") || !strings.Contains(got, "-  Stopped\n     Theme is in.\n") {
+	if got := drawn(80, true, func(v projectsView) { v.one(p, "garden") }); strings.Contains(got, "nswer") || !strings.Contains(got, "-  Stopped by you\n     Theme is in.\n") {
 		t.Errorf("nothing is asked:\n%s", got)
+	}
+	p = projectSample[projects.View](t, "view-suggested.json")
+	want = `▐•▾•▌ Garden site
+
+  ✓  Ready · 3 threads suggested
+     Theme is in.
+
+  folder      /Users/me/garden
+
+  Read and start them on its page:
+  → sheepdog projects open garden
+`
+	if got := drawn(80, true, func(v projectsView) { v.one(p, "garden") }); got != want {
+		t.Errorf("got\n%s\nwant\n%s", got, want)
+	}
+}
+
+// Each state must have the sign every client draws for it, and an older daemon,
+// which names no group, the same place in the list.
+func TestProjectSigns(t *testing.T) {
+	signs := map[string]style.Sign{"question": style.Warn, "pause": style.Pause, "gone": style.Bad, "failed": style.Bad,
+		"working": style.Busy, "still": style.Busy, "dashed": style.Skip, "stopped": style.Skip, "new": style.OK}
+	for _, c := range projectSample[[]struct {
+		Name, Sign string
+		Head       projects.Head
+	}](t, "states.json") {
+		if got := projectSign(c.Head, today); got != signs[c.Sign] {
+			t.Errorf("%s has the sign %v, want %s", c.Name, got, c.Sign)
+		}
+		old := c.Head
+		old.Group = ""
+		unsent := strings.Contains(c.Head.Line, "a message of yours")
+		if got := projectGroup(old); got != c.Head.Group && !unsent && c.Head.Hold != projects.HoldQuota && !strings.Contains(c.Head.Line, " until ") {
+			t.Errorf("%s: from an older daemon it is in %q, want %q", c.Name, got, c.Head.Group)
+		}
 	}
 }
 
@@ -190,7 +239,8 @@ func TestNotStartedIsNotDone(t *testing.T) {
 	empty := projectHead("p1", "Orchard", projects.LineReady, "Not started", "")
 	empty.NotStarted = true
 	done := projectHead("p2", "Garden", projects.LineReady, "Ready", "")
-	if got := projectSign(empty); got == projectSign(done) {
+	done.LastAt = today
+	if got := projectSign(empty, today); got == projectSign(done, today) {
 		t.Errorf("both have the sign %v", got)
 	}
 	if got := byNeed([]projects.Head{empty, done}); got[0].ID != "p2" {

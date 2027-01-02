@@ -25,10 +25,16 @@ svg.g-right, svg.g-down { width: 13px; height: 13px; stroke-width: 2.4; color: v
 .s-needs_you { --c: var(--act); } .s-needs_you .in { stroke: var(--ink); stroke-width: 1.9; }
 .s-returned, .s-checked { --c: var(--done); }
 .s-failed { --c: var(--danger); }
+/* Only what works and has no steps turns. */
+.turns { animation: turn 1.6s linear infinite; }
+@keyframes turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .turns { animation: none; } }
 
 /* Buttons: one filled at most, the others outlined, the rest words. */
 .pill { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 8px 18px; border: 1px solid var(--line); border-radius: 22px; background: var(--card); color: var(--fg); font-size: .9375rem; line-height: 1.25rem; font-weight: 500; text-align: center; }
 .pill.pri { border-color: var(--act); background: var(--act); color: var(--on-primary); font-weight: 600; }
+.pill.ink { border-color: var(--fg); background: var(--fg); color: var(--bg); font-weight: 600; }
+.pill.ink:disabled { border-color: var(--bubble); background: var(--bubble); color: var(--muted-deep); opacity: 1; }
 .act { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--primary-text); font-size: .9375rem; line-height: 1.25rem; font-weight: 500; }
 .act.mu { color: var(--muted); } .act.bad { color: var(--danger); }
 :is(.pill, .act, .opt):disabled { opacity: .45; }
@@ -149,6 +155,42 @@ details.quiet { display: block; }
 .result time, .rrow time { font-size: .75rem; line-height: 1rem; }
 .result .rt { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; margin-left: 28px; font-size: .9375rem; line-height: 1.25rem; }
 .result .rf { margin-left: 28px; font-size: .8125rem; line-height: 1.125rem; color: var(--muted); }
+/* The threads the lead suggests: a box ticks, the rest of a row opens its brief. */
+.sg { overflow: hidden; border: 1px solid var(--line); border-radius: 18px; background: var(--card); }
+.sg h2 { padding: 11px 14px 9px; font: 600 .8125rem/1.125rem var(--font-ui); color: var(--muted-deep); }
+.sr { display: flex; align-items: stretch; min-height: 56px; border-top: 1px solid var(--line); }
+.sr:first-child { border-top: 0; }
+.sr.live > .sign { align-self: center; margin: 0 15px; }
+.tk { flex: none; display: flex; justify-content: center; width: 48px; padding-top: 13px; }
+.tk span { display: grid; place-items: center; width: 22px; height: 22px; border: 1.7px solid var(--muted); border-radius: 6px; color: var(--card); }
+.tk svg { width: 15px; height: 15px; stroke-width: 3; }
+.tk.on span { border-color: var(--fg); background: var(--fg); }
+.tk.no span { border-color: var(--outline); background: var(--code); }
+.tk:disabled { opacity: 1; }
+.tk:focus-visible, .sb:focus-visible { outline-offset: -3px; }
+.sb { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 10px; padding: 11px 12px 11px 0; }
+.sb.bare { padding-left: 14px; }
+.sb b, .sl, .sb small { display: block; }
+.sb b { font-size: 1rem; line-height: 1.375rem; }
+.sl { font-size: .9375rem; line-height: 1.25rem; color: var(--muted-deep); }
+.sb small { margin-top: 2px; font-size: .8125rem; line-height: 1.125rem; color: var(--muted-deep); }
+.sb small.bad { color: var(--danger); } .sb small.warn { color: var(--primary-text); font-weight: 600; }
+.sb > svg { margin-top: 4px; }
+.sr.live .sb > svg { align-self: center; margin: 0; }
+.sf { display: flex; align-items: center; gap: 14px; padding: 10px 14px 12px; border-top: 1px solid var(--line); }
+.sf .pill { flex: none; padding-inline: 22px; }
+.sf p { font-size: .8125rem; line-height: 1.125rem; color: var(--muted-deep); }
+.quiet > .sg { color: var(--fg); }
+#agent-chat-rows .quiet:has(> .sg) > .sg { margin-bottom: 8px; }
+.quiet .sb { min-height: 0; color: var(--fg); font-weight: 400; }
+/* The threads the lead started, as they are now. */
+.lr { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.lr b { font-size: 1rem; line-height: 1.375rem; font-weight: 500; }
+.lr > span { flex: none; font-size: .8125rem; line-height: 1.125rem; color: var(--muted-deep); }
+.lr > .warn { color: var(--primary-text); font-weight: 600; }
+.lmore > summary { padding-left: 28px; list-style: none; }
+.lmore > summary .grow { flex: 1; font-size: .9375rem; }
+.lmore[open] > summary svg { transform: rotate(180deg); }
 .foot-row { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0 20px; font-size: .8125rem; }
 .held-row > .mu { margin-top: 6px; font-size: .8125rem; }
 .hint { max-width: 100%; font-size: .8125rem; line-height: 1.125rem; color: var(--muted); }
@@ -170,8 +212,8 @@ details.quiet { display: block; }
 #asks.long :is(.ask, .note, .q) { box-shadow: none; }
 #asks:not(:has(.ask, .note, .q, .pair:not([hidden]))) { display: none; }
 #cards:empty, #notice:empty, #dock-pair:not(:has(:not([hidden]))) { display: none; }
-.ask, .note, #cards .q { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1.5px solid var(--blocked); border-radius: 22px; background: var(--card); box-shadow: var(--lift); outline-offset: -4px; }
-.ask:focus-visible, #cards .q:focus-visible { outline: 0; box-shadow: var(--lift); }
+.ask, .note, :is(#cards, #sheet-ask) .q { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1.5px solid var(--blocked); border-radius: 22px; background: var(--card); box-shadow: var(--lift); outline-offset: -4px; }
+.ask:focus-visible, :is(#cards, #sheet-ask) .q:focus-visible { outline: 0; box-shadow: var(--lift); }
 .ask .h, .note .h { display: flex; align-items: center; gap: 8px; font-size: .8125rem; line-height: 1.125rem; }
 .ask .h .sign { width: 16px; height: 16px; }
 .ask .h time { margin-left: auto; }
@@ -196,19 +238,19 @@ details.quiet { display: block; }
 .note .pill:not(.pri) { border-color: var(--outline); background: var(--answer); }
 .note > .act { align-self: center; margin-block: -4px -8px; }
 /* The card of an agent's question, from /voice: its own look, in this page's place. */
-#cards .q { display: block; }
-#cards .q .h { min-height: 18px; font-size: .8125rem; }
-#cards .q .h button { text-decoration: none; }
-#cards .q .h button b { color: var(--fg); }
-#cards .q .h .sign { width: 16px; height: 16px; }
-#cards .q .h button b::after { content: " ›" / ""; color: var(--muted); }
-#cards .q .t { font-size: 1.0625rem; line-height: 1.375rem; }
-:is(#cards .q, .edit-full) .opts { gap: 6px; margin-top: 10px; }
-:is(#cards .q, .edit-full) .o { min-height: 44px; padding: 6px 16px; border: 1px solid var(--outline); border-radius: 22px; background: var(--answer); font-size: .9375rem; text-align: center; }
-:is(#cards .q, .edit-full) .o.rec { border-color: var(--act); background: var(--act); font-weight: 600; }
-:is(#cards .q, .edit-full) .o.go { background: var(--fg); color: var(--bg); box-shadow: none; }
-:is(#cards .q, .edit-full) kbd { display: none; } /* a tap answers here, no key */
-#cards .q.ok { border-color: var(--done); }
+:is(#cards, #sheet-ask) .q { display: block; }
+:is(#cards, #sheet-ask) .q .h { min-height: 18px; font-size: .8125rem; }
+:is(#cards, #sheet-ask) .q .h button { text-decoration: none; }
+:is(#cards, #sheet-ask) .q .h button b { color: var(--fg); }
+:is(#cards, #sheet-ask) .q .h .sign { width: 16px; height: 16px; }
+:is(#cards, #sheet-ask) .q .h button b::after { content: " ›" / ""; color: var(--muted); }
+:is(#cards, #sheet-ask) .q .t { font-size: 1.0625rem; line-height: 1.375rem; }
+:is(#cards .q, #sheet-ask .q, .edit-full) .opts { gap: 6px; margin-top: 10px; }
+:is(#cards .q, #sheet-ask .q, .edit-full) .o { min-height: 44px; padding: 6px 16px; border: 1px solid var(--outline); border-radius: 22px; background: var(--answer); font-size: .9375rem; text-align: center; }
+:is(#cards .q, #sheet-ask .q, .edit-full) .o.rec { border-color: var(--act); background: var(--act); font-weight: 600; }
+:is(#cards .q, #sheet-ask .q, .edit-full) .o.go { background: var(--fg); color: var(--bg); box-shadow: none; }
+:is(#cards .q, #sheet-ask .q, .edit-full) kbd { display: none; } /* a tap answers here, no key */
+:is(#cards, #sheet-ask) .q.ok { border-color: var(--done); }
 /* A card that has just come rises, and takes no tap until it has stood still. */
 .came > * { animation: rise16 var(--move); }
 .came :is(.opts, .foot) { opacity: .45; }
@@ -311,6 +353,16 @@ details.quiet { display: block; }
 #sheet-foot { flex: none; display: flex; gap: 8px; padding: 10px 20px calc(16px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
 #sheet-foot:empty { display: none; }
 #sheet-foot .pill { flex: 1 1 0; padding: 8px 6px; }
+#sheet-foot:has(> p) { flex-wrap: wrap; }
+#sheet-foot > p { flex: 1 0 100%; color: var(--muted-deep); font-size: .9375rem; line-height: 1.25rem; }
+/* The question of this thread, which also stands in the conversation: the page says who asks. */
+#sheet-ask:empty { display: none; }
+#sheet-ask { margin: 10px -8px 0; }
+#sheet-ask .h { display: none; }
+.state.other { margin-bottom: 4px; }
+.state.other a { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+.part ul.dots { padding-left: 18px; list-style: disc; }
+.copy { margin-top: 6px; }
 .part { display: flex; flex-direction: column; gap: 6px; margin-top: 23px; }
 #sheet-body > .part:first-child { margin-top: 8px; }
 .part h2 { margin: 0; font-size: .8125rem; line-height: 1.125rem; }
@@ -388,7 +440,7 @@ details.quiet { display: block; }
   #call-page { padding-inline: 16px; }
   #tray { padding-inline: 20px; }
   .opts { flex-direction: row; flex-wrap: wrap; }
-  :is(#cards .q, .edit-full) .opts { flex-direction: column; flex-wrap: nowrap; }
+  :is(#cards .q, #sheet-ask .q, .edit-full) .opts { flex-direction: column; flex-wrap: nowrap; }
   .note > .pill { align-self: flex-start; min-width: 11rem; }
   .note > .act { align-self: flex-start; }
   .note { padding: 16px; }
@@ -449,7 +501,7 @@ details.quiet { display: block; }
 }
 @media (min-width: 1500px) { .pj { grid-template-columns: 300px minmax(0, 1fr) 360px; } .pj:not(.alone) > .edit-full:not([hidden]) { left: 300px; } }
 @media (hover: hover) {
-  .pill:not(.pri, :disabled):hover, #heads > .rows > .prow:not([aria-current]):hover, .site nav a:hover, .result:hover, .menu > div > div > :hover { background: color-mix(in srgb, var(--fg) 5%, var(--card)); }
+  .pill:not(.pri, .ink, :disabled):hover, #heads > .rows > .prow:not([aria-current]):hover, .site nav a:hover, .result:hover, .menu > div > div > :hover { background: color-mix(in srgb, var(--fg) 5%, var(--card)); }
   .opt:not(:disabled, .go):hover { background: color-mix(in srgb, var(--fg) 7%, var(--answer)); }
   :is(.trow, .quiet, .rrow, .act):hover { color: var(--fg); }
   .menu > div > div:hover { background: none; }

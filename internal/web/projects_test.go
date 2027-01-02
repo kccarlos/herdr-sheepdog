@@ -194,6 +194,7 @@ func TestProjectActs(t *testing.T) {
 		{"DELETE /p3k9/notes/2", ``, act(projects.Act{Verb: "note_delete", N: 2})},
 		{"POST /p3k9/threads/t2/stop", `{}`, act(projects.Act{Verb: "thread_stop", Target: "t2"})},
 		{"POST /p3k9/threads/t2/close", `{}`, act(projects.Act{Verb: "thread_close", Target: "t2"})},
+		{"POST /p3k9/suggestions/2/start", `{"items":["s4","s5"]}`, act(projects.Act{Verb: "suggest_start", N: 2, Items: []string{"s4", "s5"}})},
 		// An act that is not said clearly is none: {} would end the archive, or unpin.
 		{"POST /p3k9/archive", `{}`, nil},
 		{"POST /p3k9/notes/2", `{}`, nil},
@@ -201,6 +202,8 @@ func TestProjectActs(t *testing.T) {
 		{"POST /p3k9/lead", `{"how":"new"}`, nil},
 		{"POST /p3k9/decisions/3", `{}`, nil},
 		{"POST /p3k9/decisions/3", `{"option":0,"text":"Both"}`, nil},
+		{"POST /p3k9/suggestions/2/start", `{}`, nil},
+		{"POST /p3k9/suggestions/2/start", `{"items":"s4"}`, nil},
 		{"POST /p3k9/say", `Go on`, nil},
 		{"POST ", `[]`, nil},
 	} {
@@ -347,7 +350,7 @@ func TestProjectsInState(t *testing.T) {
 			t.Errorf("agent %s has the tag %+v", a.PaneID, a.Project)
 		}
 	}
-	if has := f.srv.features(); !slices.Contains(has, wsproto.FeatureProjects) || !slices.Contains(has, wsproto.FeatureProjectGoalOptional) {
+	if has := f.srv.features(); !slices.Contains(has, wsproto.FeatureProjects) || !slices.Contains(has, wsproto.FeatureProjectGoalOptional) || !slices.Contains(has, wsproto.FeatureProjectSuggest) {
 		t.Error("a feature is not listed")
 	}
 	if resp := f.getJSON("/api/events?kinds=project", nil); resp != http.StatusOK {
