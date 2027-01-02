@@ -245,7 +245,24 @@ final class StubDaemon {
         listener.cancel()
     }
 
+    /// The computer cannot be reached (pictures only).
+    var cut: Bool {
+        get { lock.withLock { _cut } }
+        set {
+            let clients = lock.withLock { () -> [NWConnection] in
+                _cut = newValue
+                guard newValue else { return [] }
+                let all = eventClients + termClients + voiceClients
+                eventClients = []; termClients = []; voiceClients = []
+                return all
+            }
+            for client in clients { client.cancel() }
+        }
+    }
+    private var _cut = false
+
     private func serve(_ connection: NWConnection) {
+        if cut { connection.cancel(); return }
         connection.start(queue: queue)
         receiveRequest(connection, so: Data())
     }

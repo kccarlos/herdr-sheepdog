@@ -12,6 +12,8 @@ final class ProjectDaemon {
     private let lock = NSLock()
     private var view: [String: Any] = [:]
     private var exists = false
+    var others: [[String: Any]] = []
+    func change(_ how: (inout [String: Any]) -> Void) { lock.withLock { how(&view) } }
     private var refusals = 0
     /// So many first messages start no lead.
     private var failedStarts = 0
@@ -53,7 +55,7 @@ final class ProjectDaemon {
         stub = try StubDaemon(.computer(name: name, agents: stage == .none || stage == .empty ? "[]" : Self.agents, questions: stage == .permission ? "[\(question)]" : "[]"))
         stub.helloFeatures = ["projects", "folders", "agent-actions", "project-suggest"] + (goalIsOptional ? ["project-goal-optional", "new-agent-attachments"] : [])
         stub.spacesJSON = #"{"spaces":[],"folders":[{"name":"\#(folder)","path":"/Users/me/\#(folder)","git":true}],"kinds":[{"kind":"claude","name":"Claude Code"},{"kind":"codex","name":"Codex"}],"worktrees":true,"needs_access":[]}"#
-        stub.projectsState = { [unowned self] in lock.withLock { exists ? "[\(Self.json(view))]" : "[]" } }
+        stub.projectsState = { [unowned self] in lock.withLock { exists ? "[" + ([view] + others).map(Self.json).joined(separator: ",") + "]" : "[]" } }
         stub.projectsHandler = { [unowned self] method, path, body in lock.withLock { answer(method, path, body) } }
     }
 
@@ -143,7 +145,7 @@ final class ProjectDaemon {
 
     // MARK: - The samples
 
-    private static func sample<T>(_ name: String, _ type: T.Type) throws -> T {
+    static func sample<T>(_ name: String, _ type: T.Type) throws -> T {
         let url = try XCTUnwrap(Bundle(for: ProjectDaemon.self).url(forResource: name, withExtension: "json", subdirectory: "testdata"), "no sample \(name).json")
         // The last minute of the samples is 10:45, and 11:00 where there are suggestions.
         let text = moved(try String(contentsOf: url, encoding: .utf8), last: name.hasPrefix("view-suggested") ? "2027-01-02T11:00:30Z" : "2027-01-02T10:45:00Z")
