@@ -108,6 +108,7 @@ binary version.
   | `projects` | one conversation with a lead and its threads, `/api/projects` (*Projects*) | when the records of projects can be read (always, in practice) |
   | `project-goal-optional` | `POST /api/projects` takes no `goal`; the first message becomes it (*Projects*) | with `projects` |
   | `project-suggest` | suggested threads and their start, `suggestions`, `group`, `suggested`, `suggestion`, `ended_by` (*Projects*) | with `projects` |
+  | `project-thread-say` | words to a thread that ended, which works again: `say`, `said` and `earlier` of a thread, the event `reopened` (*Projects*) | with `projects` |
   | `voice-call` | a call put through to an agent's own voice: the `call` message, `call` on an agent of `/api/state`, `POST /api/agents/{pane_id}/call`, `POST /api/call/end`, `voice_calls` in the settings (*Voice calls*) | with a voice and real agents (not with `--voice=off` or `--herdr=mock`) |
   | `pending-edit` | the change a question is about: `edit` on a question, `GET /api/pending/{id}/edit`, `edit_hash` and `edit_seen` on an answer (*The edit*) | with `screen` |
   | `agent-later` | `POST /api/agents/{pane_id}/put-away` and `/later`; `put_away`, `later` and `back_from_later` in an `attention` (*Later and Put away*) | with `attention` |
@@ -3076,6 +3077,7 @@ device: this computer itself gets `403 proof_required`.
 | `POST /{id}/notes/{n}` | `{"pinned":true}` | View |
 | `DELETE /{id}/notes/{n}` | | View, also when the note is gone |
 | `POST /{id}/threads/{t}/stop` and `/close` | `{}` | View. A thread whose turn was not seen to end keeps its status |
+| `POST /{id}/threads/{t}/say` | `{"id","text"}` | View: the computer has the words, and the thread opens again (*Words to a thread that ended*) |
 | `POST /api/projects/report` | Command | Reply. This computer only: `sheepdog project` of an agent, which its `key` names |
 
 - **A refusal** is `{"code","error","fix"?}`: show `error`, then `fix`. `projects.Status` has each
@@ -3117,6 +3119,25 @@ device: this computer itself gets `403 proof_required`.
   already stays as it is and is no error, so two devices cannot start it twice. When no answer came, do not send again: read the View.
   `card_old` (409): a newer card, a fresh lead or 24 hours made it old. `unknown_item` (404): no such card or item. `view-suggested.json`
   and `view-suggested-started.json` are before and after.
+- **Words to a thread that ended**, with the feature `project-thread-say`. `say` of a thread is there only when it ended:
+  `can` false means no field, and `why` says why (left out in an archived project); `blocked` keeps the field, switches
+  Send off and stands above it. What the daemon does not know in time it does not say, so Send can still be refused, with
+  the same words. Only a paired device may send. A thread that is open has no `say`: write to it in its own chat. `text` has at most 2000 characters
+  (`projects.MaxTell`), and its lines stay.
+  - **`id`** is 1 to 64 visible ASCII characters, made by the client once for each message (a UUID) and kept when the same message is sent
+    again. The daemon types a message once, whatever comes twice: a known `id` is answered with the View and does nothing, also after a
+    restart; with other words it is `400 bad_input`; one that `failed` goes again. Make a new `id` when the words change. `Idempotency-Key` is another thing: a new one for
+    each tap, since an old one repeats an old refusal. Never send again by yourself: without an answer read the View, and
+    when `said.id` is yours the computer has it.
+  - **`said`** is the person's last message to the thread, `{"id","n","at","text","device"?,"state","code"?,"why"?}`. `state` is `waits` (it is
+    typed when the agent is ready; `status` is `starting`, and `pane_id` is `""` until there is a terminal), `sent`, `unsure` (it
+    may have arrived, and is never typed again) or `failed`: nothing was typed, the thread is what it was, and `why` says it in a sentence, with the
+    `code` of the refusal behind it, if one is.
+  - **`earlier`** true, else left out: `result` is from before the last message that went. Show it as the earlier result, and the thread
+    as one without a result. Do not compare times.
+  - **Refused** with `409`: `thread_open` (it works already, or the lead is writing to it), `held`, `limit_at_once`, `limit_computer`,
+    `same_files`, `quota`, `lead_gone`, `lead_busy`, `folder`. `502 start_failed`: its conversation was not kept. Nothing is changed then.
+  `view-reopened.json` has each state, `thread-foot.json` what stands at the foot of a thread's page in each case.
 - **View** is Head and the rest of the page. `question_ids`, and `question_id` of a thread, are ids of
   `questions` in `/api/state`: draw that card. `status` of a thread is `starting`, `working`, `waiting`, `asked`,
   `blocked`, `returned`, `silent`, `stopped`, `failed` or `closed`. `result` is the thread's word, `checked` the
@@ -3131,7 +3152,7 @@ device: this computer itself gets `403 proof_required`.
   wrote, and `answers`, the `n` of the `asked` it answers (`told`); `decision`, the `n` of the decision (`decision`,
   `decided`); `by`, `owner`, the lead's run or the thread's own when its agent ended (`stopped`, `closed`; of a `started` with a
   `suggestion`, who took it up); `card` of `suggested`; `suggestion` of `started` and `unstarted`; `device`, the
-  name of the device the person answered on (`decided`). Show them, and never take one for an approval. `events.json` has
+  name of the device the person answered on (`decided`) or wrote on (`reopened`, whose `text` is their words to the thread). Show them, and never take one for an approval. `events.json` has
   the words of each row.
 - **The chat** goes over all leads, and over what a lead wrote before `/clear`. `line` is the number of the record times
   2^40 plus the line in it, and `id`, `ref` and `rev` begin with `<number>~`. A client needs to know neither. `more` is

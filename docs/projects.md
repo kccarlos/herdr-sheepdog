@@ -38,6 +38,11 @@ and **Ask for it again** puts the words into the message field.
 - **The line under the title** says how the project stands. Tap it for the
   threads. A thread's page has what it was asked, its steps, its **Chat** and
   **Terminal**, and **Stop**.
+- **Write to a thread that ended** at the foot of its page. It works again, with
+  everything it knew, and its old result stands as the earlier one until a new one
+  comes. The lead is told. If it cannot go on, for example because its copy of the folder is
+  gone, the page says why. A message that did not go is back in the field, and nothing
+  of it was typed.
 - **What needs you** stands over the message field, one question at a time; tap
   "1 of 2" for the next. The lead's own question has its answers as buttons, and
   **Say something else** and **Dismiss**. A permission is the same

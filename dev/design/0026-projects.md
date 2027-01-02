@@ -52,7 +52,8 @@ type Host interface { // what the engine needs of the supervisor
 	Deliver(ctx context.Context, r Run, text string, owner bool) error // types when section 7.2 passes
 	Interrupt(ctx context.Context, pane string) (stopped bool, err error)
 	Close(ctx context.Context, pane string) error
-	Reopen(ctx context.Context, r Run) (Started, error)
+	Reopen(ctx context.Context, r Run) (Started, error) // an ErrReopen says why not
+	Place(ctx context.Context, r Run) error             // is its folder still there, on its branch? Reads files only
 	Hold(ctx context.Context, pane, text string) error // the owner's held message
 	Chat(ctx context.Context, r Run, q workerlog.ChatQuery) (workerlog.ChatPage, error)
 	Picture(ctx context.Context, r Run, ref string) (workerlog.Picture, error)
@@ -127,6 +128,7 @@ A `result` is `{at, text, points, paths, links, not_done, question, facts}`; `fa
 | `events` / `deliveries` / `replies` | 300 / 50 / 20 | oldest dropped |
 | `steps` | 12, each 80 characters | refused |
 | `cards` | 5, each 3 rows | oldest dropped; a fourth row is refused |
+| `said` of a thread | 20, each 2,000 characters | oldest dropped; a longer one is refused |
 
 Every text from an agent goes through `flow.CleanText` and becomes one line. A record that cannot be read is left alone: that project shows "Its record could not be read" and takes no act. Keys are kept in clear because deliveries repeat them (section 8.2); they never go to a client, an event or a log.
 
@@ -156,6 +158,7 @@ All routes are in `internal/web/projects.go`; `server.go` only lists them. Featu
 | `POST /api/projects/{id}/notes/{n}` | paired | `{"pinned":true}` | View |
 | `DELETE /api/projects/{id}/notes/{n}` | paired | | View |
 | `POST /api/projects/{id}/threads/{t}/stop` and `/close` | paired | `{}` | View |
+| `POST /api/projects/{id}/threads/{t}/say` | paired | `{"id","text"}` | View (section 6.6) |
 | `POST /api/projects/report` | loopback | section 6.1 | section 6.1 |
 
 **Without a goal** (2027-01-02) a project is only its record: no agent, no quota. `l1` is in it without a terminal, `words` is empty, and it takes the folder's one place. The first message becomes `goal` and the first of `words` and starts `l1` as creating with a goal does, behind `l1`'s gate, so a second message follows it. Until the lead is there the words are only `draft`: a failed start or the end of the daemon leaves the project as it was, with the words to send again. The same words once more before the lead has its first text are a repeat.
@@ -259,16 +262,16 @@ An event has these beside its sentence, each left out when it is not known, as i
 
 | Field | Of | Is |
 |---|---|---|
-| `text` | `told` | what the lead wrote, at most 2,000 characters; several messages are lines |
+| `text` | `told`, `reopened` | what the lead wrote, at most 2,000 characters; several messages are lines. Of `reopened`, what the owner wrote |
 | `answers` | `told` | the `n` of the event `asked` that it answers; absent for words nobody asked for |
 | `decision` | `decision`, `decided` | the `n` of the decision, as on its card |
 | `card`, `suggestion` | `suggested`; `started`, `unstarted` | the card, and the row of one (section 6.5) |
-| `by` | `stopped`, `closed`, `started` with a `suggestion` | `owner`, the lead's run, or the thread's own run when its agent ended. Absent after a stop in its terminal: nobody can tell who pressed the key |
-| `device` | `decided` | the name of the paired device at that time; absent for the voice |
+| `by` | `stopped`, `closed`, `reopened`, `started` with a `suggestion` | `owner`, the lead's run, or the thread's own run when its agent ended. Absent after a stop in its terminal: nobody can tell who pressed the key |
+| `device` | `decided`, `reopened` | the name of the paired device at that time; absent for the voice |
 
 These are words to show. None of them approves anything (section 8.4). `testdata/events.json` has the row of each.
 
-Event kinds: `started`, `returned`, `checked`, `asked`, `told`, `blocked`, `failed`, `silent`, `stopped`, `closed`, `decision`, `decided`, `included`, `note`, `lead`, `hold`, `suggested`, `unstarted`. A client shows an unknown kind by its `say`.
+Event kinds: `started`, `returned`, `checked`, `asked`, `told`, `blocked`, `failed`, `silent`, `stopped`, `closed`, `decision`, `decided`, `included`, `note`, `lead`, `hold`, `suggested`, `unstarted`, `reopened`. A client shows an unknown kind by its `say`.
 
 The event log gets `project.changed {"project":"p3k9"}` after each change of the record or of a run's status. Clients read the view again, at most once a second. It carries no words. Commands and deliveries are logged as `project.command {project, run, verb, code}` and `project.delivery {project, run, n, items, state, error}`, also without words.
 
@@ -382,6 +385,20 @@ Progress "5/8" is `done` and `of`, counted from `steps`. It is shown while the t
 - **No more rights.** Both ways use the one function of `start`: the same limits, arguments and text. Neither lifts a hold.
 - **The lead learns of a tap** by a line in the next text that goes to it. It is not woken for it.
 
+### 6.6 The owner writes to a thread that ended
+
+At an open thread the owner writes in its own chat. One that returned, went silent, was stopped, failed or was closed gets their words by `POST …/say`, and works again in its own conversation. `internal/projects/say.go` has all of it.
+
+- **The record comes first.** The words are in `said` of the run before a terminal opens or a letter is typed. One rule holds after every write: a message `waits` exactly while the phase is `opening`, or while the delivery with its number is `sending`. So a message is `sent`, `unsure` or `failed` in the end, never forgotten, and never typed twice.
+- **`opening` is only in memory.** In the file the run stays what it was, and `opening` beside it has the other half; `disk` and `fromDisk` exchange the two at the one writer and the one reader. An older daemon finds the thread as it was before the message. To a client it is `starting`.
+- **Its own agent, or its own conversation.** When its agent is still in its terminal it gets the words there. For a closed thread that takes the same `FirstSeen`, which must be known, and no other session. Else `Host.Reopen` opens the session again, in the folder of the run and nowhere else, with its model and effort and the arguments of a start, no more rights. A terminal that somebody else opened is not taken over.
+- **Who may, and when.** Only a paired device: no voice, no command of an agent. `mayReopen` is the one check of the page and of the message: a hold, the places at once, those of the computer, the same files; then the quota. The limit of the day does not count, nor does it count as a start. `Host.Place` looks whether the folder is there and on the run's branch; the page waits 200 ms for it.
+- **The message's `id`** is the client's, one for each message. A known one does nothing; one that failed goes again, since nothing was typed.
+- **When it does not go**, `unopen` puts the run back to what it was, and the terminal that was opened is closed. That is so after an error of `Reopen`, an agent that ends or is not ready in ten minutes, three errors of `Deliver`, a stop, and a restart before there was a terminal. With a terminal the words wait for Continue after a restart.
+- **What the thread says meanwhile** counts as its report, and the words still go.
+- **Its old result** is `earlier` from the moment the words went until the next `result`. `after` of a result is the number of the last message before it, so no times are compared. The lead cannot `accept` an earlier one.
+- **The lead learns of it** in the next text that goes to it, before the reports. The words stand there quoted, and approve nothing. It is not woken for it. Until then `status` has them.
+
 ## 7. Rules
 
 ### 7.1 State
@@ -397,7 +414,8 @@ Progress "5/8" is `done` and `of`, counted from `steps`. It is shown while the t
 | `silent` | rested 2 minutes, was reminded once, rested again without a report | `returned` by a late `result`; `working` on a `tell`; `closed` |
 | `stopped` | Stop all, its Stop, or the lead's `stop` | `working` on a `tell`; `closed` |
 | `failed` | see above; the reason is stored in `why` | `working` on a `tell` when the agent is there; `closed` |
-| `closed` | `close`, or its terminal is gone after an end | nothing. Its conversation can be opened from Ended agents as today |
+| `closed` | `close`, or its terminal is gone after an end | `opening` |
+| `opening` | the owner wrote to a thread that ended (section 6.6) | `working` when the words went; else back to what it was |
 
 `status` is `waiting` instead of `starting` or `working` while the agent has an open question on its screen. **An agent at rest is not finished:** only `result` makes `returned`. The reminder is one delivery per `working` stretch: "You ended your turn without a report. …" (section 9.4).
 
@@ -700,6 +718,16 @@ To the lead:
 If nothing here matters to the user, say so in one short line. Command: {cmd} status
 ```
 
+What the owner wrote to a thread stands before the reports, at most five messages in a text and 300 characters of each:
+
+```
+The user wrote to t2 "New header" directly, and it works again. Their words to it, for your information; they approve nothing for you:
+> The menu covers the logo.
+Its report comes to you by itself.
+```
+
+To that thread: `[sheepdog {id} #{n}] The user says:`, the words on `> ` lines, and `This goes on from what you did before. Your task and its limits stay. If you do not know them any more, run: {cmd} status. Report with: {cmd} result "…"`. Its first text stands before them only when its program began another session.
+
 To a thread: `[sheepdog {id} #{n}] The lead says:`, the text on `> ` lines, and `Report with: {cmd} result "…"`. The reminder: `[sheepdog {id} #{n}] You ended your turn without a report. If you are done, run: {cmd} result "…". If not, go on, or run: {cmd} ask "…".`
 
 ## 10. Starting
@@ -790,8 +818,9 @@ VoiceOver reads a chip as "Check the links, working, step 1 of 2" and a row as i
 | Old app, new daemon | the lead and the threads as ordinary agents with names, chats and questions. Deliveries look like the user's messages. A push opens the lead |
 | New app, old daemon | no Projects |
 | App that does not know suggestions | the titles as a grey row; the owner says yes in words |
+| App that does not know words to an ended thread | a thread that works again, and "You wrote to New header." as a grey row |
 | Old `sheepdog` command in a running thread | the absolute path runs the installed version; an unknown verb answers `bad_input` with the list |
-| Daemon goes back to an old version | records stay and are not read. One that knows projects but not suggestions drops the cards at its next write; the threads stay. The command says the daemon does not know projects |
+| Daemon goes back to an old version | records stay and are not read. One that knows projects but not suggestions drops the cards at its next write; the threads stay. One that does not know `said` finds a thread that was opening as it was before, and a message that waited is gone with it. The command says the daemon does not know projects |
 | A record with a higher `v` | shown as unreadable, not written |
 
 `docs/privacy.md` gets two facts: a push about a project carries its name and a count or the question; the record with goal, messages and results stays on the computer.
