@@ -126,6 +126,15 @@ final class BackgroundWorkTests: XCTestCase {
         ((view as? V).map { [$0] } ?? []) + view.subviews.flatMap { views(type, in: $0) }
     }
 
+    /// Catches "1 needs you" over a card that is on the screen but many screens tall (the largest text).
+    func testATallRowThatIsOnTheScreenIsInView() async {
+        let hold = ListHold()
+        let window = host(ScrollView { VStack(spacing: 0) { Color.clear.frame(height: 500); Color.red.frame(height: 3000).tellsInView("k", hold) } })
+        defer { window.isHidden = true }
+        await pump("the row") { hold.inView.contains("k") }
+        XCTAssertTrue(hold.inView.contains("k"), "300 of its 3000 points are seen")
+    }
+
     /// Catches "Limit until 16:10" after 16:10, on a row and on a page that nothing else draws again.
     func testTheWordsOfALimitTurnAtItsTime() async {
         struct Words: UIViewRepresentable {
