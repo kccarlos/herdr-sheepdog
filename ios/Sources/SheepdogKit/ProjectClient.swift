@@ -56,24 +56,29 @@ public struct ProjectSaid: Decodable, Equatable, Sendable {
     public var isHeld: Bool
     /// The results that went with them.
     public var included: Int
+    /// They were the first ones, and started the lead: they are the project's goal now.
+    public var started: Bool
 
-    private enum CodingKeys: String, CodingKey { case kind, included }
+    private enum CodingKeys: String, CodingKey { case kind, included, started }
 
-    public init(isHeld: Bool = false, included: Int = 0) {
+    public init(isHeld: Bool = false, included: Int = 0, started: Bool = false) {
         self.isHeld = isHeld
         self.included = included
+        self.started = started
     }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         isHeld = c.string(.kind) == "held"
         included = c.read(.included) ?? 0
+        started = c.read(.started) ?? false
     }
 }
 
 /// What a new project starts with. Empty: the daemon's own choice.
 public struct ProjectStart: Equatable, Sendable {
     public var folder: String
+    /// Without one nothing starts yet (`Projects.optionalGoalFeature`).
     public var goal: String
     public var name: String
     public var kind: String
@@ -90,8 +95,8 @@ public struct ProjectStart: Equatable, Sendable {
     }
 
     var body: [String: Any] {
-        var body = ["folder": folder, "goal": goal.trimmed]
-        for (key, value) in [("name", name), ("kind", kind), ("model", model), ("effort", effort)] where !value.trimmed.isEmpty {
+        var body = ["folder": folder]
+        for (key, value) in [("goal", goal), ("name", name), ("kind", kind), ("model", model), ("effort", effort)] where !value.trimmed.isEmpty {
             body[key] = value.trimmed
         }
         return body

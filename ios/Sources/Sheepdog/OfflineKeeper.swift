@@ -141,7 +141,7 @@ final class OfflineKeeper {
 
 extension SessionViewModel {
     /// The computer's link; the view that asks is drawn again when its state changes.
-    private func observedLink(_ id: String) -> ComputerLink? {
+    func observedLink(_ id: String) -> ComputerLink? {
         offline.follows(id)
         return fleet.model(id)?.link
     }

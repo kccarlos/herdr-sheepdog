@@ -215,6 +215,8 @@ struct ShellWindowMenu: View, Equatable {
 indirect enum MenuEntry<Item: Equatable>: Equatable {
     case button(Item, title: String, image: String?, id: String? = nil, enabled: Bool = true, destructive: Bool = false, subtitle: String? = nil,
                 spoken: String? = nil)
+    /// One of several, with a tick at the chosen one.
+    case choice(Item, title: String, subtitle: String? = nil, chosen: Bool, enabled: Bool = true, id: String? = nil)
     case divider
     case submenu(title: String, image: String, [MenuEntry])
 }
@@ -288,6 +290,8 @@ struct BarMenuButton<Item: Equatable>: UIViewRepresentable {
 
     func updateUIView(_ button: UIButton, context: Context) {
         if button.accessibilityLabel != label { button.accessibilityLabel = label } // the voice's name can change
+        if button.accessibilityHint != hint { button.accessibilityHint = hint }
+        if button.isEnabled != context.environment.isEnabled { button.isEnabled = context.environment.isEnabled }
         context.coordinator.update(button, entries: entries, title: title, perform: perform)
     }
 
@@ -304,6 +308,10 @@ struct BarMenuButton<Item: Equatable>: UIViewRepresentable {
                 action.accessibilityIdentifier = id
                 action.subtitle = subtitle
                 action.accessibilityLabel = spoken
+                sections[sections.count - 1].append(action)
+            case let .choice(item, title, subtitle, chosen, enabled, id):
+                let action = UIAction(title: title, subtitle: subtitle, attributes: enabled ? [] : .disabled, state: chosen ? .on : .off) { _ in perform(item) }
+                action.accessibilityIdentifier = id
                 sections[sections.count - 1].append(action)
             case .divider:
                 sections.append([])

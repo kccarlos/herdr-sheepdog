@@ -322,7 +322,18 @@ its chat and what it changed.
 
 ### New agent
 
-**+ ▸ New agent** takes two steps.
+The **+** menu starts new things: **New agent**, **New project** (talk to one lead
+agent as you go), **New factory project** (agree on a plan, then agents build it)
+and **New shell**.
+
+With two or more computers paired, the first three have a row **Computer**. It
+opens with the computer where you last started the same thing, and only your tap
+changes it. Its list has all your computers; one that cannot be used now is grey
+and says why, for example "Offline" or "Update Sheepdog there". When you choose
+another computer your words stay; the folder, the model and the files you added
+belong to the old one and go. **New shell** opens on the computer under its name.
+
+**New agent** takes two steps.
 
 1. **Where:** one of the spaces herdr has open (with the agents already in it),
    or a folder in your project folders (`supervisor.project_roots`). A folder
@@ -759,7 +770,7 @@ your computer cannot be reached.
   goes on; tap **Close** to come back.
 
 <p align="center">
-  <img src="../assets/docs/factory-new-project-iphone.webp" alt="The New project sheet: a folder, the goal and the Start button" width="240">
+  <img src="../assets/docs/factory-new-project-iphone.webp" alt="The New factory project sheet: a folder, the goal and the Start button" width="240">
 </p>
 
 ### Factory settings
