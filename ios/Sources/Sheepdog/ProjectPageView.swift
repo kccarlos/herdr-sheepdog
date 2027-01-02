@@ -74,7 +74,7 @@ struct ProjectPageView: View {
                 ZStack(alignment: .topTrailing) {
                     // Always the same view, only narrower or covered: it keeps its place, its words and the keyboard.
                     VStack(spacing: 0) {
-                        header(detail)
+                        header(detail).modifier(ProjectGoneUnder(isOn: columns == .detail))
                         HStack(spacing: 0) {
                             conversation
                             if columns == .aside {
@@ -163,9 +163,9 @@ struct ProjectPageView: View {
             if width == nil { CallPageBar(besides: shownAsks).padding(.horizontal, 12).padding(.bottom, 6) }
         }
         .background(Theme.surface)
+        .background { ProjectEscape(act: escape) }
         .overlay(alignment: .leading) { if width != nil { Rectangle().fill(Theme.line).frame(width: 1) } }
-        .overlay { ProjectEscape(act: escape) }
-        .frame(width: width)
+                .frame(width: width)
         .gesture(ProjectEdgePan(isOn: width == nil) { place.close() })
         .transition(fade)
     }
@@ -290,6 +290,7 @@ struct ProjectPageView: View {
             .frame(maxWidth: 708)
             .frame(maxWidth: .infinity)
             .padding(.top, 8)
+            .modifier(ProjectGoneUnder(isOn: columns == .detail))
         }
         .frame(maxWidth: .infinity)
     }
