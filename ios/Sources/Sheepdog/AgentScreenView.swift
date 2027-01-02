@@ -543,7 +543,7 @@ private struct AgentWindowContent: View, Equatable {
             LimitClock(limit: live.shownLimit) { clock in
                 VStack(spacing: 0) {
                     HStack(spacing: 6) {
-                        if inputs.offline != nil { HollowDot() } else { AgentDot(agent: live) }
+                        if inputs.offline != nil { HollowDot() } else { AgentDot(agent: live, isClosed: live.state == .exited) }
                         Text(name)
                             .font(.headline)
                             .foregroundStyle(Theme.ink)
@@ -738,12 +738,12 @@ private struct AgentWindowContent: View, Equatable {
             if coordinator == nil, let limit = live.shownLimit {
                 UsageLimitCard(limit: limit, name: name, kind: live.kind, asOf: inputs.offline == nil ? nil : inputs.listAsOf,
                                usage: inputs.usageOffered ? computer ?? model.currentComputerID : nil)
-                    .frame(maxWidth: 620)
-                    .frame(maxWidth: .infinity)
+                    .cardColumn()
                     .transition(.opacity)
             }
             if coordinator == nil, let held = live.heldMessage {
                 HeldMessageCard(held: held, busy: window.sending, isOffline: inputs.offline != nil) { act(on: held, $0) }
+                    .cardColumn()
             }
             callBar
             if window.typing {
@@ -1194,7 +1194,7 @@ final class AgentWindowController {
 
     private func finishSend(_ error: Error, formatted: String? = nil) {
         sending = false
-        inputError = formatted ?? (error as? DaemonError)?.message ?? error.localizedDescription
+        inputError = formatted ?? error.plainWords
         Haptics.answerFailed()
     }
 

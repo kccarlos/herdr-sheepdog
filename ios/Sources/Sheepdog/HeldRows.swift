@@ -171,10 +171,12 @@ private struct TellsInView: ViewModifier {
     let hold: ListHold
     /// Of this view: a row that changes its section is drawn anew before the old one goes.
     @State private var token = UUID()
+    @State private var height: Double = 0
 
     func body(content: Content) -> some View {
         content
-            .onScrollVisibilityChange(threshold: 0.2) { hold.row(key, token: token, visible: $0) }
+            .onGeometryChange(for: Double.self) { $0.size.height.rounded() } action: { height = $0 }
+            .onScrollVisibilityChange(threshold: NewQuestions.inViewShare(height: height)) { hold.row(key, token: token, visible: $0) }
             .onDisappear { hold.row(key, token: token, visible: false) }
     }
 }

@@ -65,6 +65,7 @@ struct ApprovalCardView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.ownWords) private var ownWords
     @Environment(\.answersWait) private var answersWait
+    @Environment(\.cardIsKept) private var isKept
     @Environment(\.callCard) private var call
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// Whether what stands here has stood for half a second: a question can come
@@ -436,7 +437,7 @@ struct ApprovalCardView: View {
         switch card.phase {
         case .answered: return Theme.done
         case .gone: return Theme.line
-        case .open, .sending: return primary ? Theme.blocked : Theme.line
+        case .open, .sending: return primary && !isKept ? Theme.blocked : Theme.line
         }
     }
 
@@ -455,9 +456,13 @@ struct ApprovalCardView: View {
 
     private var headerName: some View {
         HStack(spacing: 7) {
-            Circle()
-                .fill(card.isSettled ? Theme.done : Theme.blocked)
-                .frame(width: 7, height: 7)
+            if isKept, !card.isSettled {
+                HollowDot()
+            } else {
+                Circle()
+                    .fill(card.isSettled ? Theme.done : Theme.blocked)
+                    .frame(width: 7, height: 7)
+            }
             Text(agent)
                 .fontWeight(.semibold)
                 .foregroundStyle(Theme.ink)
@@ -759,4 +764,9 @@ struct OptionFlow: Layout {
         if !row.items.isEmpty { rows.append(row) }
         return rows
     }
+}
+
+extension EnvironmentValues {
+    /// The card's computer is offline: nobody knows whether it still waits, so nothing of it is amber.
+    @Entry var cardIsKept = false
 }

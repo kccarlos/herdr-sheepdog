@@ -25,83 +25,87 @@ struct ComputerSettingsView: View {
 
     var body: some View {
         Form {
-            if let computer {
-                Section {
-                    TextField(computer.name.isEmpty ? "Name" : computer.name, text: $name)
-                        .textInputAutocapitalization(.words)
-                        .submitLabel(.done)
-                        .onSubmit(saveName)
-                        .accessibilityLabel("Name on this phone")
-                        .accessibilityIdentifier("computer.name")
-                } header: {
-                    Text("Name")
-                } footer: {
-                    Text(computer.name.isEmpty || computer.localName == nil
-                         ? "Only this phone uses this name."
-                         : "Only this phone uses this name. The computer calls itself \(computer.name).")
-                }
-
-                Section {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(isCurrent ? "Talking here" : (snapshot?.summary() ?? ""))
-                            .font(.body.weight(.semibold))
-                            .foregroundStyle(Theme.ink)
-                        Text("Paired \(computer.pairedAt.appFormatted(date: .abbreviated, time: .omitted))" + (computer.shortPin.isEmpty ? "" : " · cert \(computer.shortPin)"))
-                            .font(.caption)
-                            .foregroundStyle(Theme.muted)
+            Group {
+                if let computer {
+                    Section {
+                        TextField(computer.name.isEmpty ? "Name" : computer.name, text: $name)
+                            .textInputAutocapitalization(.words)
+                            .submitLabel(.done)
+                            .onSubmit(saveName)
+                            .accessibilityLabel("Name on this phone")
+                            .accessibilityIdentifier("computer.name")
+                    } header: {
+                        Text("Name")
+                    } footer: {
+                        Text(computer.name.isEmpty || computer.localName == nil
+                             ? "Only this phone uses this name."
+                             : "Only this phone uses this name. The computer calls itself \(computer.name).")
                     }
-                    .padding(.vertical, 2)
-                    .accessibilityElement(children: .combine)
-                    ScreenRows(id: id, refresh: screenTick + screenClosed)
-                    if isCurrent {
-                        NavigationLink(value: SettingsPage.daemon) {
-                            Label("Connection", systemImage: "network")
+
+                    Section {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(isCurrent ? "Talking here" : (snapshot?.summary() ?? ""))
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(Theme.ink)
+                            Text("Paired \(computer.pairedAt.appFormatted(date: .abbreviated, time: .omitted))" + (computer.shortPin.isEmpty ? "" : " · cert \(computer.shortPin)"))
+                                .font(.caption)
+                                .foregroundStyle(Theme.muted)
                         }
-                        .accessibilityIdentifier("computer.connection")
-                        NavigationLink(value: SettingsPage.models) {
-                            LabeledContent { Text(model.modelsSummary) } label: { Label("Models", systemImage: "cpu") }
+                        .padding(.vertical, 2)
+                        .accessibilityElement(children: .combine)
+                        ScreenRows(id: id, refresh: screenTick + screenClosed)
+                        if isCurrent {
+                            NavigationLink(value: SettingsPage.daemon) {
+                                Label("Connection", systemImage: "network")
+                            }
+                            .accessibilityIdentifier("computer.connection")
+                            NavigationLink(value: SettingsPage.models) {
+                                LabeledContent { Text(model.modelsSummary) } label: { Label("Models", systemImage: "cpu") }
+                            }
+                            usageRow
+                            NavigationLink(value: SettingsPage.languages) {
+                                LabeledContent { Text(model.settingsModel.daemonSettings?.languagesSummary ?? "—") } label: { Label("Languages", systemImage: "globe") }
+                            }
+                        } else {
+                            usageRow
+                            Button {
+                                model.talk(to: id)
+                                done()
+                            } label: {
+                                Label("Talk to \(computer.displayName)", systemImage: "waveform")
+                            }
+                            .tint(Theme.primaryText)
+                            .disabled(snapshot?.canTalkTo == false)
+                            .accessibilityIdentifier("computer.talkTo")
                         }
-                        usageRow
-                        NavigationLink(value: SettingsPage.languages) {
-                            LabeledContent { Text(model.settingsModel.daemonSettings?.languagesSummary ?? "—") } label: { Label("Languages", systemImage: "globe") }
-                        }
-                    } else {
-                        usageRow
-                        Button {
-                            model.talk(to: id)
-                            done()
+                    } header: {
+                        Text("On this computer")
+                    }
+
+                    Section {
+                        Button(role: .destructive) {
+                            confirmRemove = true
                         } label: {
-                            Label("Talk to \(computer.displayName)", systemImage: "waveform")
+                            HStack {
+                                Label("Remove", systemImage: "trash")
+                                if removing { Spacer(); ProgressView() }
+                            }
                         }
-                        .tint(Theme.primaryText)
-                        .disabled(snapshot?.canTalkTo == false)
-                        .accessibilityIdentifier("computer.talkTo")
+                        .disabled(removing)
+                        .accessibilityIdentifier("computer.remove")
+                    } footer: {
+                        Text(isCurrent
+                             ? "The voice moves to the next computer. The computer forgets this phone."
+                             : "The computer forgets this phone, and this phone forgets its key.")
                     }
-                } header: {
-                    Text("On this computer")
+                } else {
+                    ContentUnavailableView("This computer was removed", systemImage: "desktopcomputer",
+                                           description: Text("Go back to see the computers this phone knows."))
                 }
-
-                Section {
-                    Button(role: .destructive) {
-                        confirmRemove = true
-                    } label: {
-                        HStack {
-                            Label("Remove", systemImage: "trash")
-                            if removing { Spacer(); ProgressView() }
-                        }
-                    }
-                    .disabled(removing)
-                    .accessibilityIdentifier("computer.remove")
-                } footer: {
-                    Text(isCurrent
-                         ? "The voice moves to the next computer. The computer forgets this phone."
-                         : "The computer forgets this phone, and this phone forgets its key.")
-                }
-            } else {
-                ContentUnavailableView("This computer was removed", systemImage: "desktopcomputer",
-                                       description: Text("Go back to see the computers this phone knows."))
             }
+            .listRowBackground(Theme.card)
         }
+        .onPaper()
         .navigationTitle(computer?.displayName ?? "Computer")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { name = computer?.localName ?? "" }

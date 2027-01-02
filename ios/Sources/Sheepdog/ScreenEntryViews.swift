@@ -176,17 +176,17 @@ struct ScreenFirstTimeView: View {
                     step(2, "Sheepdog uses **High Performance** where it can (a Mac with Apple silicon on macOS 14 or later, on Wi-Fi or a direct Tailscale path), and **Standard** otherwise: the Mac's own screen, which people at the Mac can see, slower, and no Mac sound.")
                 }
                 .padding()
-                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
+                .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
                 Text("Continue asks for the Mac account, then connects to \(host).")
                     .font(.footnote).foregroundStyle(Theme.muted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding()
         }
-        .background(Color(.systemGroupedBackground))
+        .background(Theme.surface)
         .safeAreaInset(edge: .bottom) {
             NavigationLink("Continue", value: SettingsPage.screen(id, .signIn))
-                .buttonStyle(PillButtonStyle(prominent: true)).padding().background(Color(.systemGroupedBackground))
+                .buttonStyle(PillButtonStyle(prominent: true)).padding().background(Theme.surface)
         }
         .navigationTitle("Show screen")
         .onAppear { ScreenEntryShared.intro.markSeen(id) }
@@ -230,33 +230,37 @@ struct ScreenSignInView: View {
 
     var body: some View {
         Form {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Sign in to \(name)").font(.title2.bold()).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
-                Text(rejected ? ScreenFailurePage(.wrongPassword).message(computer: name) : "Use the account name and password you sign in to the Mac with.")
-                    .foregroundStyle(rejected ? Theme.danger : Theme.muted)
-            }
-            .listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 4, trailing: 4))
-            Section {
-                field("Mac account name") {
-                    TextField("Mac account name", text: $form.account, prompt: Text(""))
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+            Group {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Sign in to \(name)").font(.title2.bold()).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
+                    Text(rejected ? ScreenFailurePage(.wrongPassword).message(computer: name) : "Use the account name and password you sign in to the Mac with.")
+                        .foregroundStyle(rejected ? Theme.danger : Theme.muted)
                 }
-                // Not .password: that invites iCloud Keychain to save it, and it stays on this device.
-                field("Password") { SecureField("Password", text: $form.password, prompt: Text("")).textContentType(.oneTimeCode) }
+                .listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 4, trailing: 4))
+                Section {
+                    field("Mac account name") {
+                        TextField("Mac account name", text: $form.account, prompt: Text(""))
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    }
+                    // Not .password: that invites iCloud Keychain to save it, and it stays on this device.
+                    field("Password") { SecureField("Password", text: $form.password, prompt: Text("")).textContentType(.oneTimeCode) }
+                }
+                Section {
+                    Toggle("Remember on this \(form.device)", isOn: $form.remember)
+                        .disabled(!form.canRemember).accessibilityHint(form.canRemember ? "" : "Dimmed. Needs a passcode.")
+                } footer: {
+                    Label((form.canRemember ? "Saved only in this \(form.device)'s Keychain, opened with \(opensWith)."
+                           : "Set a passcode on this \(form.device) to remember the password. Until then Sheepdog asks every time.")
+                          + " It goes only to \(name), encrypted, to sign in. Never to sheepdog on the Mac, its relay, any log or any AI service.",
+                          systemImage: "lock")
+                }
             }
-            Section {
-                Toggle("Remember on this \(form.device)", isOn: $form.remember)
-                    .disabled(!form.canRemember).accessibilityHint(form.canRemember ? "" : "Dimmed. Needs a passcode.")
-            } footer: {
-                Label((form.canRemember ? "Saved only in this \(form.device)'s Keychain, opened with \(opensWith)."
-                       : "Set a passcode on this \(form.device) to remember the password. Until then Sheepdog asks every time.")
-                      + " It goes only to \(name), encrypted, to sign in. Never to sheepdog on the Mac, its relay, any log or any AI service.",
-                      systemImage: "lock")
-            }
+            .listRowBackground(Theme.card)
         }
+        .onPaper()
         .safeAreaInset(edge: .bottom) {
             Button("Connect") { connect(form.answer); form.password = "" }
-            .buttonStyle(PillButtonStyle(prominent: true)).disabled(!form.canConnect).padding().background(Color(.systemGroupedBackground))
+            .buttonStyle(PillButtonStyle(prominent: true)).disabled(!form.canConnect).padding().background(Theme.surface)
             .accessibilityIdentifier("screen.connect")
         }
         .navigationTitle("Sign in")
@@ -286,20 +290,24 @@ struct ScreenAccountView: View {
 
     var body: some View {
         Form {
-            Section {
-                Button {
-                    Task {
-                        if case .found(let saved) = await store.credential(for: id, reason: "Show the Mac account for \(name)") { account = saved.account }
-                    }
-                } label: { LabeledContent("Mac account", value: account ?? "Saved · \(unlock)") }
-                .tint(Theme.ink).accessibilityHint(account == nil ? "Shows the name after \(unlock)." : "")
-                LabeledContent("Password", value: "Saved · \(unlock)")
-            } header: { Text(name) } footer: { Text("Change the account or password here, or when a sign-in fails.") }
-            Section {
-                NavigationLink("Change account or password", value: SettingsPage.screen(id, .signIn)).foregroundStyle(Theme.primaryText)
-                Button("Forget password", role: .destructive) { confirmForget = true }
-            } footer: { Text("Forgetting it deletes it from this \(device)'s Keychain. The Mac account is not changed.") }
+            Group {
+                Section {
+                    Button {
+                        Task {
+                            if case .found(let saved) = await store.credential(for: id, reason: "Show the Mac account for \(name)") { account = saved.account }
+                        }
+                    } label: { LabeledContent("Mac account", value: account ?? "Saved · \(unlock)") }
+                    .tint(Theme.ink).accessibilityHint(account == nil ? "Shows the name after \(unlock)." : "")
+                    LabeledContent("Password", value: "Saved · \(unlock)")
+                } header: { Text(name) } footer: { Text("Change the account or password here, or when a sign-in fails.") }
+                Section {
+                    NavigationLink("Change account or password", value: SettingsPage.screen(id, .signIn)).foregroundStyle(Theme.primaryText)
+                    Button("Forget password", role: .destructive) { confirmForget = true }
+                } footer: { Text("Forgetting it deletes it from this \(device)'s Keychain. The Mac account is not changed.") }
+            }
+            .listRowBackground(Theme.card)
         }
+        .onPaper()
         .navigationTitle("Screen sign-in")
         .confirmationDialog("Forget the password for \(name)?", isPresented: $confirmForget, titleVisibility: .visible) {
             Button("Forget password", role: .destructive) { store.forget(computerID: id); dismiss() }

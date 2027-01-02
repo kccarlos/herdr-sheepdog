@@ -57,6 +57,11 @@ struct HeldMessageCard: View {
     }
 }
 
+extension View {
+    /// The cards above the field are one width, in the middle (iPad).
+    func cardColumn() -> some View { frame(maxWidth: 620).frame(maxWidth: .infinity) }
+}
+
 /// The second way to send while an agent works. It reads the draft itself, so that a letter typed
 /// draws only this anew.
 struct SendWhenDoneButton: View {

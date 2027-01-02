@@ -37,10 +37,11 @@ final class AudioEngine {
             switch self {
             case .microphoneDenied:
                 return "Sheepdog needs the microphone to hear you. Turn it on in Settings ▸ Sheepdog."
-            case let .sessionFailed(m):
-                return "iOS would not start the audio session (\(m))."
-            case let .engineFailed(m):
-                return "The audio engine would not start (\(m))."
+            // The system's own words are for the log, not for a person.
+            case .sessionFailed:
+                return "iOS would not start the audio. Close what else uses it, then try again."
+            case .engineFailed:
+                return "The microphone would not start. Try again."
             case let .format(m):
                 return m
             }
@@ -198,6 +199,7 @@ final class AudioEngine {
             try engine.start()
         } catch {
             input.removeTap(onBus: 0)
+            SheepdogLog.audio.error("audio would not start: \(error.localizedDescription, privacy: .public)")
             throw Failure.engineFailed(error.localizedDescription)
         }
         player.play()
@@ -373,6 +375,7 @@ final class AudioEngine {
             sessionActive = true
         } catch {
             sessionActive = false
+            SheepdogLog.audio.error("audio would not start: \(error.localizedDescription, privacy: .public)")
             throw Failure.sessionFailed(error.localizedDescription)
         }
     }
@@ -826,6 +829,7 @@ final class AudioEngine {
             try engine.start()
         } catch {
             input.removeTap(onBus: 0)
+            SheepdogLog.audio.error("audio would not start: \(error.localizedDescription, privacy: .public)")
             throw Failure.engineFailed(error.localizedDescription)
         }
         player.play()

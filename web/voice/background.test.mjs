@@ -84,7 +84,7 @@ test('the card says which limit, until when, and never that it goes on by itself
   const five = look({ which: 'session', resets_at: day(8, 16, 10).toISOString() });
   assert.deepEqual([five.short, five.title, five.text], ['Limit until ' + time(day(8, 16, 10)), 'Usage limit until ' + time(day(8, 16, 10)), 'The 5-hour limit is used up. pay will not go on by itself.']);
   const monday = day(11, 9), week = look({ which: 'week', resets_at: monday.toISOString() });
-  assert.deepEqual([week.short, week.title], [`Limit until ${name(monday, 'short')} ${time(monday)}`, `Usage limit until ${name(monday, 'long')}, ${time(monday)}`]);
+  assert.deepEqual([week.short, week.title], [`Limit until ${name(monday, 'short')} ${time(monday)}`, `Usage limit until ${name(monday, 'long')},\u00a0${time(monday)}`]);
   assert.doesNotMatch(look({ which: 'week', resets_at: day(15, 15).toISOString() }).title, new RegExp(name(day(15, 15), 'long')), 'a week from now has the same name of the day');
   assert.match(look({ resets_at: monday.toISOString() }).text, /^A limit is used up/);
   assert.deepEqual([look({}).title, look({}).text], ['Usage limit', 'A limit is used up. pay will not go on by itself.'], 'nobody is said to be silent about the time');

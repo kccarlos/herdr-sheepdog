@@ -152,36 +152,40 @@ struct PrivacyView: View {
 
     var body: some View {
         Form {
-            Section {
-                Toggle("Send to AI services", isOn: Binding(
-                    get: { consent.isAllowed },
-                    set: { on in
-                        if on { model.agreeToAIServices() } else { model.withdrawFromAIServices() }
-                    }
-                ))
-                .tint(Color.accentColor)
-                .accessibilityIdentifier("privacy.aiSwitch")
-            } footer: {
-                Text(footer)
-                    .accessibilityIdentifier("privacy.aiFooter")
-            }
-            Section {
-                Text(assistantFacts)
-                    .font(.subheadline)
-                    .accessibilityIdentifier("privacy.assistants")
-            } header: {
-                Text("AI personal assistants")
-            } footer: {
-                Text("The switch above does not affect them. To disconnect one, run sheepdog setup on your computer.")
-            }
-            Section {
-                Link(destination: SetupHelp.privacyURL) {
-                    Label("Privacy policy", systemImage: "hand.raised")
+            Group {
+                Section {
+                    Toggle("Send to AI services", isOn: Binding(
+                        get: { consent.isAllowed },
+                        set: { on in
+                            if on { model.agreeToAIServices() } else { model.withdrawFromAIServices() }
+                        }
+                    ))
+                    .tint(Color.accentColor)
+                    .accessibilityIdentifier("privacy.aiSwitch")
+                } footer: {
+                    Text(footer)
+                        .accessibilityIdentifier("privacy.aiFooter")
                 }
-                .tint(Theme.primaryText)
-                .accessibilityIdentifier("privacy.policy")
+                Section {
+                    Text(assistantFacts)
+                        .font(.subheadline)
+                        .accessibilityIdentifier("privacy.assistants")
+                } header: {
+                    Text("AI personal assistants")
+                } footer: {
+                    Text("The switch above does not affect them. To disconnect one, run sheepdog setup on your computer.")
+                }
+                Section {
+                    Link(destination: SetupHelp.privacyURL) {
+                        Label("Privacy policy", systemImage: "hand.raised")
+                    }
+                    .tint(Theme.primaryText)
+                    .accessibilityIdentifier("privacy.policy")
+                }
             }
+            .listRowBackground(Theme.card)
         }
+        .onPaper()
         .navigationTitle("Privacy")
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("privacy.list")

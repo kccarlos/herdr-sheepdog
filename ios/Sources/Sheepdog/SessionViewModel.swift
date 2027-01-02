@@ -2996,10 +2996,10 @@ extension SessionViewModel.Banner {
                 hint: nil,
                 retryTitle: nil
             )
-        case let .audioResumeFailed(message):
+        case .audioResumeFailed:
             self.init(
                 tone: .warning,
-                message: "iOS would not give the audio back (\(message)).",
+                message: "iOS would not give the audio back.",
                 hint: "Finish the call or whatever is using audio, then tap the orb again.",
                 retryTitle: nil
             )

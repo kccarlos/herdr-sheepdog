@@ -11,17 +11,21 @@ struct LanguagesView: View {
 
     var body: some View {
         List {
-            if let settings = model.settingsModel.daemonSettings {
-                chosenSection(settings)
-                otherSection(settings)
-            } else {
-                Section {
-                    Text(model.settingsModel.settingsError ?? "Connect to the daemon to choose your languages.")
-                        .foregroundStyle(.secondary)
-                        .accessibilityIdentifier("languages.unavailable")
+            Group {
+                if let settings = model.settingsModel.daemonSettings {
+                    chosenSection(settings)
+                    otherSection(settings)
+                } else {
+                    Section {
+                        Text(model.settingsModel.settingsError ?? "Connect to the daemon to choose your languages.")
+                            .foregroundStyle(.secondary)
+                            .accessibilityIdentifier("languages.unavailable")
+                    }
                 }
             }
+            .listRowBackground(Theme.card)
         }
+        .onPaper()
         .navigationTitle("Languages")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

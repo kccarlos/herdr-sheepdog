@@ -11,9 +11,13 @@ struct ModelsView: View {
 
     var body: some View {
         Form {
-            voiceSection
-            brainSection
+            Group {
+                voiceSection
+                brainSection
+            }
+            .listRowBackground(Theme.card)
         }
+        .onPaper()
         .navigationTitle("Models")
         .navigationBarTitleDisplayMode(.inline)
         .task {
@@ -61,7 +65,7 @@ struct ModelsView: View {
                             if option.id == list.provider {
                                 Image(systemName: "checkmark")
                                     .font(.body.weight(.semibold))
-                                    .foregroundStyle(Color.accentColor)
+                                    .foregroundStyle(Theme.ink)
                             }
                         }
                         .frame(minHeight: 44)
