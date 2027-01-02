@@ -292,5 +292,21 @@
       }
     ],
     "words": "New header ended"
+  },
+  {
+    "name": "the owner wrote to a thread that had ended",
+    "events": [
+      {
+        "n": 1,
+        "at": "2027-01-02T11:20:00Z",
+        "kind": "reopened",
+        "run": "t3",
+        "say": "You wrote to New header.",
+        "text": "The menu covers the logo on a small phone. Please look again.",
+        "by": "owner",
+        "device": "iPhone"
+      }
+    ],
+    "words": "You wrote to New header"
   }
 ]

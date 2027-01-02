@@ -529,6 +529,9 @@ func (h projectHost) Reopen(ctx context.Context, r projects.Run) (projects.Start
 	return h.started(ctx, res, err)
 }
 
+// Place implements projects.Host. A stub: nothing is known of any folder yet.
+func (h projectHost) Place(context.Context, projects.Run) error { return nil }
+
 // started waits until the table has the new agent, so that Agent knows it when
 // the engine asks next.
 func (h projectHost) started(ctx context.Context, res NewAgentResult, err error) (projects.Started, error) {

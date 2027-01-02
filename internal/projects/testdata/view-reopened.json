@@ -1,0 +1,410 @@
+{
+  "id": "p3k9",
+  "name": "Garden site",
+  "folder": "/Users/me/garden",
+  "archived": false,
+  "lead": {
+    "run": "l2",
+    "pane_id": "w3:p6",
+    "kind": "claude",
+    "state": "idle",
+    "number": 2
+  },
+  "hold": "",
+  "line": "2 working",
+  "line_kind": "working",
+  "group": "working",
+  "needs_you": 0,
+  "question_ids": [],
+  "threads": {
+    "working": 2,
+    "waiting": 0,
+    "returned": 0
+  },
+  "results": 5,
+  "left_out": 2,
+  "last_at": "2027-01-02T11:31:00Z",
+  "say": "Theme is in.",
+  "goal": "Move the garden site to the new theme and check every page.",
+  "at_once": 3,
+  "limits": {
+    "at_once_max": 5,
+    "per_day": 12,
+    "today": 5
+  },
+  "state_note": {
+    "at": "2027-01-02T10:39:00Z",
+    "text": "Theme is in. Three pages left."
+  },
+  "runs": [
+    {
+      "id": "t1",
+      "title": "Build the new theme",
+      "kind": "claude",
+      "pane_id": "w5:p1",
+      "status": "closed",
+      "write": true,
+      "branch": "sheepdog/p3k9/t1",
+      "brief": "Move the two page templates to the new theme.",
+      "points": [],
+      "files": [
+        "theme",
+        "layouts/page.html"
+      ],
+      "steps": [
+        {
+          "text": "Templates",
+          "done": true
+        },
+        {
+          "text": "Colours",
+          "done": true
+        }
+      ],
+      "done": 2,
+      "of": 2,
+      "now": "",
+      "question_id": "",
+      "why": "",
+      "started": "2027-01-02T09:05:00Z",
+      "ended": "2027-01-02T11:31:00Z",
+      "result": {
+        "at": "2027-01-02T09:50:00Z",
+        "text": "Both page templates use the new theme.",
+        "points": [],
+        "paths": [],
+        "links": [],
+        "not_done": [],
+        "question": "",
+        "facts": {
+          "paths": [],
+          "git": null
+        }
+      },
+      "checked": {
+        "at": "2027-01-02T09:55:00Z",
+        "by": "l1",
+        "text": "Opened both pages."
+      },
+      "say": {
+        "can": true
+      },
+      "said": {
+        "id": "5f0c1d3e-7a52-4c1b-9d41-0c8e7b2a6f01",
+        "n": 1,
+        "at": "2027-01-02T11:12:00Z",
+        "text": "The dark page has a white border. Please look again.",
+        "device": "iPhone",
+        "state": "sent"
+      },
+      "earlier": true
+    },
+    {
+      "id": "t2",
+      "title": "Check the links",
+      "kind": "claude",
+      "pane_id": "w3:p4",
+      "status": "working",
+      "write": false,
+      "branch": "",
+      "brief": "Check every link on the built pages.",
+      "points": [
+        "Report dead links only"
+      ],
+      "files": [],
+      "steps": [],
+      "done": 0,
+      "of": 0,
+      "now": "",
+      "question_id": "",
+      "why": "",
+      "started": "2027-01-02T10:00:00Z",
+      "ended": null,
+      "result": {
+        "at": "2027-01-02T10:20:00Z",
+        "text": "Two dead links.",
+        "points": [
+          "about.html: old shop",
+          "contact.html: old map"
+        ],
+        "paths": [
+          "reports/links.md",
+          "reports/links.csv"
+        ],
+        "links": [],
+        "not_done": [
+          "The blog"
+        ],
+        "question": "Shall I remove them?",
+        "facts": {
+          "paths": [
+            {
+              "path": "reports/links.md",
+              "found": true
+            },
+            {
+              "path": "reports/links.csv",
+              "found": false
+            }
+          ],
+          "git": null
+        }
+      },
+      "checked": null,
+      "said": {
+        "id": "5f0c1d3e-7a52-4c1b-9d41-0c8e7b2a6f02",
+        "n": 2,
+        "at": "2027-01-02T11:20:00Z",
+        "text": "Take the two dead links out.\nLeave the old shop on the About page.",
+        "device": "iPhone",
+        "state": "sent"
+      },
+      "earlier": true
+    },
+    {
+      "id": "t3",
+      "title": "New header",
+      "kind": "claude",
+      "pane_id": "",
+      "status": "starting",
+      "write": true,
+      "branch": "sheepdog/p3k9/t3",
+      "brief": "Put the logo and the menu into one header.",
+      "points": [],
+      "files": [
+        "layouts/header.html"
+      ],
+      "steps": [],
+      "done": 0,
+      "of": 0,
+      "now": "",
+      "question_id": "",
+      "why": "",
+      "started": "2027-01-02T10:02:00Z",
+      "ended": null,
+      "result": {
+        "at": "2027-01-02T10:47:00Z",
+        "text": "The menu, the photo slider and the phone layout are in.",
+        "points": [],
+        "paths": [],
+        "links": [],
+        "not_done": [
+          "Print styles."
+        ],
+        "question": "",
+        "facts": {
+          "paths": [],
+          "git": null
+        }
+      },
+      "checked": {
+        "at": "2027-01-02T10:55:00Z",
+        "by": "l2",
+        "text": "Opened all 11 pages at phone width."
+      },
+      "said": {
+        "id": "5f0c1d3e-7a52-4c1b-9d41-0c8e7b2a6f05",
+        "n": 5,
+        "at": "2027-01-02T11:33:00Z",
+        "text": "The menu covers the logo on a small phone. Please look again.",
+        "device": "iPhone",
+        "state": "waits"
+      }
+    },
+    {
+      "id": "t4",
+      "title": "Check the pictures",
+      "kind": "claude",
+      "pane_id": "w3:p7",
+      "status": "silent",
+      "write": false,
+      "branch": "",
+      "brief": "Find pictures larger than one megabyte.",
+      "points": [],
+      "files": [],
+      "steps": [],
+      "done": 0,
+      "of": 0,
+      "now": "",
+      "question_id": "",
+      "why": "",
+      "started": "2027-01-02T10:41:00Z",
+      "ended": null,
+      "result": {
+        "at": "2027-01-02T10:58:00Z",
+        "text": "Four pictures are larger than one megabyte.",
+        "points": [],
+        "paths": [],
+        "links": [],
+        "not_done": [],
+        "question": "",
+        "facts": {
+          "paths": [],
+          "git": null
+        }
+      },
+      "checked": null,
+      "say": {
+        "can": true
+      },
+      "said": {
+        "id": "5f0c1d3e-7a52-4c1b-9d41-0c8e7b2a6f03",
+        "n": 3,
+        "at": "2027-01-02T11:21:00Z",
+        "text": "Make the four small ones too.",
+        "device": "iPhone",
+        "state": "unsure"
+      },
+      "earlier": true
+    },
+    {
+      "id": "t5",
+      "title": "Try the contact form",
+      "kind": "codex",
+      "pane_id": "w3:p8",
+      "status": "closed",
+      "write": false,
+      "branch": "",
+      "brief": "Send the contact form once and say what happens.",
+      "points": [],
+      "files": [],
+      "steps": [],
+      "done": 0,
+      "of": 0,
+      "now": "",
+      "question_id": "",
+      "why": "",
+      "started": "2027-01-02T10:41:30Z",
+      "ended": "2027-01-02T11:05:00Z",
+      "result": {
+        "at": "2027-01-02T11:02:00Z",
+        "text": "The form sends its message.",
+        "points": [],
+        "paths": [],
+        "links": [],
+        "not_done": [],
+        "question": "",
+        "facts": {
+          "paths": [],
+          "git": null
+        }
+      },
+      "checked": {
+        "at": "2027-01-02T11:04:00Z",
+        "by": "l2",
+        "text": "Sent one test message."
+      },
+      "ended_by": "lead",
+      "say": {
+        "can": true
+      },
+      "said": {
+        "id": "5f0c1d3e-7a52-4c1b-9d41-0c8e7b2a6f04",
+        "n": 4,
+        "at": "2027-01-02T11:30:00Z",
+        "text": "Try it once more from a phone.",
+        "device": "iPhone",
+        "state": "failed",
+        "code": "not_kind",
+        "why": "Codex is not installed on this computer."
+      }
+    }
+  ],
+  "decisions": [],
+  "notes": [
+    {
+      "n": 1,
+      "at": "2027-01-02T10:01:00Z",
+      "by": "l1",
+      "text": "Pages are built with make site.",
+      "pinned": false
+    },
+    {
+      "n": 2,
+      "at": "2027-01-02T10:42:00Z",
+      "by": "owner",
+      "text": "The old site stays up.",
+      "pinned": true
+    }
+  ],
+  "events": [
+    {
+      "n": 1,
+      "at": "2027-01-02T09:00:00Z",
+      "kind": "lead",
+      "run": "l1",
+      "say": "The lead started."
+    },
+    {
+      "n": 2,
+      "at": "2027-01-02T10:40:00Z",
+      "kind": "lead",
+      "run": "l2",
+      "say": "New lead from here."
+    },
+    {
+      "n": 40,
+      "at": "2027-01-02T11:12:00Z",
+      "kind": "reopened",
+      "run": "t1",
+      "say": "You wrote to Build the new theme.",
+      "text": "The dark page has a white border. Please look again.",
+      "by": "owner",
+      "device": "iPhone"
+    },
+    {
+      "n": 41,
+      "at": "2027-01-02T11:20:00Z",
+      "kind": "reopened",
+      "run": "t2",
+      "say": "You wrote to Check the links.",
+      "text": "Take the two dead links out.\nLeave the old shop on the About page.",
+      "by": "owner",
+      "device": "iPhone"
+    },
+    {
+      "n": 42,
+      "at": "2027-01-02T11:21:00Z",
+      "kind": "reopened",
+      "run": "t4",
+      "say": "You wrote to Check the pictures.",
+      "text": "Make the four small ones too.",
+      "by": "owner",
+      "device": "iPhone"
+    },
+    {
+      "n": 43,
+      "at": "2027-01-02T11:28:00Z",
+      "kind": "silent",
+      "run": "t4",
+      "say": "Check the pictures ended its turn without a result."
+    },
+    {
+      "n": 44,
+      "at": "2027-01-02T11:31:00Z",
+      "kind": "closed",
+      "run": "t1",
+      "say": "Build the new theme was closed.",
+      "by": "t1"
+    }
+  ],
+  "waiting": {
+    "reports": 0,
+    "why": ""
+  },
+  "leads": [
+    {
+      "run": "l1",
+      "number": 1,
+      "started": "2027-01-02T09:00:00Z",
+      "ended": "2027-01-02T10:40:00Z"
+    },
+    {
+      "run": "l2",
+      "number": 2,
+      "started": "2027-01-02T10:40:00Z",
+      "ended": null
+    }
+  ],
+  "suggestions": []
+}

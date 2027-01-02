@@ -180,6 +180,130 @@
         "error": "This is from an older card.",
         "fix": "Ask for it again."
       }
+    },
+    {
+      "status": 409,
+      "body": {
+        "code": "held",
+        "error": "Continue first."
+      }
+    },
+    {
+      "status": 409,
+      "body": {
+        "code": "limit_at_once",
+        "error": "3 threads are open, the most for this project.",
+        "fix": "Wait for one to return, or stop one."
+      }
+    },
+    {
+      "status": 409,
+      "body": {
+        "code": "limit_computer",
+        "error": "8 threads are open on this computer, the most for all projects.",
+        "fix": "Wait for one to return, or stop one."
+      }
+    },
+    {
+      "status": 409,
+      "body": {
+        "code": "same_files",
+        "error": "Old links works on the same files.",
+        "fix": "Wait for it, or stop it."
+      }
+    },
+    {
+      "status": 409,
+      "body": {
+        "code": "quota",
+        "error": "Less than 10 % of the Claude Code subscription is left."
+      }
+    },
+    {
+      "status": 409,
+      "body": {
+        "code": "folder",
+        "error": "Its copy of the folder is gone.",
+        "fix": "Ask the lead for a new thread."
+      }
+    },
+    {
+      "status": 409,
+      "body": {
+        "code": "folder",
+        "error": "Its folder is gone.",
+        "fix": "Ask the lead for a new thread."
+      }
+    },
+    {
+      "status": 409,
+      "body": {
+        "code": "folder",
+        "error": "Its copy is on another branch now.",
+        "fix": "Ask the lead for a new thread."
+      }
+    },
+    {
+      "status": 502,
+      "body": {
+        "code": "start_failed",
+        "error": "Its conversation was not kept.",
+        "fix": "Ask the lead for a new thread."
+      }
+    },
+    {
+      "status": 409,
+      "body": {
+        "code": "lead_gone",
+        "error": "The lead is not running. Open it again first."
+      }
+    },
+    {
+      "status": 409,
+      "body": {
+        "code": "lead_busy",
+        "error": "The lead is starting. Try again in a moment."
+      }
+    },
+    {
+      "status": 409,
+      "body": {
+        "code": "thread_open",
+        "error": "New header works already.",
+        "fix": "Write to it in its chat."
+      }
+    },
+    {
+      "status": 400,
+      "body": {
+        "code": "bad_input",
+        "error": "A message needs words.",
+        "fix": "Write something first."
+      }
+    },
+    {
+      "status": 400,
+      "body": {
+        "code": "bad_input",
+        "error": "A message has at most 2000 characters, this one has 2001.",
+        "fix": "Make it shorter."
+      }
+    },
+    {
+      "status": 400,
+      "body": {
+        "code": "bad_input",
+        "error": "The message has no id.",
+        "fix": "Send it again."
+      }
+    },
+    {
+      "status": 400,
+      "body": {
+        "code": "bad_input",
+        "error": "This message was sent with other words.",
+        "fix": "Send it again as a new message."
+      }
     }
   ],
   "command": [

@@ -39,11 +39,15 @@ type fakeHost struct {
 	notices []Notice
 	starts  []StartSpec
 	reopens []Run
+	places  int
 	windows []cli.UsageWindow
 
-	late        int // looks until a held message that was typed is noted
+	newSession  bool // a thread that is opened again begins another session
+	late        int  // looks until a held message that was typed is noted
 	onReady     func()
 	onStart     func(StartSpec) error
+	onReopen    func(Run) error
+	onPlace     func(Run) error
 	onDeliver   func(Run, string) error // nil: it goes
 	onInterrupt func(pane string) bool  // nil: every turn ends
 	chats       map[string][]workerlog.ChatItem
@@ -139,8 +143,29 @@ func (h *fakeHost) Close(_ context.Context, r Run) error {
 }
 
 func (h *fakeHost) Reopen(_ context.Context, r Run) (Started, error) {
+	h.mu.Lock()
 	h.reopens = append(h.reopens, r)
-	return h.Start(context.Background(), StartSpec{Kind: r.Kind, Folder: r.Cwd})
+	h.mu.Unlock()
+	if h.onReopen != nil {
+		if err := h.onReopen(r); err != nil {
+			return Started{}, err
+		}
+	}
+	got, err := h.Start(context.Background(), StartSpec{Kind: r.Kind, Folder: r.Cwd})
+	if r.Role == RoleThread && !h.newSession { // the program goes on in the same conversation
+		h.set(got.Pane, func(a *AgentNow) { a.Session = r.Session })
+	}
+	return got, err
+}
+
+func (h *fakeHost) Place(_ context.Context, r Run) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.places++
+	if h.onPlace == nil {
+		return nil
+	}
+	return h.onPlace(r)
 }
 
 func (h *fakeHost) Hold(_ context.Context, pane, text string) (string, error) {

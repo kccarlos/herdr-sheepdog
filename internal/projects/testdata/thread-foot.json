@@ -1,0 +1,903 @@
+[
+  {
+    "name": "returned and checked",
+    "run": {
+      "id": "t3",
+      "title": "New header",
+      "kind": "claude",
+      "pane_id": "w6:p1",
+      "status": "returned",
+      "write": true,
+      "branch": "sheepdog/p3k9/t3",
+      "brief": "Put the logo and the menu into one header.",
+      "points": [],
+      "files": [
+        "layouts/header.html"
+      ],
+      "steps": [],
+      "done": 0,
+      "of": 0,
+      "now": "",
+      "question_id": "",
+      "why": "",
+      "started": "2027-01-02T10:02:00Z",
+      "ended": null,
+      "result": {
+        "at": "2027-01-02T10:47:00Z",
+        "text": "The menu, the photo slider and the phone layout are in.",
+        "points": [],
+        "paths": [],
+        "links": [],
+        "not_done": [],
+        "question": "",
+        "facts": {
+          "paths": [],
+          "git": null
+        }
+      },
+      "checked": {
+        "at": "2027-01-02T10:55:00Z",
+        "by": "l2",
+        "text": "Opened all 11 pages at phone width."
+      },
+      "say": {
+        "can": true
+      }
+    },
+    "line": "Done.",
+    "field": true,
+    "send": true
+  },
+  {
+    "name": "closed after a checked result",
+    "run": {
+      "id": "t3",
+      "title": "New header",
+      "kind": "claude",
+      "pane_id": "w6:p1",
+      "status": "closed",
+      "write": true,
+      "branch": "sheepdog/p3k9/t3",
+      "brief": "Put the logo and the menu into one header.",
+      "points": [],
+      "files": [
+        "layouts/header.html"
+      ],
+      "steps": [],
+      "done": 0,
+      "of": 0,
+      "now": "",
+      "question_id": "",
+      "why": "",
+      "started": "2027-01-02T10:02:00Z",
+      "ended": "2027-01-02T11:05:00Z",
+      "result": {
+        "at": "2027-01-02T10:47:00Z",
+        "text": "The menu, the photo slider and the phone layout are in.",
+        "points": [],
+        "paths": [],
+        "links": [],
+        "not_done": [],
+        "question": "",
+        "facts": {
+          "paths": [],
+          "git": null
+        }
+      },
+      "checked": {
+        "at": "2027-01-02T10:55:00Z",
+        "by": "l2",
+        "text": "Opened all 11 pages at phone width."
+      },
+      "ended_by": "lead",
+      "say": {
+        "can": true
+      }
+    },
+    "line": "Done.",
+    "field": true,
+    "send": true
+  },
+  {
+    "name": "returned, and the lead has not looked",
+    "run": {
+      "id": "t3",
+      "title": "New header",
+      "kind": "claude",
+      "pane_id": "w6:p1",
+      "status": "returned",
+      "write": true,
+      "branch": "sheepdog/p3k9/t3",
+      "brief": "Put the logo and the menu into one header.",
+      "points": [],
+      "files": [
+        "layouts/header.html"
+      ],
+      "steps": [],
+      "done": 0,
+      "of": 0,
+      "now": "",
+      "question_id": "",
+      "why": "",
+      "started": "2027-01-02T10:02:00Z",
+      "ended": null,
+      "result": {
+        "at": "2027-01-02T10:47:00Z",
+        "text": "The menu, the photo slider and the phone layout are in.",
+        "points": [],
+        "paths": [],
+        "links": [],
+        "not_done": [],
+        "question": "",
+        "facts": {
+          "paths": [],
+          "git": null
+        }
+      },
+      "checked": null,
+      "say": {
+        "can": true
+      }
+    },
+    "line": "Returned, not checked yet.",
+    "field": true,
+    "send": true
+  },
+  {
+    "name": "stopped by the owner",
+    "run": {
+      "id": "t3",
+      "title": "New header",
+      "kind": "claude",
+      "pane_id": "w6:p1",
+      "status": "stopped",
+      "write": true,
+      "branch": "sheepdog/p3k9/t3",
+      "brief": "Put the logo and the menu into one header.",
+      "points": [],
+      "files": [
+        "layouts/header.html"
+      ],
+      "steps": [],
+      "done": 0,
+      "of": 0,
+      "now": "",
+      "question_id": "",
+      "why": "",
+      "started": "2027-01-02T10:02:00Z",
+      "ended": null,
+      "result": null,
+      "checked": null,
+      "ended_by": "owner",
+      "say": {
+        "can": true
+      }
+    },
+    "line": "You stopped it.",
+    "field": true,
+    "send": true
+  },
+  {
+    "name": "closed by the owner with a result from before their words",
+    "run": {
+      "id": "t3",
+      "title": "New header",
+      "kind": "claude",
+      "pane_id": "w6:p1",
+      "status": "closed",
+      "write": true,
+      "branch": "sheepdog/p3k9/t3",
+      "brief": "Put the logo and the menu into one header.",
+      "points": [],
+      "files": [
+        "layouts/header.html"
+      ],
+      "steps": [],
+      "done": 0,
+      "of": 0,
+      "now": "",
+      "question_id": "",
+      "why": "",
+      "started": "2027-01-02T10:02:00Z",
+      "ended": "2027-01-02T11:05:00Z",
+      "result": {
+        "at": "2027-01-02T10:47:00Z",
+        "text": "The menu, the photo slider and the phone layout are in.",
+        "points": [],
+        "paths": [],
+        "links": [],
+        "not_done": [],
+        "question": "",
+        "facts": {
+          "paths": [],
+          "git": null
+        }
+      },
+      "checked": {
+        "at": "2027-01-02T10:55:00Z",
+        "by": "l2",
+        "text": "Opened all 11 pages at phone width."
+      },
+      "ended_by": "owner",
+      "say": {
+        "can": true
+      },
+      "said": {
+        "id": "5f0c1d3e-7a52-4c1b-9d41-0c8e7b2a6f01",
+        "n": 1,
+        "at": "2027-01-02T11:20:00Z",
+        "text": "The menu covers the logo on a small phone. Please look again.",
+        "device": "iPhone",
+        "state": "sent"
+      },
+      "earlier": true
+    },
+    "line": "You stopped it.",
+    "field": true,
+    "send": true
+  },
+  {
+    "name": "stopped by the lead",
+    "run": {
+      "id": "t3",
+      "title": "New header",
+      "kind": "claude",
+      "pane_id": "w6:p1",
+      "status": "stopped",
+      "write": true,
+      "branch": "sheepdog/p3k9/t3",
+      "brief": "Put the logo and the menu into one header.",
+      "points": [],
+      "files": [
+        "layouts/header.html"
+      ],
+      "steps": [],
+      "done": 0,
+      "of": 0,
+      "now": "",
+      "question_id": "",
+      "why": "",
+      "started": "2027-01-02T10:02:00Z",
+      "ended": null,
+      "result": null,
+      "checked": null,
+      "ended_by": "lead",
+      "say": {
+        "can": true
+      }
+    },
+    "line": "The lead stopped it.",
+    "field": true,
+    "send": true
+  },
+  {
+    "name": "quiet",
+    "run": {
+      "id": "t3",
+      "title": "New header",
+      "kind": "claude",
+      "pane_id": "w6:p1",
+      "status": "silent",
+      "write": true,
+      "branch": "sheepdog/p3k9/t3",
+      "brief": "Put the logo and the menu into one header.",
+      "points": [],
+      "files": [
+        "layouts/header.html"
+      ],
+      "steps": [],
+      "done": 0,
+      "of": 0,
+      "now": "",
+      "question_id": "",
+      "why": "",
+      "started": "2027-01-02T10:02:00Z",
+      "ended": null,
+      "result": null,
+      "checked": null,
+      "say": {
+        "can": true
+      }
+    },
+    "line": "No result.",
+    "field": true,
+    "send": true
+  },
+  {
+    "name": "closed by itself",
+    "run": {
+      "id": "t3",
+      "title": "New header",
+      "kind": "claude",
+      "pane_id": "w6:p1",
+      "status": "closed",
+      "write": true,
+      "branch": "sheepdog/p3k9/t3",
+      "brief": "Put the logo and the menu into one header.",
+      "points": [],
+      "files": [
+        "layouts/header.html"
+      ],
+      "steps": [],
+      "done": 0,
+      "of": 0,
+      "now": "",
+      "question_id": "",
+      "why": "",
+      "started": "2027-01-02T10:02:00Z",
+      "ended": "2027-01-02T11:05:00Z",
+      "result": null,
+      "checked": null,
+      "say": {
+        "can": true
+      }
+    },
+    "line": "No result.",
+    "field": true,
+    "send": true
+  },
+  {
+    "name": "closed by itself with a checked result from before the words",
+    "run": {
+      "id": "t3",
+      "title": "New header",
+      "kind": "claude",
+      "pane_id": "w6:p1",
+      "status": "closed",
+      "write": true,
+      "branch": "sheepdog/p3k9/t3",
+      "brief": "Put the logo and the menu into one header.",
+      "points": [],
+      "files": [
+        "layouts/header.html"
+      ],
+      "steps": [],
+      "done": 0,
+      "of": 0,
+      "now": "",
+      "question_id": "",
+      "why": "",
+      "started": "2027-01-02T10:02:00Z",
+      "ended": "2027-01-02T11:05:00Z",
+      "result": {
+        "at": "2027-01-02T10:47:00Z",
+        "text": "The menu, the photo slider and the phone layout are in.",
+        "points": [],
+        "paths": [],
+        "links": [],
+        "not_done": [],
+        "question": "",
+        "facts": {
+          "paths": [],
+          "git": null
+        }
+      },
+      "checked": {
+        "at": "2027-01-02T10:55:00Z",
+        "by": "l2",
+        "text": "Opened all 11 pages at phone width."
+      },
+      "say": {
+        "can": true
+      },
+      "said": {
+        "id": "5f0c1d3e-7a52-4c1b-9d41-0c8e7b2a6f01",
+        "n": 1,
+        "at": "2027-01-02T11:20:00Z",
+        "text": "The menu covers the logo on a small phone. Please look again.",
+        "device": "iPhone",
+        "state": "sent"
+      },
+      "earlier": true
+    },
+    "line": "No result.",
+    "field": true,
+    "send": true
+  },
+  {
+    "name": "failed",
+    "run": {
+      "id": "t3",
+      "title": "New header",
+      "kind": "claude",
+      "pane_id": "w6:p1",
+      "status": "failed",
+      "write": true,
+      "branch": "sheepdog/p3k9/t3",
+      "brief": "Put the logo and the menu into one header.",
+      "points": [],
+      "files": [
+        "layouts/header.html"
+      ],
+      "steps": [],
+      "done": 0,
+      "of": 0,
+      "now": "",
+      "question_id": "",
+      "why": "Its agent ended.",
+      "started": "2027-01-02T10:02:00Z",
+      "ended": null,
+      "result": null,
+      "checked": null,
+      "say": {
+        "can": true
+      }
+    },
+    "line": "It stopped with an error.",
+    "field": true,
+    "send": true
+  },
+  {
+    "name": "the message did not go",
+    "run": {
+      "id": "t3",
+      "title": "New header",
+      "kind": "claude",
+      "pane_id": "w6:p1",
+      "status": "closed",
+      "write": true,
+      "branch": "sheepdog/p3k9/t3",
+      "brief": "Put the logo and the menu into one header.",
+      "points": [],
+      "files": [
+        "layouts/header.html"
+      ],
+      "steps": [],
+      "done": 0,
+      "of": 0,
+      "now": "",
+      "question_id": "",
+      "why": "",
+      "started": "2027-01-02T10:02:00Z",
+      "ended": "2027-01-02T11:05:00Z",
+      "result": {
+        "at": "2027-01-02T10:47:00Z",
+        "text": "The menu, the photo slider and the phone layout are in.",
+        "points": [],
+        "paths": [],
+        "links": [],
+        "not_done": [],
+        "question": "",
+        "facts": {
+          "paths": [],
+          "git": null
+        }
+      },
+      "checked": {
+        "at": "2027-01-02T10:55:00Z",
+        "by": "l2",
+        "text": "Opened all 11 pages at phone width."
+      },
+      "say": {
+        "can": true
+      },
+      "said": {
+        "id": "5f0c1d3e-7a52-4c1b-9d41-0c8e7b2a6f01",
+        "n": 1,
+        "at": "2027-01-02T11:20:00Z",
+        "text": "The menu covers the logo on a small phone. Please look again.",
+        "device": "iPhone",
+        "state": "failed",
+        "code": "not_kind",
+        "why": "Codex is not installed on this computer."
+      }
+    },
+    "line": "Not sent: Codex is not installed on this computer.",
+    "red": true,
+    "field": true,
+    "send": true,
+    "back": "The menu covers the logo on a small phone. Please look again."
+  },
+  {
+    "name": "nothing can start now",
+    "hold": "stopped",
+    "run": {
+      "id": "t3",
+      "title": "New header",
+      "kind": "claude",
+      "pane_id": "w6:p1",
+      "status": "returned",
+      "write": true,
+      "branch": "sheepdog/p3k9/t3",
+      "brief": "Put the logo and the menu into one header.",
+      "points": [],
+      "files": [
+        "layouts/header.html"
+      ],
+      "steps": [],
+      "done": 0,
+      "of": 0,
+      "now": "",
+      "question_id": "",
+      "why": "",
+      "started": "2027-01-02T10:02:00Z",
+      "ended": null,
+      "result": {
+        "at": "2027-01-02T10:47:00Z",
+        "text": "The menu, the photo slider and the phone layout are in.",
+        "points": [],
+        "paths": [],
+        "links": [],
+        "not_done": [],
+        "question": "",
+        "facts": {
+          "paths": [],
+          "git": null
+        }
+      },
+      "checked": {
+        "at": "2027-01-02T10:55:00Z",
+        "by": "l2",
+        "text": "Opened all 11 pages at phone width."
+      },
+      "say": {
+        "can": true,
+        "blocked": "Continue first."
+      }
+    },
+    "line": "Continue first.",
+    "field": true,
+    "send": false
+  },
+  {
+    "name": "little of the subscription is left",
+    "run": {
+      "id": "t3",
+      "title": "New header",
+      "kind": "claude",
+      "pane_id": "w6:p1",
+      "status": "returned",
+      "write": true,
+      "branch": "sheepdog/p3k9/t3",
+      "brief": "Put the logo and the menu into one header.",
+      "points": [],
+      "files": [
+        "layouts/header.html"
+      ],
+      "steps": [],
+      "done": 0,
+      "of": 0,
+      "now": "",
+      "question_id": "",
+      "why": "",
+      "started": "2027-01-02T10:02:00Z",
+      "ended": null,
+      "result": {
+        "at": "2027-01-02T10:47:00Z",
+        "text": "The menu, the photo slider and the phone layout are in.",
+        "points": [],
+        "paths": [],
+        "links": [],
+        "not_done": [],
+        "question": "",
+        "facts": {
+          "paths": [],
+          "git": null
+        }
+      },
+      "checked": {
+        "at": "2027-01-02T10:55:00Z",
+        "by": "l2",
+        "text": "Opened all 11 pages at phone width."
+      },
+      "say": {
+        "can": true,
+        "blocked": "Less than 10 % of the Claude Code subscription is left."
+      }
+    },
+    "line": "Less than 10 % of the Claude Code subscription is left.",
+    "field": true,
+    "send": false
+  },
+  {
+    "name": "its copy of the folder is gone",
+    "run": {
+      "id": "t3",
+      "title": "New header",
+      "kind": "claude",
+      "pane_id": "w6:p1",
+      "status": "closed",
+      "write": true,
+      "branch": "sheepdog/p3k9/t3",
+      "brief": "Put the logo and the menu into one header.",
+      "points": [],
+      "files": [
+        "layouts/header.html"
+      ],
+      "steps": [],
+      "done": 0,
+      "of": 0,
+      "now": "",
+      "question_id": "",
+      "why": "",
+      "started": "2027-01-02T10:02:00Z",
+      "ended": "2027-01-02T11:05:00Z",
+      "result": null,
+      "checked": null,
+      "ended_by": "lead",
+      "say": {
+        "can": false,
+        "why": "Its copy of the folder is gone. Ask the lead for a new thread."
+      }
+    },
+    "line": "Its copy of the folder is gone. Ask the lead for a new thread.",
+    "field": false,
+    "send": false
+  },
+  {
+    "name": "in an archived project",
+    "run": {
+      "id": "t3",
+      "title": "New header",
+      "kind": "claude",
+      "pane_id": "w6:p1",
+      "status": "closed",
+      "write": true,
+      "branch": "sheepdog/p3k9/t3",
+      "brief": "Put the logo and the menu into one header.",
+      "points": [],
+      "files": [
+        "layouts/header.html"
+      ],
+      "steps": [],
+      "done": 0,
+      "of": 0,
+      "now": "",
+      "question_id": "",
+      "why": "",
+      "started": "2027-01-02T10:02:00Z",
+      "ended": "2027-01-02T11:05:00Z",
+      "result": {
+        "at": "2027-01-02T10:47:00Z",
+        "text": "The menu, the photo slider and the phone layout are in.",
+        "points": [],
+        "paths": [],
+        "links": [],
+        "not_done": [],
+        "question": "",
+        "facts": {
+          "paths": [],
+          "git": null
+        }
+      },
+      "checked": {
+        "at": "2027-01-02T10:55:00Z",
+        "by": "l2",
+        "text": "Opened all 11 pages at phone width."
+      },
+      "say": {
+        "can": false
+      }
+    },
+    "line": "",
+    "field": false,
+    "send": false
+  },
+  {
+    "name": "nobody knows whether the message arrived",
+    "run": {
+      "id": "t3",
+      "title": "New header",
+      "kind": "claude",
+      "pane_id": "w6:p1",
+      "status": "silent",
+      "write": true,
+      "branch": "sheepdog/p3k9/t3",
+      "brief": "Put the logo and the menu into one header.",
+      "points": [],
+      "files": [
+        "layouts/header.html"
+      ],
+      "steps": [],
+      "done": 0,
+      "of": 0,
+      "now": "",
+      "question_id": "",
+      "why": "",
+      "started": "2027-01-02T10:02:00Z",
+      "ended": null,
+      "result": {
+        "at": "2027-01-02T10:47:00Z",
+        "text": "The menu, the photo slider and the phone layout are in.",
+        "points": [],
+        "paths": [],
+        "links": [],
+        "not_done": [],
+        "question": "",
+        "facts": {
+          "paths": [],
+          "git": null
+        }
+      },
+      "checked": {
+        "at": "2027-01-02T10:55:00Z",
+        "by": "l2",
+        "text": "Opened all 11 pages at phone width."
+      },
+      "say": {
+        "can": true
+      },
+      "said": {
+        "id": "5f0c1d3e-7a52-4c1b-9d41-0c8e7b2a6f01",
+        "n": 1,
+        "at": "2027-01-02T11:20:00Z",
+        "text": "The menu covers the logo on a small phone. Please look again.",
+        "device": "iPhone",
+        "state": "unsure"
+      },
+      "earlier": true
+    },
+    "line": "No result.",
+    "field": true,
+    "send": true,
+    "under": "This may have reached it. Look at its chat."
+  },
+  {
+    "name": "the message waits",
+    "run": {
+      "id": "t3",
+      "title": "New header",
+      "kind": "claude",
+      "pane_id": "",
+      "status": "starting",
+      "write": true,
+      "branch": "sheepdog/p3k9/t3",
+      "brief": "Put the logo and the menu into one header.",
+      "points": [],
+      "files": [
+        "layouts/header.html"
+      ],
+      "steps": [],
+      "done": 0,
+      "of": 0,
+      "now": "",
+      "question_id": "",
+      "why": "",
+      "started": "2027-01-02T10:02:00Z",
+      "ended": null,
+      "result": {
+        "at": "2027-01-02T10:47:00Z",
+        "text": "The menu, the photo slider and the phone layout are in.",
+        "points": [],
+        "paths": [],
+        "links": [],
+        "not_done": [],
+        "question": "",
+        "facts": {
+          "paths": [],
+          "git": null
+        }
+      },
+      "checked": {
+        "at": "2027-01-02T10:55:00Z",
+        "by": "l2",
+        "text": "Opened all 11 pages at phone width."
+      },
+      "said": {
+        "id": "5f0c1d3e-7a52-4c1b-9d41-0c8e7b2a6f01",
+        "n": 1,
+        "at": "2027-01-02T11:20:00Z",
+        "text": "The menu covers the logo on a small phone. Please look again.",
+        "device": "iPhone",
+        "state": "waits"
+      }
+    },
+    "state": "Opening it again",
+    "line": "",
+    "field": false,
+    "send": false,
+    "under": "Waits until it is ready"
+  },
+  {
+    "name": "the message waits since a restart",
+    "hold": "restart",
+    "run": {
+      "id": "t3",
+      "title": "New header",
+      "kind": "claude",
+      "pane_id": "w6:p1",
+      "status": "starting",
+      "write": true,
+      "branch": "sheepdog/p3k9/t3",
+      "brief": "Put the logo and the menu into one header.",
+      "points": [],
+      "files": [
+        "layouts/header.html"
+      ],
+      "steps": [],
+      "done": 0,
+      "of": 0,
+      "now": "",
+      "question_id": "",
+      "why": "",
+      "started": "2027-01-02T10:02:00Z",
+      "ended": null,
+      "result": {
+        "at": "2027-01-02T10:47:00Z",
+        "text": "The menu, the photo slider and the phone layout are in.",
+        "points": [],
+        "paths": [],
+        "links": [],
+        "not_done": [],
+        "question": "",
+        "facts": {
+          "paths": [],
+          "git": null
+        }
+      },
+      "checked": {
+        "at": "2027-01-02T10:55:00Z",
+        "by": "l2",
+        "text": "Opened all 11 pages at phone width."
+      },
+      "said": {
+        "id": "5f0c1d3e-7a52-4c1b-9d41-0c8e7b2a6f01",
+        "n": 1,
+        "at": "2027-01-02T11:20:00Z",
+        "text": "The menu covers the logo on a small phone. Please look again.",
+        "device": "iPhone",
+        "state": "waits"
+      }
+    },
+    "state": "Continue first.",
+    "line": "",
+    "field": false,
+    "send": false,
+    "under": "Waits until it is ready"
+  },
+  {
+    "name": "the message went",
+    "run": {
+      "id": "t3",
+      "title": "New header",
+      "kind": "claude",
+      "pane_id": "w6:p1",
+      "status": "working",
+      "write": true,
+      "branch": "sheepdog/p3k9/t3",
+      "brief": "Put the logo and the menu into one header.",
+      "points": [],
+      "files": [
+        "layouts/header.html"
+      ],
+      "steps": [],
+      "done": 0,
+      "of": 0,
+      "now": "",
+      "question_id": "",
+      "why": "",
+      "started": "2027-01-02T10:02:00Z",
+      "ended": null,
+      "result": {
+        "at": "2027-01-02T10:47:00Z",
+        "text": "The menu, the photo slider and the phone layout are in.",
+        "points": [],
+        "paths": [],
+        "links": [],
+        "not_done": [],
+        "question": "",
+        "facts": {
+          "paths": [],
+          "git": null
+        }
+      },
+      "checked": {
+        "at": "2027-01-02T10:55:00Z",
+        "by": "l2",
+        "text": "Opened all 11 pages at phone width."
+      },
+      "said": {
+        "id": "5f0c1d3e-7a52-4c1b-9d41-0c8e7b2a6f01",
+        "n": 1,
+        "at": "2027-01-02T11:20:00Z",
+        "text": "The menu covers the logo on a small phone. Please look again.",
+        "device": "iPhone",
+        "state": "sent"
+      },
+      "earlier": true
+    },
+    "line": "",
+    "field": false,
+    "send": false
+  }
+]

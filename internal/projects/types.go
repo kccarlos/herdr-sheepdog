@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/cli"
+	"github.com/kccarlos/herdr-sheepdog/internal/factory"
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
 	"github.com/kccarlos/herdr-sheepdog/internal/workerlog"
 )
@@ -43,8 +44,16 @@ type Host interface {
 	Interrupt(ctx context.Context, r Run) (stopped bool, err error)
 	// Close ends the agent's process and its terminal, and removes no file.
 	Close(ctx context.Context, r Run) error
-	// Reopen opens r's own session again and returns its new terminal.
+	// Reopen opens r's own session again and returns its new terminal. A thread
+	// opens in r.Cwd and nowhere else, with r.Model and r.Effort; r.Args and
+	// r.Beside are filled for this call. The error is an ErrReopen when there is
+	// something to say about it, and nothing runs then.
 	Reopen(ctx context.Context, r Run) (Started, error)
+	// Place looks whether r's folder is still there and, with r.Branch, still on
+	// that branch. It reads files only and starts no process. The error is
+	// PlaceGone(r) or PlaceOther(). Any other error, and nil, say nothing against
+	// it: what cannot be read is not known, and not another branch.
+	Place(ctx context.Context, r Run) error
 	// Hold keeps the owner's words as the agent's held message, behind what is
 	// held already, and returns the id of the whole. The error is a
 	// *factory.Refusal when a person can do something about it.
@@ -131,6 +140,51 @@ const (
 	WaitUnreachable = "unreachable" // herdr does not answer
 )
 
+// ErrReopen is why Reopen opened nothing. It is returned as a value. Code is
+// CodeFolder, CodeNotKind, CodeThreadOpen or CodeStartFailed.
+type ErrReopen struct {
+	Code string
+	// Why is one sentence for the owner of a thread: "Codex is not installed on
+	// this computer."
+	Why string
+	// Err is the error behind it, whose words the lead's Open again shows; nil:
+	// Why.
+	Err error
+}
+
+func (e ErrReopen) Error() string {
+	if e.Err != nil {
+		return e.Err.Error()
+	}
+	return e.Why
+}
+
+func (e ErrReopen) Unwrap() error { return e.Err }
+
+// The sentences of ErrReopen that name no program, so that both sides say the
+// same. Those of a folder are in PlaceGone and PlaceOther.
+const (
+	SayOtherFolder = "Its conversation belongs to another folder."
+	SayNotKept     = "Its conversation was not kept."
+	SayMayBeOpen   = "Its conversation may be open in another terminal. Write to it there, or close it and try again in five minutes."
+)
+
+const fixNewThread = "Ask the lead for a new thread."
+
+// PlaceGone and PlaceOther are the refusals of Host.Place.
+func PlaceGone(r Run) *factory.Refusal {
+	why := "Its folder is gone."
+	if r.Branch != "" {
+		why = "Its copy of the folder is gone."
+	}
+	return &factory.Refusal{Code: CodeFolder, Why: why, Fix: fixNewThread}
+}
+
+// PlaceOther: the worktree is on another branch than the run's, or on none.
+func PlaceOther() *factory.Refusal {
+	return &factory.Refusal{Code: CodeFolder, Why: "Its copy is on another branch now.", Fix: fixNewThread}
+}
+
 // API is the engine as internal/web and the voice (design 7.7) see it. dev is
 // who acts: the paired device, which web has checked, or DevVoice. An error for a person is a *factory.Refusal with a code of
 // Status; Chat and Picture also pass on the errors of Host.
@@ -194,6 +248,11 @@ const (
 	PhaseStopped  = "stopped"
 	PhaseFailed   = "failed"
 	PhaseClosed   = "closed"
+
+	// PhaseOpening: a thread that ended works again as soon as its agent has
+	// the owner's words. It is only in memory: in the file the thread stays what
+	// it was (Opening), and to a client it is PhaseStarting.
+	PhaseOpening = "opening"
 )
 
 // StatusWaiting is the one RunView.Status that is no phase: a starting or
@@ -241,6 +300,8 @@ const (
 	// neither.
 	EventSuggested = "suggested" // a card was closed
 	EventUnstarted = "unstarted" // a suggested thread did not begin after all
+	// EventReopened: the owner wrote to a thread that had ended.
+	EventReopened = "reopened"
 )
 
 // The types in the event log. None carries words.
@@ -277,24 +338,26 @@ const (
 	CodeRecord          = "record"
 	CodeCardOld         = "card_old" // also for a command
 
-	// Only for a command.
-	CodeBadKey        = "bad_key"
-	CodeWrongRole     = "wrong_role"
+	// For a command, and for words to a thread that ended.
 	CodeHeld          = "held"
 	CodeLimitAtOnce   = "limit_at_once"
 	CodeLimitComputer = "limit_computer"
-	CodeLimitDay      = "limit_day"
-	CodeLimitTell     = "limit_tell"
 	CodeQuota         = "quota"
 	CodeSameFiles     = "same_files"
-	CodeNoFiles       = "no_files"
-	CodeNoWorktree    = "no_worktree"
-	CodeNotReturned   = "not_returned"
-	CodeLimitSuggest  = "limit_suggest"
-	CodeSuggested     = "suggested"     // this work stands in a card already
-	CodeStarted       = "started"       // the suggestion is a thread already
-	CodeNoSuggestion  = "no_suggestion" // no such number
-	CodeNotAnswered   = "not_answered"  // the owner's words did not begin this turn
+
+	// Only for a command.
+	CodeBadKey       = "bad_key"
+	CodeWrongRole    = "wrong_role"
+	CodeLimitDay     = "limit_day"
+	CodeLimitTell    = "limit_tell"
+	CodeNoFiles      = "no_files"
+	CodeNoWorktree   = "no_worktree"
+	CodeNotReturned  = "not_returned"
+	CodeLimitSuggest = "limit_suggest"
+	CodeSuggested    = "suggested"     // this work stands in a card already
+	CodeStarted      = "started"       // the suggestion is a thread already
+	CodeNoSuggestion = "no_suggestion" // no such number
+	CodeNotAnswered  = "not_answered"  // the owner's words did not begin this turn
 )
 
 // Status is the HTTP status of each refusal of an owner's route. A command
@@ -324,6 +387,11 @@ var Status = map[string]int{
 	CodeUnreachable:     http.StatusServiceUnavailable,
 	CodeRecord:          http.StatusInternalServerError,
 	CodeCardOld:         http.StatusConflict,
+	CodeHeld:            http.StatusConflict,
+	CodeLimitAtOnce:     http.StatusConflict,
+	CodeLimitComputer:   http.StatusConflict,
+	CodeQuota:           http.StatusConflict,
+	CodeSameFiles:       http.StatusConflict,
 }
 
 // What the record keeps (design 4). Lengths are in characters.
@@ -346,6 +414,7 @@ const (
 	MaxReplies    = 20
 	MaxSteps      = 12
 	MaxStepText   = 80
+	MaxSaid       = 20 // messages of the owner to one thread
 )
 
 // What a command may carry (design 6.2). Lengths are in characters.
@@ -404,6 +473,18 @@ const (
 	RestWait  = 2 * time.Minute  // at rest without a report, before the reminder and after it
 	WakeDelay = 20 * time.Second // of the oldest item
 	FactWait  = 2 * time.Second  // for each fact
+)
+
+// A look at the folder of a thread that ended (Host.Place).
+const (
+	PlaceKept = 10 * time.Second
+	PlaceWait = 200 * time.Millisecond // for all of one View
+)
+
+// What the lead is told of the owner's words to a thread.
+const (
+	SaidNotes     = 5   // in one text
+	SaidNoteChars = 300 // of each
 )
 
 // The mailbox of Codex (design 8.5).
@@ -491,6 +572,7 @@ type Last struct {
 	// Card and Suggestion number those of the whole project.
 	Card       int64 `json:"card,omitempty"`
 	Suggestion int64 `json:"suggestion,omitempty"`
+	Said       int64 `json:"said,omitempty"` // ThreadWords.N
 }
 
 // Words are what the owner says to the lead. Heard is what speech recognition
@@ -573,12 +655,61 @@ type Run struct {
 	// of the two did, or it is not known.
 	EndedBy string `json:"ended_by,omitempty"`
 
+	// Said are the owner's messages to this thread, the last MaxSaid.
+	Said []ThreadWords `json:"said,omitempty"`
+	// Opening is there only while the phase is PhaseOpening.
+	Opening *Opening `json:"opening,omitempty"`
+
 	// Suggest: this lead was told how to suggest threads.
 	Suggest bool `json:"suggest,omitempty"`
 
-	// Args are the StartSpec.Args for Host.Reopen. The engine fills them for
-	// that call only; they are not in the record.
-	Args []string `json:"-"`
+	// Args and Beside are those of StartSpec for Host.Reopen. The engine fills
+	// them for that call only; they are not in the record.
+	Args   []string `json:"-"`
+	Beside string   `json:"-"`
+}
+
+// ThreadWords is a message of the owner to a thread that had ended.
+type ThreadWords struct {
+	ID     string    `json:"id"` // made by the client, the same for a repeat
+	N      int64     `json:"n"`
+	At     time.Time `json:"at"`
+	Text   string    `json:"text"`
+	Device string    `json:"device,omitempty"` // its name then
+	// State is WordsWaits exactly while the phase is PhaseOpening, or while
+	// Delivery is being typed.
+	State string `json:"state"`
+	// Code and Why are of WordsFailed. Code is left out when no refusal is
+	// behind it: a stop, or the end of the daemon.
+	Code     string `json:"code,omitempty"`
+	Why      string `json:"why,omitempty"`
+	Delivery int64  `json:"delivery,omitempty"`
+	Told     bool   `json:"told,omitempty"` // the lead knows
+}
+
+// The states of ThreadWords.
+const (
+	WordsWaits  = "waits"
+	WordsSent   = "sent"
+	WordsUnsure = "unsure" // they may have been typed, and never are again
+	WordsFailed = "failed" // nothing was typed
+)
+
+// Opening is the other half of a thread that is being opened. In memory it has
+// what the thread was; in the file the two halves are exchanged, so that an
+// older daemon finds the thread as it was before the message.
+type Opening struct {
+	Phase     string     `json:"phase"`
+	Why       string     `json:"why,omitempty"`
+	EndedBy   string     `json:"ended_by,omitempty"`
+	Ended     *time.Time `json:"ended,omitempty"`
+	Nudged    bool       `json:"nudged,omitempty"`
+	Pane      string     `json:"pane"`
+	FirstSeen time.Time  `json:"first_seen,omitzero"`
+	// Fresh: this message opened a terminal. Session is the conversation it
+	// opened, which the thread has again when the message does not go.
+	Fresh   bool   `json:"fresh,omitempty"`
+	Session string `json:"session,omitempty"`
 }
 
 // Brief is a thread's task.
@@ -604,6 +735,8 @@ type Result struct {
 	NotDone  []string  `json:"not_done"`
 	Question string    `json:"question"`
 	Facts    Facts     `json:"facts"`
+	// After is the N of the last ThreadWords that went before it came.
+	After int64 `json:"after,omitempty"`
 }
 
 // Facts are what code found when the result came in (design 6.4). What could
@@ -740,7 +873,7 @@ type Event struct {
 	Say  string    `json:"say"`
 	// Count is the number of reports of included, left out for every other kind.
 	Count int `json:"count,omitempty"`
-	// Text is what the lead wrote, of told. Answers is the event asked that it
+	// Text is what the lead wrote, of told, or the owner, of reopened. Answers is the event asked that it
 	// answers, 0 for words nobody asked for. Like the next ones they are absent
 	// in events of an older daemon.
 	Text    string `json:"text,omitempty"`
@@ -749,10 +882,11 @@ type Event struct {
 	Decision int64 `json:"decision,omitempty"`
 	// By is who ended the thread, of stopped and closed: ByOwner, the lead's run,
 	// or the thread's own when its agent ended; "" when it is not known, as after
-	// a stop in its terminal. Of started with a Suggestion: who took it up.
+	// a stop in its terminal. Of started with a Suggestion: who took it up. Of
+	// reopened: ByOwner.
 	By string `json:"by,omitempty"`
 	// Device is the name, at that time, of the device the owner answered on, of
-	// decided; "" for the voice.
+	// decided and reopened; "" for the voice.
 	Device string `json:"device,omitempty"`
 	// Card is that of suggested, Suggestion the row behind started and unstarted.
 	Card       int64  `json:"card,omitempty"`
@@ -964,6 +1098,21 @@ type RunView struct {
 	// Suggestion is the row it was started from, EndedBy is Run.EndedBy.
 	Suggestion string `json:"suggestion,omitempty"`
 	EndedBy    string `json:"ended_by,omitempty"`
+	// Say is there only for a thread that ended: whether the owner can write to
+	// it. Said is their last message, without Delivery and Told.
+	Say  *SayView     `json:"say,omitempty"`
+	Said *ThreadWords `json:"said,omitempty"`
+	// Earlier: Result is from before the owner's last message that went.
+	Earlier bool `json:"earlier,omitempty"`
+}
+
+// SayView is whether the owner can write to a thread that ended.
+type SayView struct {
+	Can bool `json:"can"` // false: no field, Why says why
+	// Why is one sentence or two for the owner, "" in an archived project.
+	Why string `json:"why,omitempty"`
+	// Blocked: the field stays, Send is off, this stands above it.
+	Blocked string `json:"blocked,omitempty"`
 }
 
 // OpenDecision is a Decision that waits for the owner.
@@ -1072,6 +1221,7 @@ type Act struct {
 	On     bool
 	At     time.Time
 	Items  []string // ids of suggestions
+	ID     string   // of a message, made by the client and the same for a repeat
 }
 
 // The verbs of Act.
@@ -1091,6 +1241,9 @@ const (
 	// ActSuggestStart starts Items of the card N. One that cannot start is no
 	// error: the View says why.
 	ActSuggestStart = "suggest_start"
+	// ActThreadSay writes to a thread that ended, and opens it again. Target:
+	// the thread; Text; ID.
+	ActThreadSay = "thread_say"
 )
 
 // The targets of ActLead.

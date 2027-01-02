@@ -71,6 +71,23 @@ type stateCase struct {
 	Head Head   `json:"head"`
 }
 
+// footCase is a case of thread-foot.json: the foot of a thread's page. Line is
+// what stands above the field, State the line under the title where it is not
+// that of the status, Back the words that are in the field again, and Under what
+// stands below the owner's words.
+type footCase struct {
+	Name  string  `json:"name"`
+	Hold  string  `json:"hold,omitempty"` // of the project
+	Run   RunView `json:"run"`
+	State string  `json:"state,omitempty"`
+	Line  string  `json:"line"`
+	Red   bool    `json:"red,omitempty"`
+	Field bool    `json:"field"`
+	Send  bool    `json:"send"`
+	Back  string  `json:"back,omitempty"`
+	Under string  `json:"under,omitempty"`
+}
+
 // storyCase is a case of cards.json: where the cards and the threads stand in
 // the conversation. Cards has only what places them.
 type storyCase struct {
@@ -99,7 +116,7 @@ func TestSamplesAreTheTypes(t *testing.T) {
 	var codes refusals
 	samples := map[string]any{
 		"head.json": &Head{}, "head-quota.json": &Head{}, "head-ready.json": &Head{}, "head-opened.json": &Head{}, "view.json": &View{}, "view-stopped.json": &View{}, "view-not-started.json": &View{},
-		"view-suggested.json": &View{}, "view-suggested-started.json": &View{}, "states.json": &[]stateCase{}, "cards.json": &[]storyCase{},
+		"view-suggested.json": &View{}, "view-suggested-started.json": &View{}, "view-reopened.json": &View{}, "thread-foot.json": &[]footCase{}, "states.json": &[]stateCase{}, "cards.json": &[]storyCase{},
 		"refusals.json": &codes, "chat.json": &[]chatCase{}, "rows.json": &[]rowsCase{}, "sentences.json": &[]sentenceCase{},
 		"events.json": &[]eventCase{}, "push.json": &map[string]any{}, // internal/push has its test
 	}
