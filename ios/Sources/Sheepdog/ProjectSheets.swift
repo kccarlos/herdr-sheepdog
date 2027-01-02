@@ -57,12 +57,11 @@ struct ProjectSheetFrame<Content: View, Foot: View>: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.trailing, textSize.isAccessibilitySize ? 0 : 44)
-                    .padding(.top, textSize.isAccessibilitySize ? 40 : 0)
                     .accessibilityAddTraits(.isHeader)
                 content()
             }
             .padding(.horizontal, 20)
-            .padding(.top, 24)
+            .padding(.top, textSize.isAccessibilitySize ? 8 : 24)
             .padding(.bottom, 24)
             .frame(maxWidth: .infinity, alignment: .leading)
             if textSize.isAccessibilitySize { foot() }
@@ -73,25 +72,34 @@ struct ProjectSheetFrame<Content: View, Foot: View>: View {
             // With large text it would cover half of the sheet: there it is the end of the text.
             if !textSize.isAccessibilitySize { foot() }
         }
-        .overlay(alignment: .topTrailing) {
-            Button { dismiss() } label: { ProjectCloseMark() }
-            .buttonStyle(.plain)
-            .keyboardShortcut(.cancelAction)
-            .padding(.top, 16)
-            .padding(.trailing, 10)
-            .accessibilityLabel("Close this view")
-            .accessibilityIdentifier("project.sheet.close")
+        // Large words would run under the ✕ and the handle: they end at a strip of its own.
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if textSize.isAccessibilitySize {
+                close.padding(.top, 8).frame(maxWidth: .infinity, minHeight: 56, alignment: .trailing).background(Theme.surface)
+            }
         }
+        .overlay(alignment: .topTrailing) { if !textSize.isAccessibilitySize { close.padding(.top, 16) } }
         .tint(Theme.primaryText)
         .presentationDragIndicator(.visible)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(id)
+    }
+
+    private var close: some View {
+        Button { dismiss() } label: { ProjectCloseMark() }
+        .buttonStyle(.plain)
+        .keyboardShortcut(.cancelAction)
+        .padding(.trailing, 10)
+        .accessibilityLabel("Close this view")
+        .accessibilityIdentifier("project.sheet.close")
     }
 }
 
 /// The buttons of a project's sheet, and the sentence over them that says why.
 struct ProjectSheetFoot<Buttons: View>: View {
     var note: String?
+    /// It says that something failed.
+    var isBad = false
     @ViewBuilder let buttons: () -> Buttons
 
     var body: some View {
@@ -99,7 +107,7 @@ struct ProjectSheetFoot<Buttons: View>: View {
             if let note {
                 Text(note)
                     .font(.subheadline)
-                    .foregroundStyle(Theme.muted)
+                    .foregroundStyle(isBad ? Theme.danger : Theme.muted)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("project.sheet.note")
             }

@@ -68,7 +68,8 @@ final class IPadProjectUITests: UITestCase {
         XCTAssertEqual(field.value as? String, "Keep the old site")
     }
 
-    /// Catches two cards for one question on one screen, and an older question that hides the one of the thread.
+    /// Catches two cards for one question on one screen, and an older question that hides the one of the thread, at
+    /// once or when the iPad turns.
     // ui-only: two columns of one page, and the card that comes forward over the field.
     func testTheQuestionOfAnOpenThreadStandsOnceOverTheField() throws {
         let app = try open(.permission)
@@ -77,6 +78,9 @@ final class IPadProjectUITests: UITestCase {
         tapWhenTappable(app.buttons["project.thread.t3"].firstMatch, "New header")
         XCTAssertTrue(any(app, "project.threadSheet.t3").waitForExistence(timeout: 10))
         XCTAssertTrue(asker.waitForExistence(timeout: 5), "its question comes forward")
+        XCUIDevice.shared.orientation = .portrait
+        XCTAssertTrue(app.buttons["sidebar.show"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(asker.waitForExistence(timeout: 5), "also when the iPad turned")
         XCTAssertFalse(any(app, "project.thread.permission.card").exists, "and stands once")
         tapWhenTappable(app.buttons["project.ask.next"].firstMatch, "the next question")
         XCTAssertTrue(asker.waitForNonExistence(timeout: 5))

@@ -9,13 +9,13 @@ import SwiftUI
 struct ProjectSuggestionCard: View {
     let row: ProjectCardRow
     let actions: ProjectRowActions
-    /// It can rise under a finger that was on its way to something else, with its ticks already set.
+    /// It can rise under a finger that was on its way to something else, with its ticks already set, and Start
+    /// can come back under the second tap of two.
     @State private var settling = Settling()
     @Environment(\.dynamicTypeSize) private var textSize
 
     private var card: ProjectSuggestions { row.card }
     private var isLarge: Bool { textSize.isAccessibilitySize }
-    private var mark: SettleMark { SettleMark(id: "card\(card.n)") }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
@@ -42,7 +42,9 @@ struct ProjectSuggestionCard: View {
         .background(Theme.card, in: shape)
         .clipShape(shape)
         .overlay(shape.strokeBorder(Theme.line))
-        .settles(mark, $settling)
+        // All of it: when a reason comes or goes, a row stands where Start was.
+        .allowsHitTesting(!settling.waits(for: row.mark))
+        .settles(row.mark, $settling)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Suggested threads")
         .accessibilityIdentifier("project.card.\(card.n)")
@@ -65,6 +67,7 @@ struct ProjectSuggestionCard: View {
         case let .box(isOn, isFaint, canTap):
             let box = ProjectTickBox(title: item.title, isOn: isOn, isFaint: isFaint) { actions.tick(card, item.id) }
                 .disabled(!canTap)
+                .opacity(isOn && !canTap ? 0.45 : 1)
                 .accessibilityIdentifier("project.tick.\(item.id)")
             if isLarge {
                 ZStack(alignment: .topLeading) {
@@ -95,9 +98,9 @@ struct ProjectSuggestionCard: View {
             HStack(alignment: notes || sign == nil ? .top : .center, spacing: 12) {
                 if let sign, !isLarge { ProjectSignView(sign: sign).frame(minWidth: 22) }
                 VStack(alignment: .leading, spacing: 2) {
-                    if isLarge {
+                    if isLarge, let sign {
                         HStack {
-                            if let sign { ProjectSignView(sign: sign).opacity(hidesSign ? 0 : 1) }
+                            ProjectSignView(sign: sign).opacity(hidesSign ? 0 : 1)
                             Spacer(minLength: 8)
                             chevron
                         }
@@ -115,7 +118,7 @@ struct ProjectSuggestionCard: View {
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if !isLarge { chevron.padding(.top, notes || sign == nil ? 3 : 0) }
+                if !isLarge || sign == nil { chevron.padding(.top, notes || sign == nil ? 3 : 0) }
             }
             .padding(.leading, lead)
             .padding(.trailing, 14)
@@ -141,7 +144,6 @@ struct ProjectSuggestionCard: View {
             Button(row.isBusy ? "Starting…" : start.title) { actions.start(card) }
                 .buttonStyle(ProjectStartStyle(isWide: isLarge))
                 .disabled(!start.isOn)
-                .allowsHitTesting(!settling.waits(for: mark))
                 .accessibilityLabel(row.isBusy ? "Starting" : row.ticks.count == 1 ? "Start 1 thread" : row.ticks.isEmpty ? "Start" : "Start \(row.ticks.count) threads")
                 .accessibilityIdentifier("project.card.start")
             if !row.note.isEmpty {

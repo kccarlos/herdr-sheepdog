@@ -73,6 +73,8 @@ public final class ProjectStore {
         heads.first { $0.id == id } ?? archived.first { $0.id == id } ?? details[id]?.head
     }
 
+    var computerName: String { model?.name ?? "your computer" }
+
     public var needsYou: [ProjectHead] { heads.filter(\.asksYou) }
 
     // MARK: - What the computer says
@@ -135,7 +137,7 @@ public final class ProjectStore {
         }
     }
 
-    /// - Returns: whether the computer answered.
+    /// - Returns: whether what the page shows now is the computer's answer to this.
     @discardableResult
     public func read(_ id: String) async -> Bool {
         guard let model else { return false }
@@ -145,7 +147,7 @@ public final class ProjectStore {
             let detail = try await model.request(as: ProjectRequests.self) { try await $0.project(id) }
             guard act == acts[id] ?? 0 else {
                 changed(id)
-                return true
+                return false
             }
             take(detail)
             return true

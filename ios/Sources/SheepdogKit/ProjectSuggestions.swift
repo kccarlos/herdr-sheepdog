@@ -178,6 +178,18 @@ public struct ProjectSuggestions: Decodable, Equatable, Identifiable, Sendable {
         return Array(ticks.dropFirst(ticks.count < room ? 0 : 1)) + [id]
     }
 
+    /// What was ticked while the whole card can start nothing: to see, not to start.
+    public func held(_ kept: [String]?) -> [String] {
+        isOld || blocked.isEmpty ? [] : kept?.filter { item($0)?.run.isEmpty == true } ?? items.filter { $0.begin && $0.run.isEmpty }.map(\.id)
+    }
+
+    /// What changes where Start stands, or what it does. The ticks are not in it: who ticks a row may
+    /// press Start at once.
+    public func mark(_ state: ProjectCardState) -> SettleMark {
+        SettleMark(id: "card\(n)", hash: state.going.isEmpty ? state.says : "on its way",
+                   state: ([blocked, roomSay] + items.map { "\($0.run)|\($0.blocked)|\($0.failed?.why ?? "")" }).joined(separator: "\n"))
+    }
+
     /// As the card has them: they start in this order.
     public func inOrder(_ ids: [String]) -> [String] { items.map(\.id).filter(ids.contains) }
 }
@@ -204,6 +216,11 @@ public struct ProjectCardState: Equatable, Sendable {
 
     public static let noAnswer = "No answer. Looking again…"
 
+    /// Of a start without an answer, when the computer answers again and says nothing of it.
+    static func notStarted(_ silent: Int, of all: Int, computer: String) -> String {
+        "\(silent < all ? "Not all of them started" : all == 1 ? "It did not start" : "They did not start"), as far as \(computer) says."
+    }
+
     /// What becomes of a start that failed: with a refusal it did not happen. Else nobody knows yet, and
     /// only the project, read again, can say it. It is never sent again by itself.
     public static func isLost(_ error: Error) -> Bool {
@@ -224,6 +241,8 @@ public struct ProjectCardRow: Equatable, Sendable {
     public var threads: [ProjectThread]
     /// Nothing can be sent from here now.
     public var isShut: Bool
+    /// A notice over the field says why nothing starts.
+    var isSaidBelow: Bool
     /// An earlier card is one line, until it is opened.
     public var isFolded: Bool
     public var isOpen: Bool
@@ -234,6 +253,7 @@ public struct ProjectCardRow: Equatable, Sendable {
         let runs = card.items.map(\.run)
         threads = detail.threads.filter { runs.contains($0.id) }
         self.isShut = isShut
+        isSaidBelow = !detail.head.asksYou && ProjectNotice(detail, notifies: false) != nil
         isFolded = card.isOld || detail.head.archived
         self.isOpen = isOpen
     }
@@ -250,7 +270,8 @@ public struct ProjectCardRow: Equatable, Sendable {
     }
 
     public var isBusy: Bool { !state.going.isEmpty }
-    public var ticks: [String] { isBusy ? state.going : card.ticks(state.kept) }
+    public var ticks: [String] { isBusy ? state.going : card.blocked.isEmpty ? card.ticks(state.kept) : card.held(state.kept) }
+    public var mark: SettleMark { card.mark(state) }
 
     public func line(_ item: ProjectSuggestion) -> Line {
         if let thread = threads.first(where: { $0.id == item.run }) { return .thread(thread) }
@@ -271,7 +292,7 @@ public struct ProjectCardRow: Equatable, Sendable {
     }
 
     /// Beside Start.
-    public var note: String { state.says.nonEmpty ?? card.blocked.nonEmpty ?? card.roomSay }
+    public var note: String { state.says.nonEmpty ?? (card.blocked.isEmpty ? card.roomSay : isSaidBelow ? "" : card.blocked) }
 
     /// "3 threads suggested, 1 started", of an earlier card.
     public var foldedWords: String {

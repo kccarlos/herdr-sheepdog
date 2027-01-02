@@ -68,8 +68,6 @@ final class ProjectPageModel {
     private(set) var isActing = false
     private(set) var actError: String?
     private(set) var isStopping = false
-    /// The green tick stays for this visit.
-    private(set) var isFresh = false
     /// Why words that wait could not be changed or taken back.
     private(set) var heldError: String?
     /// The first message of a project that has not started, and why its start failed.
@@ -78,11 +76,10 @@ final class ProjectPageModel {
     /// No answer came: nobody knows yet whether it started.
     private(set) var isStartUnsure = false
     private var offeredDraft: String?
-    /// What was ticked and started on the cards, by their number.
-    private(set) var cards: [Int64: ProjectCardState] = [:]
-    /// The suggestions this device started: their page becomes the thread's.
-    private(set) var startedHere: Set<String> = []
+    /// What was ticked and started on the cards.
+    @ObservationIgnored private(set) lazy var starts = ProjectStarts(project: route.id, store: { [weak self] in self?.store }, tell: { Self.tell($0) })
     private var wasRead = false
+    @ObservationIgnored private var views: [UUID: Bool] = [:]
     /// What each window has open beside the conversation, or in its place. Two windows share this model.
     @ObservationIgnored private var places: [UUID?: ProjectDetailPlace] = [:]
 
@@ -118,7 +115,7 @@ final class ProjectPageModel {
 
     /// A suggestion that was started from here has become its thread.
     func shown(_ item: ProjectDetailPlace.Item) -> ProjectDetailPlace.Item {
-        guard case let .suggestion(id) = item, startedHere.contains(id), let run = thread(of: item) else { return item }
+        guard case let .suggestion(id) = item, starts.here.contains(id), let run = thread(of: item) else { return item }
         return .thread(run)
     }
 
@@ -213,32 +210,35 @@ final class ProjectPageModel {
         var isShut: Bool
     }
 
-    var story: Story { Story(held: lead?.heldMessage, unsent: outbox.unsent, beginning: beginning, cards: cards, isShut: isShut) }
+    var story: Story { Story(held: lead?.heldMessage, unsent: outbox.unsent, beginning: beginning, cards: starts.cards, isShut: isShut) }
 
     /// Nothing that is tapped here can arrive now.
     var isShut: Bool { session?.isReachable(route.computerID) != true }
 
     /// What stands between the messages changed. The page tells the chat, which draws both.
-    /// - Parameter inText: the largest text, where the line and the question scroll with the conversation.
-    func tellChat(inText: Bool) {
+    /// - Parameter inText: the largest text, where the question scrolls with the conversation.
+    /// - Parameter hasColumn: the results and notes stand beside it.
+    func tellChat(inText: Bool, hasColumn: Bool) {
         guard var detail else { return }
         detail.head = ProjectBeginning.head(detail.head, beginning)
-        chat.story = ProjectStory(detail: detail, held: lead?.heldMessage, unsent: outbox.unsent, hasAllInText: inText, cards: cards, isShut: isShut)
+        chat.story = ProjectStory(detail: detail, held: lead?.heldMessage, unsent: outbox.unsent, hasAllInText: inText, hasColumn: hasColumn,
+                                  cards: starts.cards, isShut: isShut)
         chat.agentWorks(detail.head.lead.state == .working)
     }
 
-    /// The page came on the screen. One that is ready, and was not opened since, opens at the answer: the
-    /// lead's last message.
-    func opened() {
-        guard let head, ProjectsSeen.shared.isNew(head, on: route.computerID) else { return }
-        chat.opensAtLastMessage = true
+    /// The page came on the screen. One that is ready, and was not opened since, opens at the answer. With the
+    /// largest text a question is higher than the screen: then it opens at its first word.
+    func opened(inText: Bool) {
+        guard let head else { return }
+        if inText, head.asksYou { return chat.opens(at: .question) }
+        guard ProjectsSeen.shared.isNew(head, on: route.computerID) else { return }
+        chat.opens(at: .answer)
         seen()
     }
 
     /// It is ready, or became so while the page is open.
     func seen() {
         guard let head, ProjectsSeen.shared.isNew(head, on: route.computerID) else { return }
-        isFresh = true
         ProjectsSeen.shared.opened(head, on: route.computerID)
     }
 
@@ -248,11 +248,22 @@ final class ProjectPageModel {
         Task { await store.opened(head) }
     }
 
-    func closed() {
+    /// A page is on the screen with this view, in front or not, or nil: it left. Turning an iPad puts new views
+    /// in the place of the old ones, which leave after they came: that closes nothing.
+    func view(_ id: UUID, isInFront: Bool?) {
+        views[id] = isInFront
+        let isShown = views.values.contains(true)
+        session?.projectPages.shows(route, isShown)
+        starts.shows(isShown)
+        if views.isEmpty { closed() }
+    }
+
+    func isShown(besides id: UUID) -> Bool { views.contains { $0.key != id } }
+
+    private func closed() {
         keepUnsent()
         chat.closed()
         front = nil
-        isFresh = false
         actError = nil
         heldError = nil
     }
@@ -432,47 +443,25 @@ final class ProjectPageModel {
 
     // MARK: - Suggested threads
 
-    func tick(_ card: ProjectSuggestions, _ id: String) {
-        guard cards[card.n]?.going.isEmpty != false else { return }
-        cards[card.n] = ProjectCardState(kept: card.tapped(id, cards[card.n]?.kept))
-        Haptics.tap()
-    }
+    func tick(_ card: ProjectSuggestions, _ id: String) { starts.tick(card, id) }
 
-    /// Starts what is ticked, or the one on its own page. One tap is one request: without an answer the
-    /// project is read until it says what became of it, and the card starts nothing until then.
+    /// Starts what is ticked, or the one on its own page.
     func start(_ card: ProjectSuggestions, _ only: [String]? = nil) {
-        let n = card.n, ticks = card.ticks(cards[n]?.kept), items = card.inOrder(only ?? ticks)
-        guard !items.isEmpty, !isShut, let store, cards[n]?.going.isEmpty != false else { return }
-        cards[n] = ProjectCardState(kept: ticks, going: items)
-        startedHere.formUnion(items)
-        Haptics.tap()
-        Task {
-            var says = ""
-            do {
-                try await store.act(route.id, .startSuggested(card: n, items))
-                Haptics.answered()
-            } catch {
-                Haptics.answerFailed()
-                if ProjectCardState.isLost(error) {
-                    cards[n]?.says = ProjectCardState.noAnswer
-                    AccessibilityNotification.Announcement(ProjectCardState.noAnswer).post()
-                    await lookAgain()
-                } else {
-                    says = store.words(error)
-                    AccessibilityNotification.Announcement("Not started. \(says)").post()
-                    await store.read(route.id)
-                }
-            }
-            cards[n]?.going = []
-            cards[n]?.says = says
-            startedHere.subtract(items.filter { ProjectBrief.find($0, in: detail)?.item.run.isEmpty != false })
-        }
+        if !isShut { starts.start(card, only) }
     }
 
-    /// Until the computer said how the project stands, or is no longer paired.
-    private func lookAgain() async {
-        while let store, await !store.read(route.id) {
-            try? await Task.sleep(for: .seconds(4))
+    private static func tell(_ event: ProjectStarts.Event) {
+        switch event {
+        case .ticked, .sent:
+            Haptics.tap()
+        case .started:
+            Haptics.answered()
+        case .lost:
+            Haptics.answerFailed()
+            AccessibilityNotification.Announcement(ProjectCardState.noAnswer).post()
+        case let .refused(why):
+            Haptics.answerFailed()
+            AccessibilityNotification.Announcement("Not started. \(why)").post()
         }
     }
 

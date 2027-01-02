@@ -9,6 +9,8 @@ struct ProjectBriefPage: View {
     /// Begins a message with these words.
     let write: (String) -> Void
     let openThread: (String) -> Void
+    /// Start comes back when a start was refused.
+    @State private var settling = Settling()
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
@@ -61,7 +63,7 @@ struct ProjectBriefPage: View {
     }
 
     private func foot(_ card: ProjectSuggestions, _ item: ProjectSuggestion) -> some View {
-        let state = page.cards[card.n] ?? .init()
+        let state = page.starts.cards[card.n] ?? .init()
         let isBusy = !state.going.isEmpty
         let closed: String? = if case let .closed(words) = page.field { words } else { nil }
         let note = item.run.isEmpty
@@ -69,7 +71,8 @@ struct ProjectBriefPage: View {
             : item.by == "lead" ? "The lead started it a moment ago." : "It was started on another device a moment ago."
         let isLarge = textSize.isAccessibilitySize
         let layout = isLarge ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
-        return ProjectSheetFoot(note: note) {
+        let mark = card.mark(state)
+        return ProjectSheetFoot(note: note, isBad: note != nil && note == item.failedWords) {
             if !item.run.isEmpty {
                 Button("Open the thread") { openThread(item.run) }
                     .buttonStyle(ProjectStartStyle())
@@ -91,6 +94,8 @@ struct ProjectBriefPage: View {
                 }
             }
         }
+        .allowsHitTesting(!settling.waits(for: mark))
+        .settles(mark, $settling)
     }
 
     private func start(_ card: ProjectSuggestions, _ item: ProjectSuggestion, _ isBusy: Bool) -> some View {
