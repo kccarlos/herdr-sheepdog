@@ -21,7 +21,7 @@ final class ProjectDaemon {
     /// So many reads of the project are not answered after a lost start.
     private var lostReads = 0
     private var bodies: [(path: String, body: String)] = []
-    private let chat: [[String: Any]]
+    var chat: [[String: Any]]
     private let started: [String: Any]
     private let empty: [String: Any]
     let name: String
@@ -56,6 +56,9 @@ final class ProjectDaemon {
         stub.projectsState = { [unowned self] in lock.withLock { exists ? "[\(Self.json(view))]" : "[]" } }
         stub.projectsHandler = { [unowned self] method, path, body in lock.withLock { answer(method, path, body) } }
     }
+
+    /// What the project says from now on.
+    func change(_ how: (inout [String: Any]) -> Void) { lock.withLock { how(&view) } }
 
     /// The bodies posted to a path that ends so.
     func posted(_ end: String) -> [String] { lock.withLock { bodies.filter { $0.path.hasSuffix(end) }.map(\.body) } }

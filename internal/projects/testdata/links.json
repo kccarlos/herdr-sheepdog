@@ -1118,12 +1118,12 @@
       "name": "a user name or password in it",
       "links": [
         "https://github.com@other.example/garden/site/pull/42",
-        "https://me:secret@github.com/garden/site/pull/42"
+        "https://me:secret!@github.com/garden/site/pull/42"
       ],
       "pulls": [],
       "rest": [
         "https://github.com@other.example/garden/site/pull/42",
-        "https://me:secret@github.com/garden/site/pull/42"
+        "https://me:secret!@github.com/garden/site/pull/42"
       ]
     },
     {

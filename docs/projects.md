@@ -31,9 +31,10 @@ threads are not listed again as agents.
 
 **A project's page** is the conversation with the lead. What a thread brought back
 is a card between the messages: tap it for the whole result, its files, what it
-did not do, and whether the lead checked it. Between them stand short lines: what the
-lead answered a thread (tap for the question and the whole answer), what you chose and
-on which device, and whether you or the lead stopped a thread. A project that is
+did not do, and whether the lead checked it. Where the lead names a thread, the name is
+a link to it, with the sign of how it stands now. Between the messages stand short lines:
+what the lead answered a thread (tap for the question and the whole answer), what you chose
+and on which device, and whether you or the lead stopped a thread. A project that is
 ready has a green tick until you open it on one of your devices.
 
 **Suggested threads.** The lead starts what you asked for. For what you did not ask
@@ -52,7 +53,11 @@ what works, then the rest.
 
 - **The line under the title** says how the project stands. Tap it for the
   threads. A thread's page has what it was asked, its steps, its **Chat** and
-  **Terminal**, and **Stop**.
+  **Terminal**, and **Stop**. When it is done, **3 files** opens the list of its files, and
+  **PR #42** its pull request, if the thread named one. A file opens while the agent that
+  has it still runs. On an iPad and in the web app a thread stands beside the conversation
+  when there is room for both, so you can go on writing. Press another thread to change to
+  it, and **×** or Escape to close it, in the browser also Back.
 - **What needs you** stands over the message field, one question at a time; tap
   "1 of 2" for the next. The lead's own question has its answers as buttons, and
   **Say something else** and **Dismiss**. A permission is the same
@@ -76,4 +81,6 @@ The voice button on the page opens the voice as anywhere else. It is not tied to
 the project you are looking at.
 
 On iPad the projects are in the sidebar. In a wide window the threads, results and
-notes stand beside the conversation; the button at the top right hides them.
+notes stand beside the conversation; the button at the top right hides them. A thread you
+open takes their place until you close it. In a narrow window, and with the largest text
+sizes, it stands alone, and the name of the project at the top left leads back.

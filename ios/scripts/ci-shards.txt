@@ -93,6 +93,7 @@ shard-6  SheepdogUITests/IPadFactoryUITests
 shard-6  SheepdogUITests/IPadPlanCardUITests
 shard-6  SheepdogUITests/IPadPortraitKeyboardUITests
 shard-6  SheepdogUITests/IPadFactoryGraphWindowUITests
+shard-6  SheepdogUITests/IPadProjectUITests            # new: about 150
 shard-7  SheepdogUITests/VoiceCallUITests
 shard-7  SheepdogUITests/FactoryGraphWindowUITests
 shard-7  SheepdogUITests/FactoryTaskAndGoalUITests
