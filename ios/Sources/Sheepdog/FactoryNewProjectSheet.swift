@@ -29,6 +29,10 @@ struct FactoryNewProjectSheet: View {
     /// The iPad's sheet is short.
     private var isTight: Bool { UIDevice.current.userInterfaceIdiom == .pad && !dynamicTypeSize.isAccessibilitySize }
 
+    /// Start stays in view at the bottom. Not at the largest text, which needs the whole page, and not under
+    /// checks that have something to say: a foot would cover them and **Check again** above the keyboard.
+    private var startIsFoot: Bool { !dynamicTypeSize.isAccessibilitySize && form.shownChecks.isEmpty }
+
     private var computer: ComputerModel? { computerID.flatMap { model.fleet.model($0) } }
     private var host: String { computer?.name ?? model.currentComputerName }
     private var isUsable: Bool { model.startComputers(.factory).computer(computerID).map { $0.reason == nil } ?? false }
@@ -72,8 +76,7 @@ struct FactoryNewProjectSheet: View {
                             .accessibilityIdentifier("factoryNewProject.goal")
                             .id(Self.goalAnchor)
                         problemsCard
-                        // The largest text needs the whole page.
-                        if dynamicTypeSize.isAccessibilitySize { startArea }
+                        if !startIsFoot { startArea }
                     }
                 }
                 .frame(maxWidth: 660, alignment: .leading).padding(.horizontal, 20).padding(.vertical, 16)
@@ -81,7 +84,7 @@ struct FactoryNewProjectSheet: View {
             .scrollPosition($scroll)
             .scrollDismissesKeyboard(.interactively)
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if !dynamicTypeSize.isAccessibilitySize, !unavailable { SheetFoot { startArea } }
+                if startIsFoot, !unavailable { SheetFoot { startArea } }
             }
             .sheetPaper()
             // The keyboard covers what is below the goal: the checks that fail, Start and its hint.
