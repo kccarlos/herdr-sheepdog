@@ -401,7 +401,7 @@ final class SuggestedThreadsUITests: UITestCase {
         if !asker.waitForExistence(timeout: 5) { tapWhenTappable(next, "the next question") }
         tapWhenTappable(asker, "who asks")
         XCTAssertTrue(any(app, "project.thread.permission.card").waitForExistence(timeout: 10), "the question stands on its page")
-        let yes = app.descendants(matching: .any)["project.threadSheet.t3"].buttons.matching(NSPredicate(format: "label BEGINSWITH 'Yes'")).firstMatch
+        let yes = app.buttons["project.thread.permission.option.1"].firstMatch
         let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: yes)
         XCTAssertEqual(XCTWaiter().wait(for: [enabled], timeout: 10), .completed, "the card never took a touch")
         yes.tap()
