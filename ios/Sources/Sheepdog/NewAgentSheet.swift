@@ -335,6 +335,7 @@ private struct NewAgentKindStep: View {
                 if model.offers(AgentAction.modelFeature, on: computer) || !listedEfforts.isEmpty { modelSection }
                 promptSection
                 phaseSection
+                if textSize.isAccessibilitySize { startArea }
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 16)
@@ -342,7 +343,8 @@ private struct NewAgentKindStep: View {
             .frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboard(.interactively)
-        .safeAreaInset(edge: .bottom, spacing: 0) { startBar }
+        // The largest text leaves no room for a foot: the button is then the end of the page.
+        .safeAreaInset(edge: .bottom, spacing: 0) { if !textSize.isAccessibilitySize { SheetFoot { startArea } } }
         .sheetPaper()
         .navigationTitle(project.name)
         .computerUnderTitle(computerName)
@@ -569,11 +571,9 @@ private struct NewAgentKindStep: View {
         }
     }
 
-    private var startBar: some View {
-        SheetFoot {
-            if let note, phase != .starting { TroubleNote(note).accessibilityIdentifier("newAgent.computerGone") }
-            startButton
-        }
+    @ViewBuilder private var startArea: some View {
+        if let note, phase != .starting { TroubleNote(note).accessibilityIdentifier("newAgent.computerGone") }
+        startButton
     }
 
     private var startButton: some View {
