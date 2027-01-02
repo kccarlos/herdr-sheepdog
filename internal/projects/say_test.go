@@ -719,10 +719,12 @@ func TestStopBehindATextThatDidNotGo(t *testing.T) {
 			}
 			go func() {
 				defer close(stopped)
+				a := Act{Verb: ActThreadStop, Target: id}
 				if all {
-					r.act(Act{Verb: ActStop})
-				} else {
-					r.act(Act{Verb: ActThreadStop, Target: id})
+					a = Act{Verb: ActStop}
+				}
+				if _, err := r.e.Act(context.Background(), "phone", r.id, a); err != nil {
+					t.Error(err)
 				}
 			}()
 			for end := time.Now().Add(5 * time.Second); all && r.project().Hold == "" && time.Now().Before(end); {
@@ -733,7 +735,7 @@ func TestStopBehindATextThatDidNotGo(t *testing.T) {
 		}
 		r.wrote(id, "m1", again)
 		r.e.wg.Wait()
-		r.tick(0)
+		r.e.step()
 		<-stopped
 		r.onDeliver = nil
 		r.e.wg.Wait()
