@@ -139,7 +139,7 @@ const AGENT = { pane_id: 'm:pay', alias: 'payments', state: 'idle' };
 function page(t, answer) {
   const els = {}, was = ['document', 'window', 'ResizeObserver'].map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]);
   t.after(() => was.forEach(([k, d]) => (d ? Object.defineProperty(globalThis, k, d) : delete globalThis[k])));
-  globalThis.document = { getElementById: (id) => (els[id] ||= Object.assign(new El('div'), { root: true })), createElement: (tag) => new El(tag), activeElement: null };
+  globalThis.document = { getElementById: (id) => (els[id] ||= Object.assign(new El('div'), { root: true })), createElement: (tag) => new El(tag), activeElement: null, body: { getBoundingClientRect: () => ({ top: 0 }) } };
   globalThis.ResizeObserver = class { constructor(f) { p.resized = f; } observe() {} };
   globalThis.window = { ResizeObserver };
   const p = { els, now: 1e12, asked: [], said: [], answer, agent: { ...AGENT } };
@@ -153,6 +153,8 @@ function page(t, answer) {
   const chat = createChat({ state: { host: 'Studio' }, authedFetch, tell: (words) => p.said.push(words), changed: () => paint() });
   p.chat = chat;
   p.box = els['agent-chat-rows'];
+  p.top = 100; // where the chat begins on the page
+  p.box.getBoundingClientRect ||= () => ({ top: p.top });
   p.wait = async (ms) => { p.now += ms; chat.tick(!p.away); await new Promise(setImmediate); };
   p.scroll = (top) => { p.box.scrollTop = top; p.box.on.scroll(); };
   p.paint = paint;
@@ -229,6 +231,19 @@ test('news changes only what is new: what is open or selected above is not drawn
   assert.deepEqual(p.said, ['payments: All **done**']); // once, and nothing when the page was opened
   await p.wait(4000);
   assert.deepEqual([p.said.length, four.sets], [1, 1]);
+});
+
+test('a bar that comes above the chat moves nothing that is being read', async (t) => {
+  const p = page(t, () => [200, { rev: '1', items: Array.from({ length: 30 }, (_, i) => ({ id: 'i' + i, kind: 'assistant', text: 'Words ' + i })) }]);
+  await p.wait(5000);
+  Object.defineProperty(p.box, 'scrollHeight', { value: 2000 });
+  Object.defineProperty(p.box, 'clientHeight', { value: 500, writable: true });
+  p.resized();
+  p.scroll(700);
+  Object.assign(p, { top: 145 });
+  p.box.clientHeight = 455;
+  p.resized();
+  assert.equal(p.box.scrollTop, 745);
 });
 
 test('it stays at its end only while the reader is there; earlier messages move nothing that is being read', async (t) => {

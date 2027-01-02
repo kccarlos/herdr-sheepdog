@@ -263,13 +263,6 @@ export function createFind({ state, chat }) {
   let here = null; // the range of the place
 
   const isOpen = () => pane !== '';
-  /** The bar comes or goes over the chat, whose words stay where they are. */
-  function hide(yes) {
-    const top = () => box.getBoundingClientRect().top, was = top();
-    bar.hidden = yes;
-    box.scrollTop += top() - was;
-  }
-
   function open(to) {
     if (!isOpen()) {
       const had = document.activeElement;
@@ -277,7 +270,7 @@ export function createFind({ state, chat }) {
       pane = to;
       field.value = '';
       look();
-      hide(false);
+      bar.hidden = false; // the chat below it keeps its words where they are (chat.js)
     }
     field.focus();
     field.select();
@@ -293,7 +286,7 @@ export function createFind({ state, chat }) {
     typing = 0;
     [shownAt, failed, told, toldAt] = [null, false, '', null];
     finder.look('', [], false);
-    hide(true);
+    bar.hidden = true;
     mark();
     if (focus && inBar) (back?.isConnected ? back : box).focus({ preventScroll: true });
   }

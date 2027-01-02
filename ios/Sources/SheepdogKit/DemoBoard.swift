@@ -11,4 +11,6 @@ public enum DemoBoard: String, CaseIterable, Sendable {
     case usage
     /// Many agents that change all the time.
     case calm
+    /// Agents that left something running, and agents that a usage limit stopped.
+    case running
 }

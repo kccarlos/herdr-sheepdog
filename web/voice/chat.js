@@ -626,7 +626,14 @@ export function createChat({ state, authedFetch, tell, changed, base: baseOf = (
   });
   // The reader's own hand lets go of the place they were taken to.
   for (const type of ['wheel', 'touchmove', 'pointerdown', 'keydown']) box.addEventListener(type, (e) => { if (type !== 'keydown' || /^(Arrow|Page|Home|End| )/.test(e.key)) held = false; }, { passive: true });
-  if (window.ResizeObserver) new ResizeObserver(() => { tall = box.clientHeight; if (on && end) toEnd(); }).observe(box);
+  let begins = 0; // how far down the page it begins
+  if (window.ResizeObserver) new ResizeObserver(() => {
+    const was = tall, before = begins;
+    tall = box.clientHeight;
+    if (tall) begins = box.getBoundingClientRect().top - document.body.getBoundingClientRect().top;
+    if (on && end) toEnd();
+    else if (on && was && tall) box.scrollTop += begins - before; // the bar above it came, went or opened: what is being read stays where it is
+  }).observe(box);
   const large = $('chat-picture'), shown = $('chat-picture-img');
   large.addEventListener('close', () => { viewing = null; shown.removeAttribute('src'); });
   shown.addEventListener('error', () => { if (viewing !== null) gone(shown, viewing, shown.alt); });

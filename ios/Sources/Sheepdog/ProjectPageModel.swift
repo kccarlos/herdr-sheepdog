@@ -174,6 +174,12 @@ final class ProjectPageModel {
         ProjectsSeen.shared.opened(head, on: route.computerID)
     }
 
+    /// The page is in front, so what is ready there is read on every device.
+    func tellOpened() {
+        guard let head, let store else { return }
+        Task { await store.opened(head) }
+    }
+
     func closed() {
         keepUnsent()
         chat.closed()

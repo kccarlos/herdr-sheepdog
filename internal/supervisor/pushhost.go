@@ -105,14 +105,15 @@ func (s *Supervisor) factoryNote(p state.PendingAction) push.Notification {
 }
 
 // PushFinishStands reports whether the pane's agent is still at rest after its
-// finish and nobody has seen it since. A factory's finish has no agent.
+// finish and nobody has seen it since. A factory's finish has no agent. One that
+// works only to tell how something it started ended counts as at rest.
 func (s *Supervisor) PushFinishStands(ctx context.Context, pane string) bool {
 	if strings.HasPrefix(pane, factoryPanePrefix) {
 		return true
 	}
 	row, ok := s.store.Get(pane)
 	if !ok || row.State != herdr.StateDone && row.State != herdr.StateIdle {
-		return false
+		return ok && s.finishHolds(row)
 	}
 	if a, ok := s.AttentionState(ctx, []state.Agent{row}).Agents[pane]; ok {
 		return a.Group == attention.GroupDone && a.Unread && !a.PutAway

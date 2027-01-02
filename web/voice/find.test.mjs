@@ -138,6 +138,18 @@ test('a word that is being composed is left alone', async (t) => {
   assert.equal(p.els['find-count'].textContent, '1 of 1');
 });
 
+// Catches: the chat moved twice for one bar, here and by what watches its size (chat.js).
+test('the bar that comes and goes leaves the place of the chat to the chat', (t) => {
+  const p = bar(t, says('a cap')), box = p.els['agent-chat-rows'];
+  box.getBoundingClientRect = () => ({ top: p.els['find-bar'].hidden ? 100 : 160, bottom: 600, height: 440, left: 0 });
+  p.els['find-bar'].hidden = true;
+  box.scrollTop = 300;
+  p.find.open('a');
+  assert.equal(box.scrollTop, 300);
+  p.find.close();
+  assert.equal(box.scrollTop, 300);
+});
+
 // Catches: find that stays open over another agent, and a place on its way that arrives after Done.
 test('another agent or another tab closes it, and ends the way to a place', async (t) => {
   const p = bar(t, says('a cap'));

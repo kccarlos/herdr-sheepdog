@@ -110,6 +110,12 @@ func (st *deviceStore) get(id string) (Device, bool) {
 	return *d, true
 }
 
+// DeviceName is the name of a paired device, "" for any other.
+func (s *Server) DeviceName(id string) string {
+	d, _ := s.devices.get(id)
+	return d.Name
+}
+
 // active lists the devices that are not revoked, oldest first.
 func (st *deviceStore) active() []Device {
 	st.mu.Lock()

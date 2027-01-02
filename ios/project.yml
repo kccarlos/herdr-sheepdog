@@ -451,6 +451,11 @@ targets:
       - path: ../internal/voicecall/testdata/voicecall
         type: folder
         buildPhase: resources
+      # What an agent still has running (AgentRunningTests): "agentrunning"
+      # in the bundle.
+      - path: ../internal/web/testdata/agentrunning
+        type: folder
+        buildPhase: resources
     # Hosted in the app so the keychain test runs with the app's entitlements
     # (a hostless XCTest bundle has no keychain access group and every
     # SecItemAdd fails with errSecMissingEntitlement).
@@ -500,6 +505,11 @@ targets:
       # The daemon's samples of a voice call (VoiceCallTests): "voicecall"
       # in the bundle.
       - path: ../internal/voicecall/testdata/voicecall
+        type: folder
+        buildPhase: resources
+      # What an agent still has running (AgentRunningTests): "agentrunning"
+      # in the bundle.
+      - path: ../internal/web/testdata/agentrunning
         type: folder
         buildPhase: resources
     dependencies:

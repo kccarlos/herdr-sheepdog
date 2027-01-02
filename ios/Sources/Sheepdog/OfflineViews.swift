@@ -106,7 +106,7 @@ struct KeptAgentRows: View {
             } label: { row(agent).keepsHeight(key) }
                 .buttonStyle(.plain)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Offline, as of \(OfflineLine.time(kept.asOf, now: Date())). \(agent.displayName), was \(agent.keptWord.lowercased()).")
+                .accessibilityLabel("Offline, as of \(OfflineLine.time(kept.asOf, now: Date())). \(agent.displayName), was \(agent.keptWord(kept.asOf).lowercased()).")
                 .accessibilityAddTraits(.isButton)
                 .accessibilityIdentifier("kept.agent.\(agent.alias)")
                 .modifier(KeptRowInView(key: key, hold: hold))
@@ -155,7 +155,7 @@ struct KeptAgentRows: View {
     }
 
     private func state(_ agent: Agent) -> some View {
-        Text(agent.keptWord).font(.footnote)
+        Text(agent.keptWord(kept.asOf)).font(.footnote)
     }
 }
 
@@ -213,8 +213,11 @@ struct TurnedDownRow: View {
 }
 
 extension Agent {
-    /// The last state: "Needs you", "Working", "Done", "Idle".
-    var keptWord: String { shownState == .blocked ? "Needs you" : Theme.word(for: shownState) }
+    /// The last state: "Needs you", "Working", "Done", "Idle", "Limit until 16:10". It does not go on by the
+    /// clock: `asOf` is when the list was last live.
+    func keptWord(_ asOf: Date) -> String {
+        shownState == .blocked ? "Needs you" : standing.words(WordClock(now: asOf)) ?? Theme.word(for: shownState)
+    }
 
     /// What it asked, else what it was on.
     var keptLine: String? { (shownState == .blocked && lastBlock?.answered != true ? lastBlock?.question?.trimmedOrNil : nil) ?? cardLine }

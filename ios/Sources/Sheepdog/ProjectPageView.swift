@@ -601,6 +601,7 @@ private struct ProjectPageLife: ViewModifier {
             }
             .onChange(of: page.head == nil) { page.opened() }
             .onChange(of: page.head?.isReady == true) { if isInFront { page.seen() } }
+            .onChange(of: isInFront ? page.head?.readyAt : nil, initial: true) { if isInFront { page.tellOpened() } }
             .onDisappear {
                 model.projectPages.shows(route, false)
                 page.closed()

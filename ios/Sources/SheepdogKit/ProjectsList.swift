@@ -6,7 +6,7 @@ public struct ProjectListItem: Equatable, Identifiable, Sendable {
     /// Nil with one computer.
     public let computerName: String?
     public let head: ProjectHead
-    /// Ready, and not opened on this device since.
+    /// Ready, and not opened since.
     public let isNew: Bool
     /// Its computer does not answer: what the head says is from before.
     public let isOffline: Bool

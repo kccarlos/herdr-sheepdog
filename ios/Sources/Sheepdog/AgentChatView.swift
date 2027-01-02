@@ -26,6 +26,8 @@ struct AgentChatView: View {
     var isProject = false
     /// The agent's own plan, over the chat.
     var plan: AgentPlanSource?
+    /// What the agent still has running, beside the plan.
+    var work: BackgroundWorkSource?
     /// The computer cannot be used now, and its name.
     var offline: OfflineLine?
     var computer = ""
@@ -61,7 +63,7 @@ struct AgentChatView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .modifier(PlanLine(source: plan))
+            .modifier(PlanLine(source: plan, work: work))
             if let needsTerminal { line(needsTerminal, id: "agentChat.needsTerminal", button: true) }
         }
         .background(Theme.surface)

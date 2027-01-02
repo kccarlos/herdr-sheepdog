@@ -100,9 +100,21 @@ type Agent struct {
 	Journal []JournalEntry `json:"journal,omitempty"`
 	// Labels carries terminal labels (such as sheepdog.project and sheepdog.role).
 	Labels map[string]string `json:"labels,omitempty"`
+	// UsageLimit is set while its last turn is one that stopped at the usage
+	// limit of its plan.
+	UsageLimit *UsageLimit `json:"usage_limit,omitempty"`
 	// PhoneShell: its pane is a phone shell, whose switch covers what was
 	// said in it also after it ended.
 	PhoneShell bool `json:"phone_shell,omitempty"`
+}
+
+// UsageLimit is the limit an agent stopped at (dev/reference/ws-contract.md
+// "Stopped at a usage limit").
+type UsageLimit struct {
+	Which string `json:"which,omitempty"`
+	// Resets is the program's own words, ResetsAt the time when it can be read.
+	Resets   string     `json:"resets,omitempty"`
+	ResetsAt *time.Time `json:"resets_at,omitempty"`
 }
 
 // JournalEntry is one line of an agent's work journal: what the worker
@@ -483,6 +495,10 @@ func (a Agent) clone() Agent {
 	if a.LastResult != nil {
 		r := *a.LastResult
 		a.LastResult = &r
+	}
+	if a.UsageLimit != nil {
+		l := *a.UsageLimit
+		a.UsageLimit = &l
 	}
 	if a.LastInteraction != nil {
 		t := *a.LastInteraction

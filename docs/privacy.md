@@ -156,6 +156,7 @@ Everything is in two directories you own; `data_dir` moves the second.
 | `~/.local/share/sheepdog/agent_marks.json` | With the original herdr: per terminal, how many turns it finished, the last one you looked at, and whether you pinned it. No text from your sessions. | Each terminal's entry goes when the terminal closes. |
 | `~/.local/share/sheepdog/space_mutes.json` | The spaces you muted notifications for: the folder path, when, until when, and from which of your devices. No text from your sessions. | Until the mute ends, you turn it off, or the folder is gone. |
 | `~/.local/share/sheepdog/agent_rows.json` | The agents you put away or put off: the terminal, the turn or question it was about, and when it comes back. No text from your sessions. | Until the agent is back in its list, or its terminal closes. |
+| `~/.local/share/sheepdog/projects/<id>/project.json` | Your [projects](data.md): what you and the agents wrote in them, with the name of the device each answer came from, and when a result was ready that you opened, which the app and the web page tell your daemon (mode 0600). Over the network only your paired devices get it. Programs on this computer, your agents too, can read it from the daemon without pairing. The project's own agents are sent it without the device names. | Until `sheepdog data clear --all` or you delete it. |
 | `~/.local/share/sheepdog/ended_agents.json` | The Claude Code and Codex agents that ended, so that you can open them again: the program's session id, which program, the agent's name (which can come from the title the program gave its session), its folder, when it ended and whether it ran in a phone shell (mode 0600). Nothing of the conversation. It goes to your paired devices only. | The last 20, for 14 days; one goes when you open it again. |
 | `~/.local/share/sheepdog/wrapups.json` | Wrap-up commands you saved per project folder from the iPhone app: label, shell command and folder path. | Until you delete a command in the app or run `sheepdog data clear --all`. |
 | `~/.local/share/sheepdog/attachments/` | Photos and files you attach in the iPhone app. They are stored on your computer; the agent gets their path in your prompt and reads the file. | 7 days. |
@@ -392,7 +393,10 @@ them: its event log records only that a window or shell opened and closed
 shown. The **Chat** of an agent and its last message are read from the agent's own
 session record when you look, masked for secrets, and sent only to your paired
 device; so are the pictures it holds or names by their path, unmasked, and how full the agent's
-context is. Nothing of it is kept or logged. To make links of the files that a reply
+context is. What a Claude Code agent left running comes from the same record: what each command or
+sub-agent is for, the last lines a command printed and the answer a sub-agent gave, masked for
+secrets. Nothing of it is kept or logged. Programs on that computer itself can ask the daemon for all
+of this without pairing. To make links of the files that a reply
 names, the app and the web page send those names back to that computer, which says which
 are files in the agent's folder; nothing of this is kept or logged. What you type in **Search agents** is looked for on
 your device and in the same records on your paired computers, never by an AI

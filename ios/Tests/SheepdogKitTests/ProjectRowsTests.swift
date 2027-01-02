@@ -83,6 +83,13 @@ final class ProjectRowsTests: XCTestCase {
         XCTAssertEqual(projectRows(rows([], Array(events.prefix(1)))).first?.words, "New header asked the lead")
     }
 
+    /// Catches an answer whose words are lost, because its question is no longer kept.
+    func testAnAnswerWithoutItsQuestionHasItsWords() {
+        let thread = ProjectThread(id: "t1", title: "New header", status: .working)
+        let told = ProjectEvent(n: 9, at: at(2), kind: .told, run: "t1", say: "The lead answered New header.", text: "Yes, the old one.", answers: 4)
+        XCTAssertEqual(projectRows(rows([], [told], threads: [thread])), [.aside(n: 9, say: "The lead answered New header: Yes, the old one.")])
+    }
+
     /// Catches a thread that came back twice and has two cards with the same text.
     func testOnlyTheLastResultIsACard() {
         let thread = ProjectThread(id: "t1", title: "Links", status: .returned, result: ProjectResult(text: "Two dead links."))
@@ -99,6 +106,25 @@ final class ProjectRowsTests: XCTestCase {
         let other = ProjectEvent(n: 3, at: at(1), kind: .decision, say: "Drop the map?")
         let later = ProjectEvent(n: 4, at: at(3), kind: .decided, say: "You answered: Ask me again.")
         XCTAssertEqual(projectRows(rows([], [asked, other, later])), [.decided(n: 4, question: nil, answer: .said("Ask me again."))])
+    }
+
+    /// Catches a fact the daemon knows and the app leaves out, one it makes up for an older daemon, and a
+    /// row that says something else than the web page.
+    func testTheRowsSayWhatTheDaemonKnows() throws {
+        struct Case: Decodable {
+            var name: String
+            var events: [ProjectEvent]
+            var words: String
+            var under: String?
+        }
+        let cases = try DaemonClient.decoder.decode([Case].self, from: ProjectSamples.data("events"))
+        XCTAssertFalse(cases.isEmpty)
+        let threads = try ProjectSamples.detail().threads
+        for one in cases {
+            let row = try XCTUnwrap(projectRows(rows([said(1, "Hello.", 0)], one.events, threads: threads)).last, one.name)
+            XCTAssertEqual(row.words.hasSuffix(".") ? String(row.words.dropLast()) : row.words, one.words, one.name)
+            XCTAssertEqual(row.under, one.under, one.name)
+        }
     }
 
     func testAFailedThreadOpensItsTerminalOnlyWhileItFailed() {

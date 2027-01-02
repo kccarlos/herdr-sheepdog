@@ -18,7 +18,7 @@ public enum AgentFilter: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .all: return true
         case .waiting: return agent.shownState == .blocked
-        case .working: return agent.state == .working
+        case .working: return agent.state == .working || agent.isStillRunning
         }
     }
 

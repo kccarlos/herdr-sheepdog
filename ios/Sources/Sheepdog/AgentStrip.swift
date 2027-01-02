@@ -80,12 +80,10 @@ struct AgentChip: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Circle()
-                .fill(isOffline ? .clear : Theme.color(for: agent.shownState))
-                .overlay { if isOffline { Circle().strokeBorder(Theme.muted, lineWidth: 1.5) } }
-                .frame(width: 7, height: 7)
-                .doneFlash(agent.shownState)
-                .animation(Theme.ease, value: agent.shownState)
+            // Without a connection nobody knows its state: as the empty dot of a closed one.
+            AgentDot(agent: agent, size: 7, isClosed: isOffline)
+                .doneFlash(agent.dotState)
+                .animation(Theme.ease, value: agent.dotState)
                 .accessibilityHidden(true)
             Text(agent.alias)
                 .font(.subheadline.weight(agent.isUnread ? .bold : .regular))
@@ -107,7 +105,7 @@ struct AgentChip: View {
         .padding(.vertical, 6)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([agent.alias, computer, Theme.word(for: agent.shownState)].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityLabel([agent.alias, computer, agent.spokenState(WordClock(now: DemoClock.now()))].compactMap { $0 }.joined(separator: ", "))
         .accessibilityValue([AgentAttentionWords.value(agent).trimmedOrNil, subtitle].compactMap { $0 }.joined(separator: ". "))
         .accessibilityHint("Opens this agent's window")
         .accessibilityAddTraits(.isButton)

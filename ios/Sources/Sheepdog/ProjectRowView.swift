@@ -56,16 +56,16 @@ struct ProjectRowView: View {
             quiet(symbol: "plus", row.words, action: actions.openThreads)
         case let .result(_, thread):
             ProjectResultCard(thread: thread) { actions.openThread(thread.id) }
-        case let .asked(_, _, question, _, isOpen):
-            opening(row.words, inside: question, isOpen: isOpen)
+        case let .asked(_, _, question, answer, _, isOpen):
+            opening(row.words, inside: question, answer: answer, isOpen: isOpen)
         case let .stuck(_, _, why, isOpen):
             opening(row.words, inside: why, isOpen: isOpen)
         case let .failed(_, _, why, run):
             ended(.failed, why: why, run: run)
         case let .quiet(_, _, run):
             ended(.quiet, why: "", run: run)
-        case let .decided(_, question, answer):
-            decided(question, answer)
+        case let .decided(_, question, answer, device):
+            decided(question, answer, ProjectRow.on(device))
         case .freshLead:
             HStack(spacing: 10) {
                 Rectangle().fill(Theme.line).frame(height: 1)
@@ -109,16 +109,20 @@ struct ProjectRowView: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// A line that opens something, 44 high.
-    private func quiet(symbol: String, _ words: String, isOpen: Bool? = nil, action: @escaping () -> Void) -> some View {
+    /// A line that opens something, 44 high. `under` has at most two lines: the rest comes when it opens.
+    private func quiet(symbol: String, _ words: String, under: String = "", isOpen: Bool? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 10) {
+            HStack(alignment: under.isEmpty ? .center : .firstTextBaseline, spacing: 10) {
                 Image(systemName: symbol).font(.footnote.weight(.medium)).foregroundStyle(Theme.muted).frame(minWidth: 18)
-                Text(words)
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.muted)
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(words).foregroundStyle(Theme.muted)
+                    if !under.isEmpty {
+                        Text(under).foregroundStyle(Theme.ink).lineLimit(textSize.isAccessibilitySize ? nil : 2)
+                    }
+                }
+                .font(.subheadline)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: "chevron.right")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Theme.chevron)
@@ -129,20 +133,22 @@ struct ProjectRowView: View {
         }
         .buttonStyle(UndimmedButtonStyle())
         .accessibilityValue(isOpen.map { $0 ? "Open" : "Closed" } ?? "")
-        // What is drawn is lower than its touch area.
-        .padding(.vertical, -10)
+        // What is drawn is lower than its touch area, if it is one line.
+        .padding(.vertical, under.isEmpty && !textSize.isAccessibilitySize ? -10 : 0)
     }
 
-    private func opening(_ words: String, inside: String, isOpen: Bool) -> some View {
+    private func opening(_ words: String, inside: String, answer: String = "", isOpen: Bool) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            quiet(symbol: "bubble.left", words, isOpen: isOpen, action: toggle)
+            quiet(symbol: "bubble.left", words, under: isOpen ? "" : answer, isOpen: isOpen, action: toggle)
             if isOpen {
-                Text(inside.isEmpty ? "The words are in its chat." : inside)
-                    .font(.subheadline)
-                    .foregroundStyle(Theme.ink)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
-                    .padding(.leading, 28)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(inside.isEmpty ? "The words are in its chat." : inside).foregroundStyle(answer.isEmpty ? Theme.ink : Theme.muted)
+                    if !answer.isEmpty { Text(answer).foregroundStyle(Theme.ink) }
+                }
+                .font(.subheadline)
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
+                .padding(.leading, 28)
             }
         }
     }
@@ -159,16 +165,16 @@ struct ProjectRowView: View {
         }
     }
 
-    private func decided(_ question: String?, _ answer: ProjectRow.Answer) -> some View {
+    private func decided(_ question: String?, _ answer: ProjectRow.Answer, _ device: String) -> some View {
         let muted = { (text: String) -> Text in Text(text).foregroundStyle(Theme.muted) }
         let ink = { (text: String) -> Text in Text(text).foregroundStyle(Theme.ink) }
         return HStack(alignment: .firstTextBaseline, spacing: 10) {
             ProjectSignView(sign: answer == .dismissed ? .idle : .checked).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 3 }
             VStack(alignment: .leading, spacing: 2) {
                 switch answer {
-                case let .chose(option): muted("You chose ") + ink(option)
-                case let .said(words): muted("You answered: ") + ink(words)
-                case .dismissed: muted("You dismissed the question")
+                case let .chose(option): muted("You chose ") + ink(option) + muted(device)
+                case let .said(words): muted("You answered\(device): ") + ink(words)
+                case .dismissed: muted("You dismissed the question\(device)")
                 }
                 if let question { Text(question).font(.footnote).foregroundStyle(Theme.muted) }
             }

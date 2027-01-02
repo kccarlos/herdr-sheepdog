@@ -73,7 +73,7 @@ async function act(path, body, { key = newIdempotencyKey(), method = 'POST', ms 
       r = await send();
       got = await r.json().catch(() => ({}));
     }
-    return r.ok ? { got } : { code: got.code, fix: got.fix, error: got.error || `Sheepdog answered with an error (${r.status}).` };
+    return r.ok ? { got } : { status: r.status, code: got.code, fix: got.fix, error: got.error || `Sheepdog answered with an error (${r.status}).` };
   } catch (_) {
     return { error: `${host()} does not answer.`, lost: true };
   }
@@ -173,6 +173,7 @@ function go() {
   const was = route;
   route = parse();
   closeMenus();
+  there = true;
   if (was.id !== route.id) {
     store('session', 'projects.draft.' + was.id, was.id ? $('words').value : undefined);
     [picked, own, busy, fresh, landing, arrived, newest] = ['', 0, '', '', null, true, false];
@@ -206,10 +207,22 @@ function leave() {
 
 const KEY = 'sheepdog.projects.opened';
 const seen = () => { try { return JSON.parse(store('local', KEY)) || {}; } catch (_) { return {}; } };
-const opened = (h) => !h.ready_at || (fresh !== h.id && seen()[h.id] === h.ready_at);
+/** On this browser, or on any of your devices. */
+const opened = (h) => !h.ready_at || (fresh !== h.id && (Boolean(h.opened) || seen()[h.id] === h.ready_at));
+let there = false; // you did something since the page shows what it shows: a tab that was left open has read nothing
+let shown = {}, sentOpened = '';
 function markOpened(h) {
+  if (shown.id === h.id && shown.at !== h.ready_at) there = false;
+  shown = { id: h.id, at: h.ready_at };
   const all = seen();
-  if (!h?.ready_at || h.line_kind !== 'ready' || all[h.id] === h.ready_at || document.hidden) return;
+  if (!there) return;
+  if (paired && h.ready_at && h.line_kind === 'ready' && !h.opened && !document.hidden && sentOpened !== h.id + h.ready_at) {
+    const sent = sentOpened = h.id + h.ready_at;
+    // An older Sheepdog has no such route: then only this browser knows. Anything else may go better with the next news.
+    act(`/api/projects/${enc(h.id)}/opened`, { ready_at: h.ready_at }).then((r) => { if (r.error && r.status !== 404 && r.status !== 405 && sentOpened === sent) sentOpened = ''; });
+  }
+  if (h.opened && fresh !== h.id) return;
+  if (!h.ready_at || h.line_kind !== 'ready' || all[h.id] === h.ready_at || document.hidden) return;
   fresh = h.id;
   store('local', KEY, JSON.stringify({ ...Object.fromEntries(Object.entries(all).filter(([id]) => head(id))), [h.id]: h.ready_at }));
 }
@@ -980,7 +993,8 @@ if (gate === RELOAD) $('gate-scan').hidden = true;
 
 window.addEventListener('hashchange', (e) => { before = new URL(e.oldURL).hash; go(); });
 window.addEventListener('storage', (e) => { if (e.key === 'sheepdog.projects.paired') look(); else if (e.key === KEY) paint(); });
-document.addEventListener('visibilitychange', () => { listen(); if (!document.hidden) { refresh(); if (paired === false) look(); } });
+for (const type of ['pointerdown', 'keydown', 'wheel']) document.addEventListener(type, () => { if (!there) { there = true; paint(); } }, { passive: true });
+document.addEventListener('visibilitychange', () => { there ||= !document.hidden; listen(); if (!document.hidden) { refresh(); if (paired === false) look(); } });
 wide.addEventListener('change', () => { paint(); if ($('sheet').open) showSheet(); });
 if (window.ResizeObserver) new ResizeObserver(() => {
   const box = $('agent-chat-rows');
@@ -1007,7 +1021,7 @@ look();
 refresh().then(() => {
   // A wide window has room for a project beside the list: the one that needs you, or the newest.
   const first = html.sorted(state.heads)[0];
-  if (route.page === 'list' && wide.matches && first) { history.replaceState(null, '', '#' + enc(first.id)); go(); }
+  if (route.page === 'list' && wide.matches && first) { history.replaceState(null, '', '#' + enc(first.id)); go(); there = false; }
   if (route.page === 'list' && state.listRead && !state.heads.length && !state.archived.length) openForm().then(() => $('goal').focus({ preventScroll: true }));
   read('/api/push/status').then((r) => r.json()).then((p) => { phones = p.enabled ? p.devices : 0; paint(); }).catch(() => {});
 });

@@ -75,7 +75,7 @@ struct ListShown {
         for place in agents {
             let agent = place.agent
             let began = agent.firstSeen.map { "\($0.timeIntervalSince1970)" } ?? ""
-            let lines = "\(agent.cardLine != nil) \(agent.shownPlan != nil) \(agent.codeParts.count) \(agent.lastBlock?.unread == true)"
+            let lines = "\(agent.cardLine != nil) \(agent.shownPlan != nil) \(agent.workLine != nil) \(agent.shownFailed != nil) \(agent.codeParts.count) \(agent.lastBlock?.unread == true)"
             all.append("\(place.key) \(agent.group.rawValue) \(place.question ?? "") \(began) \(lines)")
         }
         for (id, flock) in kept.sorted(by: { $0.key < $1.key }) { all += flock.shown.map { "kept \(id) \($0.paneID)" } }
@@ -105,6 +105,16 @@ final class ListHold {
     private(set) var isFading = false
     private(set) var inView: Set<String> = []
     private(set) var questions = NewQuestions()
+
+    struct Browsed: Identifiable {
+        let agent: Agent
+        /// Another computer's id.
+        let computer: String?
+        let subtitle: String?
+        let showsFiles: Bool
+        var id: String { RowMoves.key(agent.paneID, computer) }
+    }
+    var browsed: Browsed?
 
     /// The answers of the list wait after its rows have moved (`RowMoves.slides`).
     @ObservationIgnored var moves: RowMoves?

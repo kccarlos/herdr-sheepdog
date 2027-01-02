@@ -60,6 +60,10 @@ type AgentView struct {
 	Call *voicecall.Offer `json:"call,omitempty"`
 	// Plan is the step it is at, only while it works on it (agent_plan.go).
 	Plan *AgentPlan `json:"plan,omitempty"`
+	// Running is what it started that still runs (agent_running.go).
+	Running *supervisor.Running `json:"running,omitempty"`
+	// Failed is what of it failed after its last turn had ended.
+	Failed *supervisor.Running `json:"failed,omitempty"`
 }
 
 // attentionHost is the supervisor's attention half, when it has one.
@@ -102,6 +106,11 @@ func (s *Server) agentViews(ctx context.Context, agents []state.Agent) ([]AgentV
 		views = append(views, AgentView{Agent: c.Agent, ViewOnly: true, Terminal: c.Terminal})
 	}
 	host, ok := s.attentionHost()
+	if !ok || !host.HasAttention() {
+		for i := range views[:terminals] {
+			s.noteBackground(&views[i], nil)
+		}
+	}
 	if !ok {
 		return views, nil, nil
 	}
@@ -124,6 +133,16 @@ func (s *Server) agentViews(ctx context.Context, agents []state.Agent) ([]AgentV
 						st.Counts.Working--
 					case att.Group == attention.GroupDone && att.Unread:
 						st.Counts.DoneUnread--
+					}
+					if att.StillRunning {
+						st.Counts.StillRunning--
+						att.StillRunning = false
+					}
+				}
+				if i < terminals {
+					was := att.StillRunning
+					if s.noteBackground(&views[i], &att); was && !att.StillRunning {
+						st.Counts.StillRunning--
 					}
 				}
 				views[i].Attention = &att

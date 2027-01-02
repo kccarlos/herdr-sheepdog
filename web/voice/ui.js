@@ -8,6 +8,7 @@ import { askerOf, keepWords, openQuestions, pageTitle, standing, summaryOf, wait
 import { createEditFull, fitEdit } from './edit.js';
 import { createHeld } from './held.js';
 import { needs } from './outbox.js';
+import { createLimit, nextReset } from './limit.js';
 import { createLater, movable, movedFoot, movedPage } from './later.js';
 import { createNext } from './next.js';
 import { createRest, onlySteadyTouches } from './steady.js';
@@ -95,6 +96,10 @@ export function createUI({ calls, state, approvals, openCard, misread, say, load
     slidAt = seenAt;
   }
   const addVoice = createAddVoice();
+  // Without a connection no word changes by the clock.
+  const clockNow = () => (state.offline ? state.seenAt : Date.now());
+  const limitCard = createLimit({ state, agent: () => agent.agent(), now: clockNow, tell });
+  let resetAt = Infinity; // when the next usage limit on the screen is over
   const full = createEditFull({ $, read, busy: approvals.busy, tell, closed: () => ($('approvals').querySelector?.('[data-edit]:not([hidden])') || $(view + '-title'))?.focus?.({ preventScroll: true }) });
   /** Later or Put away took the list's place. On a phone it is a page that the browser's Back leaves. */
   function toList(what) {
@@ -276,6 +281,7 @@ export function createUI({ calls, state, approvals, openCard, misread, say, load
     for (const a of state.appState?.agents || []) delete state.notStarted?.[a.pane_id]; // it runs after all
     agent.heard(); // a question: no key may answer it, also while a finger holds the page still
     if (held()) return;
+    resetAt = nextReset(state.appState, clockNow());
     const had = document.activeElement; // hiding it takes the keyboard away at once
     paintCall();
     const app = state.appState;
@@ -321,9 +327,9 @@ export function createUI({ calls, state, approvals, openCard, misread, say, load
     $('app-main').classList.toggle('moved-page', moved && !search.words());
     const fresh = put($('rest'), () => {
       if (search.words()) return searchList({ app: app || {}, words: search.words(), chats: search.chats(), on: agent.id() });
-      if (later.list()) return movedPage(app || {}, later.list(), agent.id());
+      if (later.list()) return movedPage(app || {}, later.list(), agent.id(), clockNow());
       read = read.length ? read : rows();
-      if (state.offline) return app ? keptList(app, agent.id()) : '';
+      if (state.offline) return app ? keptList(app, agent.id(), state.seenAt) : '';
       return nowList({ app, earlier: spaces.earlier(), host: state.host || undefined, local: !$('settings-link').hidden, asked: (now ? now.others : all).map((c) => c.pending), last: read.filter((r) => r.k !== 'day').at(-1), wrap: framed, foot: later.on() ? movedFoot(app) : '', call: calls.pane(), talks: !inCall && !app?.demo, others: (wide.matches ? otherQuestions(list.filter((c) => c.phase === 'open' && c.pending.pane_id !== calls.pane() && !c.pending.put_off), framed) : '') + (plans()?.rows() || ''), on: agent.id() }) + (addVoice.line(app, every, { local: !$('settings-link').hidden, host: state.host || 'your computer' }) || plans()?.invite() || ''); // one offer at a time
     });
     factory.paint();
@@ -385,6 +391,7 @@ export function createUI({ calls, state, approvals, openCard, misread, say, load
     $('btn-text').hidden = !$('btn-connect').hidden || !$('btn-talk-to').hidden;
     $('btn-text').classList.toggle('idle', !typed);
     slash.paint();
+    limitCard.paint();
     heldMessage.paint();
     later.paint();
   }
@@ -423,7 +430,7 @@ export function createUI({ calls, state, approvals, openCard, misread, say, load
   }
 
   function tick() {
-    if (++ticks % REDRAW_TICKS === 0) paint();
+    if (++ticks % REDRAW_TICKS === 0 || (!state.offline && Date.now() >= resetAt)) paint(); // also when the page slept over it
     else paintCall();
     agent.tick();
   }
@@ -438,7 +445,7 @@ export function createUI({ calls, state, approvals, openCard, misread, say, load
     lifting = setTimeout(() => { down = false; if (late) { late = false; paint(); } }, ms);
   }
   $('app-main').addEventListener('pointerdown', (e) => {
-    down = Boolean(e.target.closest('#approvals, #edit-full, #rest, #msgs, #factory-body, #settings-body, #usage-body, #spaces-body, #agent-latest, #agent-chat, #agent-files'));
+    down = Boolean(e.target.closest('#approvals, #edit-full, #rest, #msgs, #factory-body, #settings-body, #usage-body, #spaces-body, #agent-latest, #agent-chat, #agent-files, #run-list, #run-one'));
     lift(down ? HELD_MS : LIFT_MS);
   });
   window.addEventListener('click', () => { down = false; }, true);
@@ -473,7 +480,7 @@ export function createUI({ calls, state, approvals, openCard, misread, say, load
     const up = history.state?.up;
     // From an agent, to the page it was opened from.
     if (b.id === 'agent-back') go((history.state?.trail || []).findLast((x) => !x.startsWith('agent/')) || 'now', { focus: true });
-    else if (up && b.id === up + '-back') go(up, { focus: true }); // from one project or space to all of them
+    else if (up && (b.id === up + '-back' || (b.id === 'usage-back' && up.startsWith('agent/')))) go(up, { focus: true }); // from one project or space to all of them
     else if (b.dataset.go) go(b.dataset.go, { focus: true });
     else if (b.dataset.agent) {
       go('agent/' + encodeURIComponent(b.dataset.agent), { focus: true });

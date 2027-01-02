@@ -116,6 +116,8 @@ public enum ProjectAct: Equatable, Sendable {
     case deleteNote(Int64)
     case stopThread(String)
     case closeThread(String)
+    /// What was ready then was on the screen: it is not new on the owner's other devices.
+    case opened(Date)
 
     /// The route below `/api/projects/{id}`, its method and body.
     var request: (path: String, method: String, body: [String: Any]?) {
@@ -138,6 +140,7 @@ public enum ProjectAct: Equatable, Sendable {
         case let .deleteNote(n): return ("notes/\(n)", "DELETE", nil)
         case let .stopThread(id): return ("threads/\(DaemonClient.pathPart(id))/stop", "POST", [:])
         case let .closeThread(id): return ("threads/\(DaemonClient.pathPart(id))/close", "POST", [:])
+        case let .opened(ready): return ("opened", "POST", ["ready_at": RFC3339Date.string(from: ready)])
         }
     }
 
@@ -153,6 +156,7 @@ public enum ProjectAct: Equatable, Sendable {
         case .settings: "settings"
         case .archive: "archive"
         case let .stopThread(id), let .closeThread(id): "thread.\(id)"
+        case .opened: "opened"
         }
     }
 

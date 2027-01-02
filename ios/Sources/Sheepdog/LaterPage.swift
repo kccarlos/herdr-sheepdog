@@ -112,17 +112,18 @@ struct MovedAgentsSheet: View {
             } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(alignment: .firstTextBaseline, spacing: 7) {
-                        Circle().fill(Theme.color(for: agent.shownState)).frame(width: 8, height: 8)
+                        AgentDot(agent: agent)
                         Text(agent.displayName).font(.body.weight(.semibold)).foregroundStyle(Theme.ink)
                         if let kind = agent.kind?.trimmedOrNil { Text(kind).font(.caption).foregroundStyle(Theme.muted) }
                     }
                     if let line = line(item) {
                         Text(line).lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
                     }
-                    Text(([item.computerName].compactMap { $0 } + [when(agent)]).joined(separator: " · "))
+                    Text(([item.computerName].compactMap { $0 } + [when(item)]).joined(separator: " · "))
                 }
                 .font(.footnote)
                 .foregroundStyle(Theme.muted)
+                .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
             }
@@ -142,8 +143,12 @@ struct MovedAgentsSheet: View {
     }
 
     /// "Back tomorrow, 8:00", or "Done · 18 min".
-    private func when(_ agent: Agent) -> String {
+    private func when(_ item: MovedAgent) -> String {
+        let agent = item.agent, computer = item.computer ?? model.currentComputerID
         if let until = agent.attention?.later?.until { return LaterWords.backLine(until) }
+        // Without a connection a limit is as it was last seen.
+        let asOf = model.offlineLine(computer) == nil ? nil : model.offline.flock(computer)?.asOf
+        if let words = agent.standing.words(isLong: dynamicTypeSize.isAccessibilitySize, WordClock(now: asOf ?? DemoClock.now())) { return words }
         let word = Theme.word(for: agent.shownState)
         return agent.timeInState(at: DemoClock.now()).map { "\(word) · \($0)" } ?? word
     }

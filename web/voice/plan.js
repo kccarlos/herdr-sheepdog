@@ -31,7 +31,8 @@ export const stepsHTML = (steps) => steps.map((s) => {
 }).join('');
 
 /** state: the page's; read: gets an address as JSON; repaint: paints the page again. */
-export function createPlan({ state, read, repaint }) {
+/** opened: its list has opened, so the other one closes. */
+export function createPlan({ state, read, repaint, opened = () => {} }) {
   let pane = '', open = false;
   let full = null, asked = ''; // the steps, and the moment they were asked for
 
@@ -54,8 +55,8 @@ export function createPlan({ state, read, repaint }) {
     if (moment && moment !== asked && (rests || open)) ask(a, moment);
     if (!moment && can) { full = null; asked = ''; }
     const look = can ? planLook(a.plan, rests ? full : null) : null;
-    $('agent-plan').hidden = !look;
-    if (!look) return;
+    $('plan-line').hidden = !look;
+    if (!look) { $('plan-steps').hidden = true; return; }
     const steps = full?.steps || [];
     put($('plan-sign'), () => sign(look.sign));
     $('plan-words').textContent = look.words;
@@ -69,7 +70,13 @@ export function createPlan({ state, read, repaint }) {
     if (at) list.scrollTop = at.offsetTop - list.firstElementChild.offsetTop - (list.clientHeight - at.offsetHeight) / 2;
   }
 
-  $('plan-line').addEventListener('click', () => { open = !open; repaint(); });
+  $('plan-line').addEventListener('click', () => { open = !open; if (open) opened(); repaint(); });
 
-  return { paint };
+  return { paint, close: () => { open = false; }, escape() {
+    if ($('plan-steps').hidden) return false;
+    open = false;
+    repaint();
+    $('plan-line').focus({ preventScroll: true });
+    return true;
+  } };
 }
