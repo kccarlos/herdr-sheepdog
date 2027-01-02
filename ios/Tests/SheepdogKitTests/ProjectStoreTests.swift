@@ -121,6 +121,15 @@ final class ProjectStoreTests: XCTestCase {
         await eventually("online with a stream") { model.link.isUsable && daemon.isStreaming }
     }
 
+    /// Catches the start of a second sheet that joins the one of a closed sheet, and opens its project.
+    func testTwoSheetsStartTwoProjects() async throws {
+        await online()
+        async let first = store.start(ProjectStart(folder: "/a", goal: ""), key: "1")
+        async let second = store.start(ProjectStart(folder: "/b", goal: ""), key: "2")
+        _ = try await (first, second)
+        XCTAssertEqual([daemon.count("start /a"), daemon.count("start /b")], [1, 1])
+    }
+
     /// Catches a Projects section on a computer whose Sheepdog has none, and projects that stay after it lost them.
     func testWithoutTheFeatureThereIsNothing() async {
         daemon.heads = nil
@@ -134,6 +143,26 @@ final class ProjectStoreTests: XCTestCase {
         await model.refresh()
         XCTAssertFalse(store.isOffered)
         XCTAssertEqual(store.heads, [])
+    }
+
+    /// Catches a New project sheet that calls a computer too old, or able, that has not said anything.
+    func testTheComputerSaysWhatItCanStart() async {
+        XCTAssertEqual(model.facts, StartFacts())
+        var told: [StartFacts] = []
+        model.onFacts = { told.append($0) }
+        await online()
+        XCTAssertTrue(model.facts.hasAnswered && model.facts.hasProjects)
+        XCTAssertFalse(model.facts.offers(Projects.optionalGoalFeature))
+        model.features = [Projects.optionalGoalFeature]
+        XCTAssertTrue(model.facts.offers(Projects.optionalGoalFeature))
+        XCTAssertEqual(told.last, model.facts)
+        let count = told.count
+        await model.refresh()
+        XCTAssertEqual(told.count, count, "the same answer tells nothing")
+        daemon.heads = nil
+        await model.refresh()
+        XCTAssertFalse(model.facts.hasProjects)
+        XCTAssertTrue(model.facts.offers(Projects.optionalGoalFeature), "its features stay known")
     }
 
     /// Catches a page that stays as it was opened, and one that reads the project again for every event.

@@ -8,6 +8,7 @@ const PATHS = {
   doc: 'M6 3h8l4 4v14H6zM14 3v4h4', term: 'M4 5h16v14H4zM8 10l2.5 2L8 14M13 14h3', speech: 'M4 5h16v11H10l-5 4v-4H4z', stop: 'M7 7h10v10H7z',
   pin: 'M9 3h6l-1 6 3 3v2H7v-2l3-3zM12 14v6', box: 'M3 5h18v4H3zM5 9v10h14V9M10 13h4', restart: 'M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5',
   sliders: 'M4 7h9M17 7h3M13 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0M4 17h3M11 17h9M7 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0', branch: 'M7 4v16M7 9c0 4 10 2 10 7v4',
+  clock: 'M4 12a8 8 0 1 0 2.3-5.7M4 4v5h5M12 8v4l3 2', list: 'M4 7l1.5 1.5L8 5.5M4 16l1.5 1.5L8 14.5M12 7h8M12 16h8',
 };
 export const glyph = (name) => `<svg class="g g-${name}" viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[name]}"/></svg>`;
 
@@ -31,6 +32,7 @@ export function sign(kind, { done = 0, of = 0 } = {}) {
 
 /** The sign beside the line of a project. opened: you have seen that it is ready. */
 export function lineSign(head, { opened = false, runs = [] } = {}) {
+  if (head.not_started) return sign('quiet'); // no agent yet
   switch (head.line_kind) {
     case 'ready': return sign(opened ? 'idle' : 'checked');
     case 'held': return sign(head.hold === 'quota' ? 'quiet' : 'stopped');

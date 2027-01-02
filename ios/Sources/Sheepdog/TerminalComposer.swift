@@ -31,13 +31,16 @@ struct TerminalComposer<Leading: View>: View {
     @ViewBuilder var leading: () -> Leading
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
+    /// Of one line of the field: the round button stands in its middle.
+    @ScaledMetric(relativeTo: .body) private var line: CGFloat = 22
+
     private var draft: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var showsStop: Bool { draft.isEmpty && canStop && enabled }
     private var showsTalk: Bool { talk != nil && draft.isEmpty && !sending }
     private var canSend: Bool { enabled && !sendOff && !waitsForFile && AgentScreenModel.canSend(text) }
     private var wrapsPrompt: Bool { fieldAccessibilityLabel != nil && dynamicTypeSize.isAccessibilitySize }
     private var prompt: Text? {
-        guard fieldAccessibilityLabel != nil else { return nil }
+        guard fieldAccessibilityLabel != nil || look == .page else { return nil }
         return Text(placeholder).foregroundStyle(wrapsPrompt ? Color.clear : Theme.muted)
     }
 
@@ -91,7 +94,7 @@ struct TerminalComposer<Leading: View>: View {
     private var field: some View {
         ZStack(alignment: .topLeading) {
             TextField(placeholder, text: $text, prompt: prompt, axis: .vertical)
-                .lineLimit(focused.wrappedValue ? 1 ... 6 : 1 ... 1)
+                .lineLimit(1 ... (focused.wrappedValue ? 6 : look == .page && !text.isEmpty ? 3 : 1))
                 .textInputAutocapitalization(.sentences)
                 .focused(focused)
                 .disabled(!enabled && !sending)
@@ -117,7 +120,7 @@ struct TerminalComposer<Leading: View>: View {
                 Image(systemName: "waveform")
                     .font(.system(size: 18, weight: .medium))
                     .foregroundStyle(Theme.ink)
-                    .frame(width: 46, height: 46)
+                    .frame(width: 46, height: max(46, line + 22))
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -130,7 +133,7 @@ struct TerminalComposer<Leading: View>: View {
                     .foregroundStyle(Theme.surface)
                     .frame(width: 32, height: 32)
                     .background(Circle().fill(Theme.ink.opacity(canSend ? 1 : 0.3)))
-                    .frame(width: 46, height: 46)
+                    .frame(width: 46, height: max(46, line + 22))
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

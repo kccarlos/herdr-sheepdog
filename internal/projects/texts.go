@@ -117,7 +117,7 @@ The user sees threads and their status in the page. Do not repeat them. The user
 
 `
 
-const leadBegin = `Now look at the folder briefly and change nothing. Say in one to three lines what you see. If the goal is clear, start on it. If not, ask with decide and two to four options.`
+const leadBegin = `Now look at the folder briefly and change nothing. If the goal asks only for a look, a plan or an answer, give just that, ask what it tells you to ask, and begin no work before the user has answered. Otherwise say in one to three lines what you see. If the goal is clear, start on it. If not, ask with decide and two to four options.`
 
 const leadHandover = `You take over from an earlier lead. What the record says:
 

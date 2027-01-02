@@ -55,7 +55,7 @@ struct ProjectPageView: View {
 
     private var page: ProjectPageModel { model.projectPages.page(route, model) }
     private var inText: Bool { textSize.isAccessibilitySize }
-    private var showsColumn: Bool { detail != nil && size.width >= Self.wide && wantsColumn && !inText }
+    private var showsColumn: Bool { detail != nil && !page.isEmpty && size.width >= Self.wide && wantsColumn && !inText }
     private var name: String { page.head?.name ?? "Project" }
 
     var body: some View {
@@ -118,7 +118,7 @@ struct ProjectPageView: View {
                     .accessibilityIdentifier("project.status")
             }
             Spacer(minLength: 8)
-            if size.width >= Self.wide, !inText {
+            if size.width >= Self.wide, !inText, !page.isEmpty {
                 Button {
                     withAnimation(reduceMotion ? nil : Theme.ease) { wantsColumn.toggle() }
                     threadsOpen = false
@@ -148,10 +148,16 @@ struct ProjectPageView: View {
     private var conversation: some View {
         VStack(spacing: 0) {
             if model.notices.banner != nil { SessionBanners().padding(.top, 8) }
-            if !inText, !showsColumn { line }
+            if !inText, !showsColumn, !page.isEmpty { line }
             ZStack(alignment: .top) {
-                text
-                    .accessibilityHidden(threadsOpen)
+                Group {
+                    if page.isEmpty, let head = page.head {
+                        EmptyProjectView(head: head, computerName: page.computer?.name ?? "", canSend: trouble == nil) { page.begin($0) }
+                    } else {
+                        text
+                    }
+                }
+                .accessibilityHidden(threadsOpen)
                 if threadsOpen { threads }
             }
             .frame(maxHeight: .infinity)
@@ -159,11 +165,13 @@ struct ProjectPageView: View {
             VStack(spacing: 8) {
                 if !inText { waiting.padding(.horizontal, 10) }
                 CallPageBar(besides: shownAsks).padding(.horizontal, 12)
+                beginNote
                 foot
             }
             .frame(maxWidth: 708)
             .frame(maxWidth: .infinity)
             .padding(.top, 8)
+            .layoutPriority(1)
         }
         .frame(maxWidth: .infinity)
     }
@@ -177,6 +185,39 @@ struct ProjectPageView: View {
             case let .decision(decision): VoiceCallAsk.decisionID(computerID: route.computerID, projectID: route.id, decision.n)
             }
         })
+    }
+
+    /// Why the first message cannot be sent now. Later ones wait in the conversation, as everywhere.
+    private var trouble: StartComputer? {
+        guard page.isEmpty, let computer = model.startComputers(.project).computer(route.computerID), computer.reason != nil else { return nil }
+        return computer
+    }
+
+    /// Over the field of a project that has not started.
+    @ViewBuilder private var beginNote: some View {
+        if page.isEmpty, page.head?.archived == false {
+            if let trouble, let reason = trouble.reason {
+                TroubleNote(symbol: TroubleNote.symbol(reason), title: reason.title(trouble.name),
+                            text: reason == .connecting ? nil : "You can write now and send when it is back.")
+                    .modifier(OverField())
+                    .accessibilityIdentifier("project.begin.offline")
+            } else if let why = page.startError {
+                TroubleNote(symbol: "exclamationmark.triangle", title: page.startTitle, text: why)
+                    .modifier(OverField())
+                    .accessibilityIdentifier("project.begin.failed")
+            }
+        }
+    }
+
+    private struct OverField: ViewModifier {
+        func body(content: Content) -> some View {
+            content
+                // It must leave room for the words it is about.
+                .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+                .padding(.horizontal, 16)
+                .padding(.top, 10)
+                .overlay(alignment: .top) { Rectangle().fill(Theme.line).frame(height: 1) }
+        }
     }
 
     @ViewBuilder private var text: some View {
@@ -448,25 +489,30 @@ struct ProjectPageView: View {
                     .padding(.horizontal, 12)
                     .accessibilityIdentifier("project.composer.closed")
             } else if let draft = page.draft {
-                composer(draft, placeholder: inText ? "Message" : ProjectField.placeholder, sending: false, attaches: true) { page.send(draft.text) }
+                composer(draft, placeholder: inText || page.isEmpty ? "Message" : ProjectField.placeholder, sending: false, attaches: true,
+                         // The first message is the goal, and as long as one.
+                         sendOff: trouble != nil || (page.isEmpty && draft.text.trimmingCharacters(in: .whitespacesAndNewlines).count > Projects.goalLimit)) { page.send(draft.text) }
             }
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .padding(.bottom, 6)
     }
 
-    private func composer(_ draft: PromptDraft, placeholder: String, sending: Bool, attaches: Bool, send: @escaping () -> Void) -> some View {
+    private func composer(_ draft: PromptDraft, placeholder: String, sending: Bool, attaches: Bool, sendOff: Bool = false, send: @escaping () -> Void) -> some View {
         TerminalComposer(
             text: Bindable(draft).text, placeholder: placeholder, enabled: !sending, sending: sending, canStop: false,
             focused: $focused, onSend: send, onStop: {}, look: .page,
-            onVoice: attaches && !model.calls.core.isActive ? { voiceBar = ProjectVoice.start(on: route, model) } : nil, waitsForFile: attaches && attaching,
+            onVoice: attaches && !model.calls.core.isActive ? { voiceBar = ProjectVoice.start(on: route, model) } : nil, waitsForFile: attaches && attaching, sendOff: sendOff,
             leading: {
-                if attaches { attachButton(draft) } else { Color.clear.frame(width: 8, height: 1) }
+                if attaches, canAttach { attachButton(draft) } else { Color.clear.frame(width: 8, height: 1) }
             }
         )
         .padding(.leading, 4)
         .padding(.trailing, 12)
     }
+
+    /// Before there is a lead, files go the way of New agent's.
+    private var canAttach: Bool { !page.isEmpty || model.offers(AgentAction.attachFeature, on: route.computerID) }
 
     /// Files go to the lead's computer, and their paths into the words, as in an agent's window.
     private func attachButton(_ draft: PromptDraft) -> some View {
@@ -535,16 +581,21 @@ struct ProjectPageView: View {
         let head = page.head
         let threads = head?.threads ?? .init()
         let isBusy = threads.working + threads.waiting > 0 || head?.lead.state == .working || head?.lead.state == .waiting
+        let archive = MenuEntry<MenuItem>.button(.archive, title: head?.archived == true ? "Take out of the archive" : "Archive", image: "archivebox",
+                                                 id: "project.menu.archive", enabled: head != nil)
+        let settings = MenuEntry<MenuItem>.button(.settings, title: "Project settings", image: "slider.horizontal.3", id: "project.menu.settings",
+                                                  enabled: page.detail != nil)
         let canStop = isBusy && page.stoppingLine == nil && head?.hold != .stopped && head?.archived != true
-        let entries: [MenuEntry<MenuItem>] = [
+        // Without a lead there is nothing to stop, to read or to open.
+        let entries: [MenuEntry<MenuItem>] = page.isEmpty ? [settings, archive] : [
             .button(.stopAll, title: "Stop all", image: "stop.circle", id: "project.stopAll", enabled: canStop, subtitle: head?.workingWords),
             .divider,
             .button(.notes, title: "Results and notes", image: "doc.text", id: "project.menu.notes"),
             .button(.terminal, title: "The lead's terminal", image: "apple.terminal", id: "project.menu.terminal", enabled: page.lead != nil),
             .divider,
             .button(.fresh, title: "Start a fresh lead", image: "arrow.clockwise", id: "project.menu.fresh", enabled: head?.archived == false),
-            .button(.settings, title: "Project settings", image: "slider.horizontal.3", id: "project.menu.settings", enabled: page.detail != nil),
-            .button(.archive, title: head?.archived == true ? "Take out of the archive" : "Archive", image: "archivebox", id: "project.menu.archive", enabled: head != nil),
+            settings,
+            archive,
         ]
         return BarMenuButton(entries: entries, identifier: "project.menu", image: "ellipsis", label: "More", tint: UIColor(named: "Ink"),
                              pointSize: size, weight: .semibold, order: .fixed, perform: perform)
@@ -588,6 +639,7 @@ private struct ProjectPageLife: ViewModifier {
             .onChange(of: page.detail, initial: true) {
                 page.tellChat(inText: inText)
                 page.checkAnswer()
+                page.takeDraft()
             }
             .onChange(of: page.story) { page.tellChat(inText: inText) }
             .onChange(of: inText) { page.tellChat(inText: inText) }

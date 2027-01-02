@@ -90,7 +90,7 @@ struct ProjectsGroup: View {
 
     private var empty: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Give a goal to one agent. It splits the work and brings the results back here.")
+            Text("Talk to one lead agent. It splits the work and brings the results back here.")
                 .font(.subheadline)
                 .foregroundStyle(Theme.ink)
                 .fixedSize(horizontal: false, vertical: true)
@@ -317,7 +317,7 @@ struct ProjectsSidebarSection: View {
         .padding(.top, 8)
         if projects.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
-                Text("Give a goal to one agent. It splits the work and brings the results back here.")
+                Text("Talk to one lead agent. It splits the work and brings the results back here.")
                     .font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("projects.empty")
                 ProjectTextButton("New project") { model.startProject(from: sceneID) }

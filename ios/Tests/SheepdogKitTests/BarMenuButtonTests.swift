@@ -88,15 +88,23 @@ final class BarMenuButtonTests: XCTestCase {
     /// items without the agent actions or the shell, and New shell's reason.
     func testTheNewAndMoreMenusKeepIdsStatesAndTheShellReason() {
         let on = SessionMenus.BarValue(actionsAvailable: true, shellShown: true)
-        let off = SessionMenus.BarValue(actionsAvailable: false, shellShown: false)
+        let off = SessionMenus.BarValue(actionsAvailable: false, shellShown: false, project: .off("Update Sheepdog there"))
         let new = BarMenuButton<SessionMenus.NewItem>.elements(SessionMenus.newEntries(on)) { _ in }
-        XCTAssertEqual(new.map(\.title), ["New agent", "New factory project", "New shell"])
-        XCTAssertEqual(new.compactMap { ($0 as? UIAction)?.accessibilityIdentifier }, ["new.agent", "new.factoryProject", "new.shell"])
+        XCTAssertEqual(new.map(\.title), ["New agent", "New project", "New factory project", "New shell"])
+        XCTAssertEqual(new.compactMap { ($0 as? UIAction)?.accessibilityIdentifier }, ["new.agent", "new.project", "new.factoryProject", "new.shell"])
         XCTAssertFalse(new.contains { ($0 as? UIAction)?.attributes.contains(.disabled) == true })
         XCTAssertNil(action(new, "New shell")?.subtitle)
         let newOff = BarMenuButton<SessionMenus.NewItem>.elements(SessionMenus.newEntries(off)) { _ in }
         XCTAssertTrue(newOff.allSatisfy { ($0 as? UIAction)?.attributes.contains(.disabled) == true })
         XCTAssertEqual(action(newOff, "New shell")?.subtitle, "The shell is off on this computer.")
+        XCTAssertEqual(action(newOff, "New project")?.subtitle, "Update Sheepdog there")
+
+        // With several computers the sheets choose one, and say what it cannot do.
+        let several = BarMenuButton<SessionMenus.NewItem>.elements(SessionMenus.newEntries(.init(actionsAvailable: false, shellShown: true, computerName: "Work Mac"))) { _ in }
+        XCTAssertFalse(several.contains { ($0 as? UIAction)?.attributes.contains(.disabled) == true })
+        XCTAssertEqual(action(several, "New shell")?.subtitle, "On Work Mac")
+        let demo = SessionMenus.newEntries(.init(actionsAvailable: true, shellShown: true, project: .hidden))
+        XCTAssertEqual(BarMenuButton<SessionMenus.NewItem>.elements(demo) { _ in }.map(\.title), ["New agent", "New factory project", "New shell"])
 
         let more = BarMenuButton<SessionMenus.MoreItem>.elements(SessionMenus.moreEntries(off)) { _ in }
         XCTAssertEqual(more.map(\.title), ["Spaces", "Settings"])

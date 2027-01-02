@@ -9,11 +9,21 @@ own Claude Code or Codex subscription. Projects show when that computer's
 Sheepdog is up to date. They are not [factory projects](app-screens.md#factory-projects),
 which take tasks from a plan to merged pull requests.
 
-**Start one:** **New project** in **Agents**. Say what should be done, choose a
-folder and tap **Start**. **Change** has the agent, the project's name, the model
-and the effort. Two projects cannot work in one folder: the sheet says so, offers
-the project that has it, and keeps your words. You can leave at once; the work
-goes on without the app.
+**Start one:** **New project** in **Agents** or in the **+** menu. Only the folder is
+needed. Write what you want to work on and tap **Start**, or leave it empty and tap
+**Create**: then no agent runs until your first message. Without a name the project
+has the folder's. **Change** has the agent, the model and the effort. A computer
+with an older Sheepdog needs your words at once; the sheet says so.
+
+The folder page lists the free folders first, then those in use and by whom: two
+projects cannot work in one folder. A free folder with the project's name, or the one
+you used last, is chosen for you; tap the row to change it. You can leave at once;
+the work goes on without the app.
+
+**Not started:** a project without words asks "What should be done first?". Your first
+message starts the lead. **Pick up recent work** and **Make a plan** send one for you;
+neither changes your files. If the agent does not start, the page says why and your
+words are back in the field.
 
 **In Agents** the projects stand over your agents. One that needs you is under
 **Needs you**, with the question and its answers on the card. The lead and the

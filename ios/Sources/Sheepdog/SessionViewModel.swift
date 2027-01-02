@@ -83,6 +83,8 @@ final class SessionViewModel: ObservableObject {
     var screenCredentials: ScreenCredentialStore = ScreenEntryShared.store
     /// What was typed in the agents' windows and New agent, and not sent.
     let agentDrafts: AgentDrafts
+    /// What the sheets that start something remember.
+    private(set) lazy var starts = StartMemory(defaults: settings.defaults)
     /// Messages that wait, and what is kept to read without a connection.
     let offline: OfflineKeeper
     /// What is written on question cards and not sent.
@@ -499,6 +501,7 @@ final class SessionViewModel: ObservableObject {
         voice = VoiceEngine(endpoint: endpoint, talkMode: settings.talkMode, keepListeningWhenLocked: settings.keepListeningWhenLocked)
         computerCount = settings.computers.count
         #if DEBUG
+        if DebugLaunch.resetState { settings.defaults.removeObject(forKey: StartMemory.key) }
         if DebugLaunch.resetHints || DebugLaunch.resetState {
             for key in VoiceEngine.hintKeys {
                 UserDefaults.standard.removeObject(forKey: key)
@@ -1817,22 +1820,6 @@ final class SessionViewModel: ObservableObject {
                                         remembered: fleet.current?.features)
     }
 
-    /// Whether the daemon takes a file for an agent not started yet. The demo does not.
-    var newAgentAttachAvailable: Bool {
-        if demo != nil { return false }
-        return DaemonFeatureSupport.has(AgentAction.attachFeature, handshake: linkModel.handshake,
-                                        helloFeatures: linkModel.hello?.features,
-                                        remembered: fleet.current?.features)
-    }
-
-    /// Whether the daemon takes a model for a new agent. The demo does not.
-    var agentModelAvailable: Bool {
-        if demo != nil { return false }
-        return DaemonFeatureSupport.has(AgentAction.modelFeature, handshake: linkModel.handshake,
-                                        helloFeatures: linkModel.hello?.features,
-                                        remembered: fleet.current?.features)
-    }
-
     /// The current computer's agents that ended and can be opened again; none
     /// from a daemon without the feature.
     var endedAgents: [EndedAgent] {
@@ -1846,14 +1833,6 @@ final class SessionViewModel: ObservableObject {
     var earlierAgentsAvailable: Bool {
         if demo != nil { return false }
         return DaemonFeatureSupport.has(EndedAgent.earlierFeature, handshake: linkModel.handshake,
-                                        helloFeatures: linkModel.hello?.features,
-                                        remembered: fleet.current?.features)
-    }
-
-    /// Whether the daemon says what is left of a subscription. The demo has none.
-    var planUsageAvailable: Bool {
-        if demo != nil { return false }
-        return DaemonFeatureSupport.has(AgentAction.usageFeature, handshake: linkModel.handshake,
                                         helloFeatures: linkModel.hello?.features,
                                         remembered: fleet.current?.features)
     }
@@ -2610,6 +2589,7 @@ final class SessionViewModel: ObservableObject {
         }
         agentsModel.forgetComputer(id)
         agentDrafts.forget(computer: id)
+        starts.forget(computer: id)
         offline.forget(id)
         if store.count == 0 { settings.hasBeenConfigured = false }
         computersChanged()

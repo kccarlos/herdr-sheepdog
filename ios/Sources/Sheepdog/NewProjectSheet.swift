@@ -1,24 +1,30 @@
 import SheepdogKit
 import SwiftUI
 
-/// New project: one question, one place, one button, all above the keyboard. The rest has a good default
-/// behind "Change". A refusal stands at the field that caused it, with the way out; what was written stays.
+/// New project: a name, what to work on, and where. Only the folder is needed: without words nothing starts
+/// yet, and the project's page takes the first message. A refusal stands at the field that caused it, with
+/// the way out; what was written stays.
 struct NewProjectSheet: View {
     @EnvironmentObject private var model: SessionViewModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var textSize
 
-    private struct FolderRoute: Hashable {}
-    private struct Folder: Equatable { var path: String; var display: String; var name: String }
+    private enum Page: Hashable { case folders, browse }
+    private enum Field { case name, goal }
 
     @State private var path = NavigationPath()
-    @State private var computerID = ""
-    /// Of the computer the sheet opened on: the goal stays when another one is picked.
+    @State private var computerID: String?
+    @State private var wasOpened = false
+    /// The words: of the computer the sheet opened on, also when another one is chosen. Only an empty
+    /// field shows what was left unsent for the other one.
     @State private var draft: PromptDraft?
-    @State private var folder: Folder?
-    @State private var kinds: [SpacesView.Kind] = []
-    @State private var kind = "claude"
     @State private var name = ""
+    @State private var place = ProjectFolders.Choice()
+    /// The computer on which a folder was chosen before.
+    @State private var folderWasOn: String?
+    @State private var spaces: SpacesView?
+    @State private var spacesFailure: String?
+    @State private var kind = "claude"
     @State private var modelName = ""
     @State private var effort = ""
     @State private var changes = false
@@ -27,52 +33,78 @@ struct NewProjectSheet: View {
     @State private var failure: String?
     /// One key for the same choices: a start that got no answer does not start a second lead.
     @State private var attempt: (what: String, key: String)?
-    @FocusState private var goalFocused: Bool
+    @FocusState private var focus: Field?
 
-    private var computer: ComputerModel? { model.fleet.model(computerID) }
+    private var computer: ComputerModel? { computerID.flatMap { model.fleet.model($0) } }
+    private var isUsable: Bool { model.startComputers(.project).computer(computerID).map { $0.reason == nil } ?? false }
+    private var folder: ProjectFolders.Folder? { place.folder }
+    private var recent: [String] { computerID.map { model.starts.folders(on: $0) } ?? [] }
     private var goal: String { draft?.text ?? "" }
+    private var hasGoal: Bool { goal.trimmedOrNil != nil }
     private var goalIsTooLong: Bool { goal.count > Projects.goalLimit }
-    private var projectName: String { name.trimmedOrNil ?? folder?.name ?? "" }
+    /// An older Sheepdog starts a project only with a goal. Nil until it is known.
+    private var goalIsOptional: Bool? {
+        computerID.flatMap { model.startFacts($0).features == nil ? nil : model.offers(Projects.optionalGoalFeature, on: $0) }
+    }
+    private var kinds: [SpacesView.Kind] { spaces?.kinds.filter { ["claude", "codex"].contains($0.kind) } ?? [] }
+    /// The folder that is shown is the one it starts in, also right after the name was typed.
     private var canStart: Bool {
-        goal.trimmedOrNil != nil && !goalIsTooLong && folder != nil && !starting && projectName.count <= Projects.nameLimit
+        isUsable && folder != nil && !starting && !goalIsTooLong && (hasGoal || goalIsOptional == true)
+            && place.isSettled(name, in: folders, recent: recent)
+    }
+
+    /// Once the computer said what is in use.
+    private var folders: ProjectFolders? {
+        guard let spaces, let computer, computer.projects.isOffered else { return nil }
+        return ProjectFolders(spaces: spaces, projects: computer.projects.heads, factory: computer.factoryHeads)
     }
 
     var body: some View {
-        NavigationStack(path: $path) {
+        let reading = Reading(computer: computerID, isUsable: isUsable)
+        return NavigationStack(path: $path) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("What should be done?")
-                            .font(.title2.weight(.bold)).fontDesign(.rounded).foregroundStyle(Theme.ink)
-                            .accessibilityAddTraits(.isHeader)
-                        if let draft { goalField(draft) }
-                        if goalIsTooLong { problem("The goal is too long by \(goal.count - Projects.goalLimit) characters.") }
+                VStack(alignment: .leading, spacing: 20) {
+                    // Between two buttons there is no room for it.
+                    if textSize.isAccessibilitySize {
+                        Text("New project").font(.title2.weight(.bold)).fontDesign(.rounded).accessibilityAddTraits(.isHeader)
                     }
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Where").font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink).accessibilityAddTraits(.isHeader)
-                        if model.projectComputers.count > 1 { computerRow }
-                        folderRow
+                        SheetLabel("Name").accessibilityHidden(true)
+                        nameField
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        SheetLabel("What do you want to work on?", aside: goalIsOptional == false ? nil : "(optional)").accessibilityHidden(true)
+                        if let draft { goalField(draft) }
+                        if goalIsTooLong { problem("This is too long by \(goal.count - Projects.goalLimit) characters.") }
+                        if goalIsOptional == false, let computer {
+                            hint("Needed on \(computer.name) until its Sheepdog is updated.").accessibilityIdentifier("newProject.goalNeeded")
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        StartComputerRow(sheet: .project, chosen: $computerID, isLocked: starting)
+                        if computerID != nil { folderRow }
                         if let refusal, refusal.isAboutFolder { folderRefusal(refusal) }
+                        if let folderWasOn, folder == nil, folders != nil {
+                            hint("The folder was on \(folderWasOn). Choose one here.").accessibilityIdentifier("newProject.folderWas")
+                        }
                     }
                     VStack(alignment: .leading, spacing: 8) {
                         agentRow
                         if let refusal, refusal.code == "not_kind" { problem(refusal.sentence) }
                         if changes { choices }
+                        if let failure { problem(failure).accessibilityIdentifier("newProject.error") }
+                        hint(whatStarts).padding(.top, 4).accessibilityIdentifier("newProject.hint")
                     }
-                    if let failure { problem(failure).accessibilityIdentifier("newProject.error") }
-                    Text("Up to 3 agents, called threads, work side by side on your own \(ProjectHead.program(kind)) subscription. Anything that needs a permission still asks you.")
-                        .font(.footnote)
-                        .foregroundStyle(Theme.muted)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
+                .disabled(starting)
                 .padding(.horizontal, 20)
                 .padding(.vertical, 16)
                 .frame(maxWidth: 660, alignment: .leading)
                 .frame(maxWidth: .infinity)
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(Theme.surface)
-            .navigationTitle("New project")
+            .sheetPaper()
+            .navigationTitle(textSize.isAccessibilitySize ? "" : "New project")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -80,108 +112,174 @@ struct NewProjectSheet: View {
                 }
                 // In the bar: always over the keyboard.
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(starting ? "Starting…" : "Start", action: start)
-                        .fontWeight(.semibold)
+                    Button(action: start) {
+                        Text(starting ? (hasGoal ? "Starting…" : "Creating…") : hasGoal ? "Start" : "Create")
+                            .fontWeight(.semibold)
+                            .foregroundStyle(canStart ? Theme.primaryText : Theme.mutedOnFill)
+                    }
                         .disabled(!canStart)
-                        .accessibilityHint(hint)
+                        .accessibilityLabel(hasGoal ? "Start project" : "Create project")
+                        .accessibilityHint(missing)
                         .accessibilityIdentifier("newProject.start")
                 }
             }
-            .navigationDestination(for: FolderRoute.self) { _ in
-                FolderPickerView(purpose: .project, computerID: computerID) { listing in
-                    folder = Folder(path: listing.path, display: listing.display, name: listing.name)
-                    forget()
-                    path = NavigationPath()
+            .navigationDestination(for: Page.self) { page in
+                switch page {
+                case .folders:
+                    ProjectFolderPage(
+                        folders: folders, computerName: computer?.name ?? "", failure: spacesFailure,
+                        choose: { pick($0) },
+                        browse: { path.append(Page.browse) },
+                        tryAgain: { Task { await readSpaces() } }
+                    )
+                case .browse:
+                    FolderPickerView(purpose: .project, computerID: computerID) { pick(ProjectFolders.Folder(path: $0.path, use: .free)) }
                 }
             }
         }
         .tint(Theme.primaryText)
         // A drag down that puts the keyboard away must not close the sheet.
-        .interactiveDismissDisabled(goal.trimmedOrNil != nil)
+        .interactiveDismissDisabled(starting || hasGoal || name.trimmedOrNil != nil)
         .onAppear {
-            guard draft == nil else { return }
-            let offered = model.projectComputers
-            computerID = offered.first { $0.id == model.currentComputerID }?.id ?? offered.first?.id ?? model.currentComputerID
-            draft = model.agentDrafts.newProject(computer: computerID)
-            goalFocused = true
+            guard !wasOpened else { return }
+            wasOpened = true
+            computerID = model.firstComputer(.project)
+            draft = model.agentDrafts.newProject(computer: computerID ?? model.currentComputerID)
+            focus = .name
         }
-        .task(id: computerID) { await readKinds() }
+        .onChange(of: computerID) { old, new in if let old, old != new { leave(old) } }
+        .task(id: reading) { if reading.isUsable { await readSpaces() } }
+        .task(id: Guess(name: name, folders: folders)) { await guess() }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("newProject.sheet")
     }
 
-    private var hint: String {
-        if goal.trimmedOrNil == nil { return "Write what should be done first" }
-        return folder == nil ? "Choose a folder first" : ""
+    private var missing: String {
+        if !isUsable { return "" }
+        return folder == nil ? "Choose a folder first" : !hasGoal && goalIsOptional == false ? "Write what you want to work on first" : ""
     }
 
-    // MARK: - What, and where
+    /// The last line: what the button does.
+    private var whatStarts: String {
+        guard hasGoal || goalIsOptional == false else {
+            return "No agent starts yet. Your first message starts one\(folder.map { " in \($0.name)" } ?? "")."
+        }
+        return "Up to 3 agents, called threads, work side by side on your own \(ProjectHead.program(kind)) subscription. Anything that needs a permission still asks you."
+    }
+
+    // MARK: - What
+
+    private var nameField: some View {
+        let isFocused = focus == .name
+        return TextField("", text: $name, prompt: Text(folder?.name ?? "The folder's name").foregroundStyle(Theme.muted))
+            .font(.body)
+            .focused($focus, equals: .name)
+            .submitLabel(.next)
+            .onSubmit { focus = .goal }
+            .onChange(of: name) {
+                // As the computer counts them.
+                while name.unicodeScalars.count > Projects.nameLimit { name.removeLast() }
+            }
+            .padding(.horizontal, 14)
+            .frame(minHeight: 50)
+            .modifier(FieldFrame(isFocused: isFocused, isWrong: false))
+            .accessibilityLabel("Name")
+            .accessibilityIdentifier("newProject.name")
+    }
 
     private func goalField(_ draft: PromptDraft) -> some View {
         TextField("", text: Bindable(draft).text, prompt: Text("For example: Move the garden site to the new theme and check every page.").foregroundStyle(Theme.muted), axis: .vertical)
             .font(.body)
             // It shrinks with the keyboard up, so that "Where" stays in view.
-            .lineLimit(goalFocused ? 3 ... 5 : 3 ... 10)
-            .focused($goalFocused)
+            .lineLimit((textSize.isAccessibilitySize && goal.isEmpty ? 6 : 2) ... (focus == nil || textSize.isAccessibilitySize ? 10 : 4))
+            .focused($focus, equals: .goal)
             .padding(14)
-            .background(Theme.pillFill, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(goalIsTooLong ? Theme.danger : Theme.line))
-            .accessibilityLabel("What should be done?")
+            .modifier(FieldFrame(isFocused: focus == .goal, isWrong: goalIsTooLong))
+            .accessibilityLabel("What do you want to work on?")
             .accessibilityIdentifier("newProject.goal")
     }
 
-    private var computerRow: some View {
-        Menu {
-            Picker("Computer", selection: $computerID) {
-                ForEach(model.projectComputers, id: \.id) { Text($0.name).tag($0.id) }
-            }
-        } label: {
-            place(symbol: "desktopcomputer", title: "Computer", detail: computer?.name ?? "", chevron: "chevron.up.chevron.down", isWrong: false)
-        }
-        .accessibilityLabel("Computer, \(computer?.name ?? "")")
-        .accessibilityIdentifier("newProject.computer")
-        .onChange(of: computerID) { old, _ in
-            guard !old.isEmpty else { return }
-            // A folder is of one computer, and so are the models and efforts it lists.
-            folder = nil
-            kinds = []
-            modelName = ""
-            effort = ""
-            forget()
+    private struct FieldFrame: ViewModifier {
+        let isFocused: Bool
+        let isWrong: Bool
+
+        func body(content: Content) -> some View {
+            let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
+            content.background(shape.fill(Theme.pillFill)).overlay(shape.strokeBorder(isWrong ? Theme.danger : isFocused ? Theme.ink : Theme.line))
         }
     }
 
+    private func problem(_ text: String) -> some View {
+        Text(text).font(.subheadline).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func hint(_ text: String) -> some View {
+        Text(text).font(.footnote).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+    }
+
+    // MARK: - Where
+
     private var folderRow: some View {
         Button {
-            goalFocused = false
-            path.append(FolderRoute())
+            focus = nil
+            path.append(Page.folders)
         } label: {
-            place(symbol: "folder", title: folder?.name ?? "Choose a folder", detail: folder?.display ?? "", chevron: "chevron.right", isWrong: refusal?.isAboutFolder == true)
+            PlaceRow(symbol: "folder", title: folder?.name ?? "Choose a folder", detail: folder?.display ?? "", chevron: isUsable ? "chevron.right" : nil,
+                     isWrong: refusal?.isAboutFolder == true, isOff: !isUsable)
         }
         .buttonStyle(UndimmedButtonStyle())
+        .disabled(!isUsable)
         .accessibilityLabel(folder.map { "Folder \($0.name), \($0.display)" } ?? "Choose a folder")
         .accessibilityIdentifier("newProject.folder")
     }
 
-    private func place(symbol: String, title: String, detail: String, chevron: String, isWrong: Bool) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous)
-        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 8))
-        return HStack(spacing: 12) {
-            Image(systemName: symbol).foregroundStyle(Theme.ink).frame(minWidth: 20)
-            layout {
-                Text(title).foregroundStyle(Theme.ink)
-                if !textSize.isAccessibilitySize { Spacer(minLength: 8) }
-                Text(detail).foregroundStyle(Theme.muted).lineLimit(textSize.isAccessibilitySize ? 2 : 1).truncationMode(.head)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: chevron).font(.footnote.weight(.semibold)).foregroundStyle(Theme.chevron)
+    private func pick(_ chosen: ProjectFolders.Folder) {
+        place.pick(chosen)
+        forget()
+        path = NavigationPath()
+    }
+
+    /// Another computer was chosen, or the one of before is not paired any more. The words stay; what
+    /// belonged to that computer goes.
+    private func leave(_ old: String) {
+        if folder != nil { folderWasOn = model.fleet.model(old)?.name ?? "another computer" }
+        place = ProjectFolders.Choice()
+        spaces = nil
+        spacesFailure = nil
+        modelName = ""
+        effort = ""
+        forget()
+        path = NavigationPath()
+        if let computerID, !hasGoal { draft = model.agentDrafts.newProject(computer: computerID) }
+    }
+
+    private struct Reading: Equatable { var computer: String?, isUsable: Bool }
+
+    /// Its folders and programs. Without an answer the sheet still works: with Claude Code and its own settings.
+    private func readSpaces() async {
+        guard let computer else { return }
+        spacesFailure = nil
+        do {
+            let read = try await computer.request(as: DaemonClient.self) { try await $0.spaces() }
+            guard !Task.isCancelled, computer.id == computerID else { return }
+            spaces = read
+            if !kinds.isEmpty, !kinds.contains(where: { $0.kind == kind }) { kind = kinds[0].kind }
+        } catch {
+            guard !Task.isCancelled, computer.id == computerID else { return }
+            spacesFailure = model.requestFailure(error, for: computer.id).message
         }
-        .font(.body)
-        .padding(.horizontal, 14)
-        .frame(minHeight: 50)
-        .background(shape.fill(Theme.pillFill))
-        .overlay(shape.strokeBorder(isWrong ? Theme.danger : Theme.line))
-        .contentShape(shape)
+    }
+
+    private struct Guess: Equatable { var name: String, folders: ProjectFolders? }
+
+    /// A free folder for the owner, until they choose one.
+    private func guess() async {
+        guard let folders else { return }
+        if place.isTyping(name) {
+            try? await Task.sleep(for: .milliseconds(600))
+            guard !Task.isCancelled else { return }
+        }
+        if place.guess(name, in: folders, recent: recent) { forget() }
     }
 
     /// Why this folder cannot be used, and the way out.
@@ -194,7 +292,7 @@ struct NewProjectSheet: View {
                 Text(refusal.message).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
                 Text(refusal.code == "folder_taken" ? "Two leads in one folder would undo each other's work." : refusal.fix ?? "Choose another folder.")
                     .font(.subheadline).foregroundStyle(Theme.ink)
-                if let owner {
+                if let owner, let computerID {
                     ProjectTextButton("Open \(owner.name)") {
                         model.presentation.dismiss(then: .openWindow(.project(ProjectRoute(computerID: computerID, id: owner.id))))
                     }
@@ -208,79 +306,38 @@ struct NewProjectSheet: View {
         .accessibilityIdentifier("newProject.error")
     }
 
-    private func problem(_ text: String) -> some View {
-        Text(text).font(.subheadline).foregroundStyle(Theme.danger).fixedSize(horizontal: false, vertical: true)
-    }
-
     // MARK: - Who
 
     private var agentRow: some View {
-        let words = projectName.isEmpty ? ProjectHead.program(kind) : "\(ProjectHead.program(kind)), named \(projectName)"
-        return HStack(spacing: 8) {
-            Text(words).font(.subheadline).foregroundStyle(Theme.ink).accessibilityIdentifier("newProject.agent")
+        HStack(spacing: 8) {
+            Text(ProjectHead.program(kind)).font(.subheadline).foregroundStyle(Theme.ink).accessibilityIdentifier("newProject.agent")
             Spacer(minLength: 8)
-            ProjectTextButton(changes ? "Done" : "Change") {
-                goalFocused = false
+            ProjectTextButton(changes ? "Done" : "Change", alignment: .trailing) {
+                focus = nil
                 changes.toggle()
             }
-            .accessibilityLabel(changes ? "Done" : "Change the agent or the name")
+            .accessibilityLabel(changes ? "Done" : "Change agent or model")
             .accessibilityIdentifier("newProject.change")
         }
     }
 
     private var choices: some View {
         let chosen = kinds.first { $0.kind == kind }
-        return VStack(alignment: .leading, spacing: 0) {
-            if kinds.count > 1 {
-                choice("Agent") {
-                    Picker("Agent", selection: $kind) { ForEach(kinds, id: \.kind) { Text($0.name).tag($0.kind) } }
-                }
-            }
-            choice("Name") {
-                TextField(folder?.name ?? "The folder's name", text: $name).multilineTextAlignment(.trailing).accessibilityIdentifier("newProject.name")
-            }
+        return SheetCard {
+            ChoiceRow(title: "Agent", options: kinds.isEmpty ? [.init(value: kind, name: ProjectHead.program(kind))] : kinds.map { .init(value: $0.kind, name: $0.name) },
+                      chosen: $kind, identifier: "newProject.kind")
             if let models = chosen?.models, !models.isEmpty {
-                choice("Model") {
-                    Picker("Model", selection: $modelName) {
-                        Text("Default").tag("")
-                        ForEach(models, id: \.self) { Text($0).tag($0) }
-                    }
-                }
+                ChoiceRow(title: "Model", options: ChoiceRow.list(models), chosen: $modelName, identifier: "newProject.model")
             }
             if let efforts = chosen?.efforts, !efforts.isEmpty {
-                choice("Effort") {
-                    Picker("Effort", selection: $effort) {
-                        Text("As set on the computer").tag("")
-                        ForEach(efforts, id: \.self) { Text($0).tag($0) }
-                    }
-                }
+                ChoiceRow(title: "Effort", options: ChoiceRow.list(efforts), chosen: $effort, identifier: "newProject.effort")
             }
-            if projectName.count > Projects.nameLimit { problem("The name has at most \(Projects.nameLimit) characters.").padding(.vertical, 8) }
         }
-        .padding(.horizontal, 14)
-        .background(Theme.pillFill, in: RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Theme.Radius.card, style: .continuous).strokeBorder(Theme.line))
         .onChange(of: kind) {
             modelName = ""
             effort = ""
             forget()
         }
-    }
-
-    private func choice<Control: View>(_ title: String, @ViewBuilder control: () -> Control) -> some View {
-        HStack(spacing: 12) {
-            Text(title).font(.body).foregroundStyle(Theme.ink)
-            Spacer(minLength: 8)
-            control().labelsHidden().tint(Theme.muted)
-        }
-        .frame(minHeight: 48)
-    }
-
-    /// Without an answer the sheet still works: with Claude Code and its own settings.
-    private func readKinds() async {
-        guard let computer, let view = try? await computer.request(as: DaemonClient.self, { try await $0.spaces() }), !Task.isCancelled else { return }
-        kinds = view.kinds.filter { ["claude", "codex"].contains($0.kind) }
-        if !kinds.isEmpty, !kinds.contains(where: { $0.kind == kind }) { kind = kinds[0].kind }
     }
 
     // MARK: - Start
@@ -291,9 +348,10 @@ struct NewProjectSheet: View {
     }
 
     private func start() {
-        guard canStart, let store = computer?.projects, let folder, let draft else { return }
-        goalFocused = false
+        guard canStart, let computerID, let store = computer?.projects, let folder, let draft else { return }
+        focus = nil
         forget()
+        place.start()
         starting = true
         let text = goal.trimmedOrNil ?? ""
         let asked = ProjectStart(folder: folder.path, goal: text, name: name, kind: kind, model: modelName, effort: effort)
@@ -301,14 +359,14 @@ struct NewProjectSheet: View {
         if attempt?.what != what { attempt = (what, UUID().uuidString) }
         let key = attempt?.key ?? UUID().uuidString
         let turn = model.presentation.turn
-        let on = computerID
         draft.sending(text)
         Task {
             do {
                 let head = try await store.start(asked, key: key)
                 draft.finished(text, arrived: true)
+                model.starts.started(.project, on: computerID, folder: folder.path)
                 Haptics.answered()
-                model.presentation.finish(.newProject, turn: turn, then: .project(ProjectRoute(computerID: on, id: head.id)))
+                model.presentation.finish(.newProject, turn: turn, then: .project(ProjectRoute(computerID: computerID, id: head.id)))
             } catch {
                 draft.finished(text, arrived: false)
                 // A refusal is an answer: the next start is a new one. No answer keeps the key.

@@ -90,9 +90,25 @@ func TestComputeSkipsDevAndPseudoVersions(t *testing.T) {
 	if s := Compute("v0.9.0", c, "brew upgrade sheepdog"); !s.Available || s.Latest != "v1.0.0" || s.How != "brew upgrade sheepdog" {
 		t.Errorf("older: %+v", s)
 	}
-	for _, cur := range []string{"v1.0.0", "v1.1.0", "dev", "v0.0.0-20260101-abc", "abc1234-dirty"} {
+	// Catches: a computer with a test build that is never told of a newer release.
+	for _, cur := range []string{"v0.9.0-12-g91fb033bb", "v0.9.0-12-g91fb033bb-dirty", "v0.9.0-dirty"} {
+		if s := Compute(cur, c, "sheepdog update"); !s.Available || s.Current != cur || s.How != "sheepdog update" {
+			t.Errorf("a test build of an older version: %+v", s)
+		}
+	}
+	for _, cur := range []string{"v1.0.0", "v1.1.0", "v1.0.0-3-g91fb033bb", "v1.1.0-3-g91fb033bb", "dev", "v0.0.0-20260101-abc", "abc1234-dirty", "91fb033bb"} {
 		if Compute(cur, c, "").Available {
 			t.Errorf("%q must not report an update", cur)
+		}
+	}
+	// Catches: Go's own version of a build, which counts to the next patch, taken for that release.
+	c.Tag = "v0.2.42"
+	for cur, want := range map[string]bool{
+		"v0.2.42-0.20270102070000-5c9f7ad41995": true, "v0.2.42-0.20270102070000-5c9f7ad41995+dirty": true,
+		"v0.2.43-0.20270102070000-5c9f7ad41995": false, "v0.0.0-20270102070000-5c9f7ad41995": false, "v0.0.1-0.20270102070000-5c9f7ad41995": false,
+	} {
+		if Compute(cur, c, "").Available != want {
+			t.Errorf("%q: an update is %v", cur, !want)
 		}
 	}
 	if s := Compute("v0.9.0", Cache{}, ""); s.Available || s.Latest != "" {

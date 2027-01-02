@@ -301,6 +301,12 @@ public enum Attachments {
         return draft + sep + path + " "
     }
 
+    /// The words without the files that were uploaded for an agent that is not started yet
+    /// (`attachments/new` on that computer): another computer does not have them.
+    public static func withoutNewUploads(_ words: String) -> String {
+        words.replacing(#/\S*/attachments/new/\S+[ ]?/#, with: "")
+    }
+
     /// A multipart/form-data body with one `file` field.
     public static func multipartBody(data: Data, fileName: String, mimeType: String, boundary: String) -> Data {
         let safeName = fileName.replacingOccurrences(of: "\"", with: "").replacingOccurrences(of: "\r", with: "").replacingOccurrences(of: "\n", with: "")

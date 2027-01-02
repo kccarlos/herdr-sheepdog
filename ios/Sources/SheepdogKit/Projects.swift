@@ -8,6 +8,8 @@ import Foundation
 public enum Projects {
     /// The daemon feature behind it.
     public static let feature = "projects"
+    /// A project can be made without a goal: its first message is the goal, and starts the lead.
+    public static let optionalGoalFeature = "project-goal-optional"
     /// The most characters of a note, a goal and a name (`MaxNoteText`, `MaxWordsText`, `MaxName`).
     public static let noteLimit = 300, goalLimit = 4000, nameLimit = 40
     /// A list card shows the answers themselves up to this many.
@@ -247,6 +249,8 @@ public struct ProjectHead: Codable, Equatable, Identifiable, Sendable {
     /// The owner opened it since `readyAt`, on one of their devices. An older daemon never says so.
     public var opened: Bool
     public var holdUntil: Date?
+    /// Made without a goal: no agent runs, and the first message starts the lead.
+    public var notStarted = false
 
     enum CodingKeys: String, CodingKey {
         case id, name, folder, archived, unreadable, lead, hold, line, asks, threads, steps, results, say, opened
@@ -259,6 +263,7 @@ public struct ProjectHead: Codable, Equatable, Identifiable, Sendable {
         case openDecision = "open_decision"
         case readyAt = "ready_at"
         case holdUntil = "hold_until"
+        case notStarted = "not_started"
     }
 
     public init(id: String, name: String, folder: String = "", archived: Bool = false, lead: Lead = Lead(), hold: ProjectHold = .none,
@@ -315,9 +320,10 @@ public struct ProjectHead: Codable, Equatable, Identifiable, Sendable {
         readyAt = c.date(.readyAt)
         opened = c.read(.opened) ?? false
         holdUntil = c.date(.holdUntil)
+        notStarted = c.read(.notStarted) ?? false
     }
 
-    public var isReady: Bool { lineKind == .ready }
+    public var isReady: Bool { lineKind == .ready && !notStarted }
     public var asksYou: Bool { needsYou > 0 && !archived }
 }
 
@@ -777,9 +783,11 @@ public struct ProjectDetail: Decodable, Equatable, Sendable {
     public var stop: ProjectStop?
     /// How many leads there were, the present one included.
     public var leads: Int
+    /// The first message of a project that has not started, when its start failed or was cut off.
+    public var draft = ""
 
     enum CodingKeys: String, CodingKey {
-        case goal, limits, runs, decisions, notes, events, waiting, stop, leads
+        case goal, draft, limits, runs, decisions, notes, events, waiting, stop, leads
         case atOnce = "at_once"
         case stateNote = "state_note"
     }
@@ -817,6 +825,7 @@ public struct ProjectDetail: Decodable, Equatable, Sendable {
         waiting = c.read(.waiting) ?? Waiting()
         stop = c.read(.stop)
         leads = c.list(.leads, of: LeadView.self).count
+        draft = c.string(.draft)
     }
 
     public func thread(_ id: String) -> ProjectThread? { threads.first { $0.id == id } }

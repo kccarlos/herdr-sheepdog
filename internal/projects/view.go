@@ -80,6 +80,13 @@ func (e *Engine) view(id string, p *Project, at map[string]seen) View {
 	var asked time.Time // of v.Asks
 	lead := p.lead()
 	v.Lead = HeadLead{Run: lead.ID, PaneID: lead.Pane, Kind: lead.Kind, State: e.leadState(id, lead, at[lead.ID]), Number: leadNumber(lead.ID)}
+	if p.notStarted() {
+		if e.begins(id) {
+			v.Goal, v.Lead.State = p.Draft, LeadStarting
+		} else {
+			v.NotStarted, v.Draft, v.Lead.State = true, p.Draft, LeadIdle
+		}
+	}
 	for i := range p.Runs {
 		r := &p.Runs[i]
 		s := at[r.ID]
@@ -90,7 +97,9 @@ func (e *Engine) view(id string, p *Project, at map[string]seen) View {
 			}
 		}
 		if r.Role == RoleLead {
-			v.Leads = append(v.Leads, LeadView{Run: r.ID, Number: leadNumber(r.ID), Started: r.Started, Ended: r.Ended})
+			if !v.NotStarted {
+				v.Leads = append(v.Leads, LeadView{Run: r.ID, Number: leadNumber(r.ID), Started: r.Started, Ended: r.Ended})
+			}
 			continue
 		}
 		rv := runView(r, s)
@@ -186,6 +195,8 @@ func (e *Engine) line(p *Project, v *View, wakes []time.Time, unsent bool) (line
 	switch {
 	case p.Archived:
 		return "Archived", LineStopped, ""
+	case v.NotStarted:
+		return "Not started", LineReady, ""
 	case v.NeedsYou == 1:
 		if v.Asks.Role == RoleThread {
 			return also(v.Asks.Title+" needs you", working), LineNeedsYou, v.Asks.Run
@@ -239,6 +250,14 @@ func (e *Engine) line(p *Project, v *View, wakes []time.Time, unsent bool) (line
 		}
 	}
 	return strings.Join(parts, " · "), LineWorking, ""
+}
+
+// begins: the first message of a project is starting its lead.
+func (e *Engine) begins(id string) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	en := e.all[id]
+	return en != nil && en.begins
 }
 
 // wrote is when the owner last wrote.
