@@ -70,6 +70,8 @@ type StartSpec struct {
 	// Branch, when not "", asks for a new worktree on this new branch.
 	Branch string
 	Args   []string // design 8.3
+
+	base string // the commit of Branch, for the record
 }
 
 // Started is where the agent is now.
@@ -87,9 +89,11 @@ type AgentNow struct {
 	// has another. It outlives the daemon and /clear.
 	FirstSeen time.Time
 	// Held is the id of the owner's held message, "" for none. HeldStays: it no
-	// longer goes by itself. HeldSent is the id of the last one that went.
+	// longer goes by itself. HeldGoes: it is being typed, and the agent may have
+	// it already. HeldSent is the id of the last one that went.
 	Held      string
 	HeldStays bool
+	HeldGoes  bool
 	HeldSent  string
 }
 
@@ -174,6 +178,9 @@ const (
 // ByOwner is the By of what the owner did. Any other By is the id of a run.
 const ByOwner = "owner"
 
+// ByLead is the lead in Run.EndedBy and Suggestion.By, whichever lead it was.
+const ByLead = "lead"
+
 // The phases of a run (design 7.1). A lead is only starting, ready or closed;
 // a thread is never ready.
 const (
@@ -230,6 +237,10 @@ const (
 	EventNote     = "note"
 	EventLead     = "lead"
 	EventHold     = "hold"
+	// The card of a suggestion shows these two, so a page that has it draws
+	// neither.
+	EventSuggested = "suggested" // a card was closed
+	EventUnstarted = "unstarted" // a suggested thread did not begin after all
 )
 
 // The types in the event log. None carries words.
@@ -248,12 +259,14 @@ const (
 	CodeBadInput        = "bad_input"
 	CodeFolder          = "folder"
 	CodeFolderTaken     = "folder_taken"
+	CodeFolderExists    = "folder_exists" // web's own, a new folder whose name is taken
 	CodeFactoryRunning  = "factory_running"
 	CodeTooManyProjects = "too_many_projects"
 	CodeArchived        = "archived"
 	CodeLeadGone        = "lead_gone"
 	CodeLeadAsks        = "lead_asks"
 	CodeLeadBusy        = "lead_busy"
+	CodeNotStarted      = "not_started" // it has no lead before its first message
 	CodeTyping          = "typing"
 	CodeMessageWaits    = "message_waits" // an unsent message of the owner is in the way
 	CodeUnsure          = "unsure"
@@ -263,6 +276,7 @@ const (
 	CodeStartFailed     = "start_failed"
 	CodeUnreachable     = "unreachable"
 	CodeRecord          = "record"
+	CodeCardOld         = "card_old" // also for a command
 
 	// Only for a command.
 	CodeBadKey        = "bad_key"
@@ -277,6 +291,11 @@ const (
 	CodeNoFiles       = "no_files"
 	CodeNoWorktree    = "no_worktree"
 	CodeNotReturned   = "not_returned"
+	CodeLimitSuggest  = "limit_suggest"
+	CodeSuggested     = "suggested"     // this work stands in a card already
+	CodeStarted       = "started"       // the suggestion is a thread already
+	CodeNoSuggestion  = "no_suggestion" // no such number
+	CodeNotAnswered   = "not_answered"  // the owner's words did not begin this turn
 )
 
 // Status is the HTTP status of each refusal of an owner's route. A command
@@ -289,12 +308,14 @@ var Status = map[string]int{
 	CodeBadInput:        http.StatusBadRequest,
 	CodeFolder:          http.StatusConflict,
 	CodeFolderTaken:     http.StatusConflict,
+	CodeFolderExists:    http.StatusConflict,
 	CodeFactoryRunning:  http.StatusConflict,
 	CodeTooManyProjects: http.StatusConflict,
 	CodeArchived:        http.StatusConflict,
 	CodeLeadGone:        http.StatusConflict,
 	CodeLeadAsks:        http.StatusConflict,
 	CodeLeadBusy:        http.StatusConflict,
+	CodeNotStarted:      http.StatusConflict,
 	CodeTyping:          http.StatusConflict,
 	CodeMessageWaits:    http.StatusConflict,
 	CodeUnsure:          http.StatusConflict,
@@ -304,6 +325,7 @@ var Status = map[string]int{
 	CodeStartFailed:     http.StatusBadGateway,
 	CodeUnreachable:     http.StatusServiceUnavailable,
 	CodeRecord:          http.StatusInternalServerError,
+	CodeCardOld:         http.StatusConflict,
 }
 
 // What the record keeps (design 4). Lengths are in characters.
@@ -349,6 +371,7 @@ const (
 	MaxLinks      = 10
 	MaxNotDone    = 5
 	MaxPart       = 500 // one point, file, path, link, not-done or question
+	MaxLine       = 140
 )
 
 // How much may run (design 6.3 and 7.3).
@@ -363,6 +386,13 @@ const (
 	WakesAlone     = 30 // since the owner's last message or Continue
 	WakeItems      = 10
 	WakeChars      = 12000
+)
+
+// The cards of suggested threads.
+const (
+	MaxSuggest = 3              // rows of a card
+	MaxCards   = 5              // kept
+	CardKept   = 24 * time.Hour // then a card is only to read
 )
 
 // MaxHeadSay is the most characters of Head.Say.
@@ -401,11 +431,15 @@ const RecordVersion = 1
 
 // Project is the record, <data_dir>/projects/<id>/project.json.
 type Project struct {
-	V         int        `json:"v"`
-	ID        string     `json:"id"`
-	Name      string     `json:"name"`
-	Folder    string     `json:"folder"`
-	Goal      string     `json:"goal"`
+	V      int    `json:"v"`
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Folder string `json:"folder"`
+	// Goal is "" before the project's first message, which becomes it.
+	Goal string `json:"goal"`
+	// Draft is the first message while its lead is being started, and after that
+	// failed. The goal and Words have it only once there is a lead to read it.
+	Draft     string     `json:"draft,omitempty"`
 	Created   time.Time  `json:"created"`
 	Archived  bool       `json:"archived"`
 	Hold      string     `json:"hold"`
@@ -423,6 +457,7 @@ type Project struct {
 	Runs       []Run      `json:"runs"`
 	Notes      []Note     `json:"notes"`
 	Decisions  []Decision `json:"decisions"`
+	Cards      []Card     `json:"cards,omitempty"` // the oldest first
 	Queue      []Item     `json:"queue"`
 	Deliveries []Delivery `json:"deliveries"`
 	Events     []Event    `json:"events"`
@@ -455,6 +490,9 @@ type Last struct {
 	Item     int64 `json:"item"`
 	Delivery int64 `json:"delivery"`
 	Event    int64 `json:"event"`
+	// Card and Suggestion number those of the whole project.
+	Card       int64 `json:"card,omitempty"`
+	Suggestion int64 `json:"suggestion,omitempty"`
 }
 
 // Words are what the owner says to the lead. Heard is what speech recognition
@@ -462,7 +500,8 @@ type Last struct {
 // words. No client may send it.
 type Words struct{ Text, Heard string }
 
-// Message is the owner's Words in the record; the first is the goal.
+// Message is the owner's Words in the record; the first is the goal. There is
+// none in a project that has not started.
 type Message struct {
 	N     int64     `json:"n"`
 	At    time.Time `json:"at"`
@@ -480,6 +519,8 @@ type HeldWords struct {
 	Answer   string    `json:"answer,omitempty"`
 	Say      string    `json:"say,omitempty"` // of the event, once it went
 	Device   string    `json:"device,omitempty"`
+	// Card is the newest card the owner could see when they wrote this.
+	Card int64 `json:"card,omitempty"`
 }
 
 // StateNote is the lead's word on where the project stands.
@@ -525,6 +566,17 @@ type Run struct {
 	Why     string   `json:"why,omitempty"`
 	Result  *Result  `json:"result,omitempty"`
 	Checked *Checked `json:"checked,omitempty"`
+	// Suggestion is the row of a card it was started from.
+	Suggestion string `json:"suggestion,omitempty"`
+	// Void: a suggested thread that never began. Nobody sees it as a thread;
+	// its row says why and can be started again.
+	Void bool `json:"void,omitempty"`
+	// EndedBy says who stopped or closed it: ByOwner, ByLead, or "" when nobody
+	// of the two did, or it is not known.
+	EndedBy string `json:"ended_by,omitempty"`
+
+	// Suggest: this lead was told how to suggest threads.
+	Suggest bool `json:"suggest,omitempty"`
 
 	// Args are the StartSpec.Args for Host.Reopen. The engine fills them for
 	// that call only; they are not in the record.
@@ -603,6 +655,42 @@ type Decision struct {
 	Closed  bool      `json:"closed"`
 }
 
+// Card is what a lead suggested in one turn. The owner sees it from Closed on.
+type Card struct {
+	N      int64        `json:"n"`
+	At     time.Time    `json:"at"`     // of its last suggestion
+	Closed *time.Time   `json:"closed"` // nil: the lead's turn still runs
+	Lead   string       `json:"lead"`   // the run
+	Items  []Suggestion `json:"items"`
+}
+
+// Suggestion is a thread the owner can start with one tap. What it says never
+// changes.
+type Suggestion struct {
+	ID    string `json:"id"` // "s4"
+	Title string `json:"title"`
+	Line  string `json:"line"` // for the owner
+	Brief Brief  `json:"brief"`
+	Write bool   `json:"write,omitempty"`
+	Copy  bool   `json:"copy,omitempty"` // it gets its own worktree
+	Begin bool   `json:"begin,omitempty"`
+	Kind  string `json:"kind"`
+	Model string `json:"model,omitempty"`
+
+	Run    string       `json:"run,omitempty"` // the thread it became
+	By     string       `json:"by,omitempty"`  // who started it: ByOwner or ByLead
+	Failed *StartFailed `json:"failed,omitempty"`
+	// Told is the run the lead was last told of.
+	Told string `json:"told,omitempty"`
+}
+
+// StartFailed is why the last start of a suggestion did not go.
+type StartFailed struct {
+	At   time.Time `json:"at"`
+	Code string    `json:"code"`
+	Why  string    `json:"why"`
+}
+
 // The kinds of an Item: five wake the lead, two go to a thread.
 const (
 	ItemResult  = "result"
@@ -663,11 +751,14 @@ type Event struct {
 	Decision int64 `json:"decision,omitempty"`
 	// By is who ended the thread, of stopped and closed: ByOwner, the lead's run,
 	// or the thread's own when its agent ended; "" when it is not known, as after
-	// a stop in its terminal.
+	// a stop in its terminal. Of started with a Suggestion: who took it up.
 	By string `json:"by,omitempty"`
 	// Device is the name, at that time, of the device the owner answered on, of
 	// decided; "" for the voice.
 	Device string `json:"device,omitempty"`
+	// Card is that of suggested, Suggestion the row behind started and unstarted.
+	Card       int64  `json:"card,omitempty"`
+	Suggestion string `json:"suggestion,omitempty"`
 }
 
 // Kept is the reply to a command, for a repeat of it.
@@ -684,7 +775,11 @@ type Head struct {
 	Archived bool   `json:"archived"`
 	// Unreadable: the record could not be read. Only ID, Name (the id) and
 	// Line say something then, and View refuses with CodeRecord.
-	Unreadable bool     `json:"unreadable,omitempty"`
+	Unreadable bool `json:"unreadable,omitempty"`
+	// NotStarted: it has no goal yet and nothing runs; the owner's first message
+	// starts the lead. LineKind is LineReady and Lead.State LeadIdle then, which
+	// older clients show as a project at rest.
+	NotStarted bool     `json:"not_started,omitempty"`
 	Lead       HeadLead `json:"lead"`
 	Hold       string   `json:"hold"`
 	Line       string   `json:"line"` // design 5.1
@@ -693,6 +788,10 @@ type Head struct {
 	// LineRun is the one thread Line names: it needs the owner, failed or went
 	// quiet.
 	LineRun string `json:"line_run,omitempty"`
+	// Group is where the project stands in a list, one of the constants.
+	Group string `json:"group"`
+	// Suggested counts the rows that can be started, while Line says them.
+	Suggested int `json:"suggested,omitempty"`
 	// NeedsYou counts the open questions on screens and the open decisions.
 	NeedsYou int `json:"needs_you"`
 	// QuestionIDs are of questions in /api/state, the lead's included.
@@ -748,6 +847,13 @@ const (
 	LineReady    = "ready"
 )
 
+// The values of Head.Group, in the order of a list.
+const (
+	GroupYou     = "you"     // it waits for the owner
+	GroupWorking = "working" // it goes on by itself
+	GroupRest    = "rest"    // at rest, or it waits for a time
+)
+
 // HeadLead is the present lead. PaneID is its last terminal, also when the
 // lead is gone.
 type HeadLead struct {
@@ -769,7 +875,10 @@ type HeadThreads struct {
 // View is the whole project for its page.
 type View struct {
 	Head
-	Goal      string     `json:"goal"`
+	Goal string `json:"goal"`
+	// Draft is a first message whose lead could not be started, only with
+	// NotStarted: it can be sent again.
+	Draft     string     `json:"draft,omitempty"`
 	AtOnce    int        `json:"at_once"`
 	Limits    Limits     `json:"limits"`
 	StateNote *StateNote `json:"state_note"`
@@ -781,6 +890,48 @@ type View struct {
 	Waiting   Waiting        `json:"waiting"`
 	Stop      *StopResult    `json:"stop,omitempty"` // from Stop all until Continue
 	Leads     []LeadView     `json:"leads"`          // the first first
+	// Suggestions are the closed cards, the oldest first. Left out in a project
+	// that has not started.
+	Suggestions []CardView `json:"suggestions,omitzero"`
+}
+
+// CardView is a card for a client. Of the cards at most one is not Old.
+type CardView struct {
+	N      int64     `json:"n"`
+	At     time.Time `json:"at"`
+	Closed time.Time `json:"closed"`
+	// Old: only to read. Room is 0 then, and Blocked says nothing.
+	Old bool `json:"old"`
+	// Room is how many more threads can start now, at most MaxSuggest. RoomSay
+	// says so when it is less than the rows that are left.
+	Room    int    `json:"room"`
+	RoomSay string `json:"room_say"`
+	// Blocked is why none can start now.
+	Blocked string           `json:"blocked"`
+	Items   []SuggestionView `json:"items"`
+}
+
+// SuggestionView is one row of a card. Brief, Points and Files are what the
+// thread gets, word for word.
+type SuggestionView struct {
+	ID     string   `json:"id"`
+	Title  string   `json:"title"`
+	Line   string   `json:"line"`
+	Brief  string   `json:"brief"`
+	Points []string `json:"points"`
+	Files  []string `json:"files"`
+	Write  bool     `json:"write"`
+	// Copy: it works in its own copy of the folder, without the changes there
+	// that are not committed.
+	Copy   bool         `json:"copy"`
+	Kind   string       `json:"kind"`
+	Model  string       `json:"model"`
+	Begin  bool         `json:"begin"` // ticked at first
+	Run    string       `json:"run"`   // the thread it became, "" for none
+	By     string       `json:"by"`
+	Failed *StartFailed `json:"failed,omitempty"`
+	// Blocked is why this one cannot start now, although others may.
+	Blocked string `json:"blocked"`
 }
 
 // Limits are what the settings may show.
@@ -812,6 +963,9 @@ type RunView struct {
 	Ended      *time.Time `json:"ended"`
 	Result     *Result    `json:"result"`
 	Checked    *Checked   `json:"checked"`
+	// Suggestion is the row it was started from, EndedBy is Run.EndedBy.
+	Suggestion string `json:"suggestion,omitempty"`
+	EndedBy    string `json:"ended_by,omitempty"`
 }
 
 // OpenDecision is a Decision that waits for the owner.
@@ -881,11 +1035,12 @@ type List struct {
 	Archived []Head `json:"archived"`
 }
 
-// Create is the body of POST /api/projects. Name "" is the folder's own name,
-// Kind "" KindClaude, Model and Effort "" the program's own.
+// Create is the body of POST /api/projects. Goal "" starts nothing: the first
+// message becomes it. Name "" is the folder's own name, Kind "" KindClaude,
+// Model and Effort "" the program's own.
 type Create struct {
 	Folder string `json:"folder"`
-	Goal   string `json:"goal"`
+	Goal   string `json:"goal,omitempty"`
 	Name   string `json:"name,omitempty"`
 	Kind   string `json:"kind,omitempty"`
 	Model  string `json:"model,omitempty"`
@@ -900,9 +1055,12 @@ const (
 )
 
 // Said is the answer of say. Included counts the reports that went with it.
+// Started: these words are the goal now and started the lead. Kind is SaidHeld
+// then, although the lead has no held message: no chat will show them as sent.
 type Said struct {
 	Kind     string `json:"kind"`
 	Included int    `json:"included"`
+	Started  bool   `json:"started,omitempty"`
 }
 
 // Act is an act of the owner. Web makes it from the route and its body; it is
@@ -915,6 +1073,7 @@ type Act struct {
 	Option *int // counted from 0
 	On     bool
 	At     time.Time
+	Items  []string // ids of suggestions
 }
 
 // The verbs of Act.
@@ -931,6 +1090,9 @@ const (
 	ActThreadStop  = "thread_stop"  // Target: the thread
 	ActThreadClose = "thread_close" // Target: the thread
 	ActOpened      = "opened"       // At: the Head.ReadyAt that was on the screen; another one is no error
+	// ActSuggestStart starts Items of the card N. One that cannot start is no
+	// error: the View says why.
+	ActSuggestStart = "suggest_start"
 )
 
 // The targets of ActLead.
@@ -940,11 +1102,13 @@ const (
 )
 
 // Refused is the body of a refused route of the owner; Status has its HTTP
-// status.
+// status. Folder is only for a project that asked for a new folder: one that is
+// there all the same, so that the next try can use it.
 type Refused struct {
-	Code  string `json:"code"`
-	Error string `json:"error"`
-	Fix   string `json:"fix,omitempty"`
+	Code   string `json:"code"`
+	Error  string `json:"error"`
+	Fix    string `json:"fix,omitempty"`
+	Folder string `json:"folder,omitempty"`
 }
 
 // Command is what `sheepdog project` sends, by HTTP or by mail. Target is the
@@ -976,6 +1140,7 @@ const (
 	VerbBlocked = "blocked"
 	VerbResult  = "result"
 	VerbNote    = "note"
+	VerbSuggest = "suggest"
 )
 
 // Reply is the answer to a Command: Say, or with OK false Code, Why and Fix.

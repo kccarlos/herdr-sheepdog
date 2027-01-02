@@ -51,7 +51,12 @@ func writeProjectError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
-	writeJSON(w, cmp.Or(projects.Status[ref.Code], http.StatusBadRequest), projects.Refused{Code: ref.Code, Error: ref.Why, Fix: ref.Fix})
+	out := projects.Refused{Code: ref.Code, Error: ref.Why, Fix: ref.Fix}
+	var left *folderLeft
+	if errors.As(err, &left) {
+		out.Folder = left.path
+	}
+	writeJSON(w, cmp.Or(projects.Status[ref.Code], http.StatusBadRequest), out)
 }
 
 func badProjectInput(want string) error {
@@ -125,15 +130,30 @@ func isRefusal(err error) bool {
 }
 
 func (s *Server) handleProjectCreate(w http.ResponseWriter, r *http.Request, api projects.API, dev string) {
-	var in projects.Create
-	if err := readJSON(r, &in); err != nil {
-		writeProjectError(w, badProjectInput(`{"folder": "…", "goal": "…"}`))
+	var in struct {
+		projects.Create
+		NewFolder *newFolder `json:"new_folder"` // instead of folder
+	}
+	if err := readJSON(r, &in); err != nil || in.NewFolder != nil && in.Folder != "" {
+		writeProjectError(w, badProjectInput(`{"folder": "…"} or {"new_folder": {"parent": "…", "name": "…"}}`))
 		return
 	}
 	// Not the request's context: a phone that goes away must not leave half a start.
 	ctx, cancel := s.toolCtx()
 	defer cancel()
-	head, err := api.Create(ctx, dev, in)
+	var made projectFolder
+	if in.NewFolder != nil {
+		var err error
+		if made, err = s.makeProjectFolder(*in.NewFolder); err != nil {
+			s.projectDone(w, dev, "", "create", 0, nil, err)
+			return
+		}
+		in.Folder = made.path
+	}
+	head, err := api.Create(ctx, dev, in.Create)
+	if err != nil && in.NewFolder != nil {
+		err = s.dropProjectFolder(made, err)
+	}
 	s.projectDone(w, dev, head.ID, "create", http.StatusCreated, head, err)
 }
 
@@ -190,6 +210,7 @@ func projectAct(verb string, r *http.Request) (projects.Act, error) {
 		Pinned  *bool  `json:"pinned"`
 
 		ReadyAt time.Time `json:"ready_at"`
+		Items   []string  `json:"items"`
 	}
 	switch verb {
 	case projects.ActStop, projects.ActContinue, projects.ActThreadStop, projects.ActThreadClose, projects.ActNoteDelete:
@@ -223,6 +244,10 @@ func projectAct(verb string, r *http.Request) (projects.Act, error) {
 		want = `{"ready_at": "…"}`
 		bad = bad || in.ReadyAt.IsZero()
 		act.At = in.ReadyAt
+	case projects.ActSuggestStart:
+		want = `{"items": ["s4"]}`
+		bad = bad || len(in.Items) == 0
+		act.Items = in.Items
 	case projects.ActNote:
 		want = `{"text": "…"}`
 		act.Text, act.On = in.Text, in.Pinned != nil && *in.Pinned

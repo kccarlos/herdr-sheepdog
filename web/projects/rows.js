@@ -6,6 +6,7 @@ import { esc } from '../static/markdown.js';
 import { chatRows } from '../voice/chat.js';
 import { clock } from '../voice/model.js';
 import { glyph, sign, threadHref, voiceHref } from './parts.js';
+import { cardHTML, liveRows, oldCardHTML } from './suggest.js';
 
 const second = (t) => Math.floor(Date.parse(t) / 1000);
 
@@ -23,6 +24,22 @@ export function weave(items, events, more = false) {
     out.push({ item });
   }
   return [...out, ...wait.map((event) => ({ event }))];
+}
+
+/** The conversation with the cards of suggestions in it, as weave has it and each
+ * card as { card }. A card stands where it was closed, but before the first words
+ * of yours that are newer than it: they can be on their way before the card is
+ * there. What a card shows is no row of its own. */
+export function weaveCards(items, view, more = false) {
+  const cards = view.suggestions || [], known = new Set(cards.map((c) => c.n)), ids = new Set(cards.flatMap((c) => c.items.map((i) => i.id)));
+  const shown = (e) => (e.kind === 'suggested' ? known.has(e.card) : e.suggestion && /^(started|unstarted)$/.test(e.kind) && ids.has(e.suggestion));
+  const rows = weave(items, [...view.events.filter((e) => !shown(e)), ...cards.map((card) => ({ kind: 'card', card, at: card.closed, n: view.events.find((e) => e.card === card.n)?.n ?? Infinity }))], more)
+    .map((r) => (r.event?.kind === 'card' ? { card: r.event.card } : r));
+  for (const card of cards) {
+    const now = rows.findIndex((r) => r.card === card), to = rows.findIndex((r) => r.item?.kind === 'user' && Date.parse(r.item.at) > Date.parse(card.at));
+    if (to >= 0 && to < now) rows.splice(to, 0, ...rows.splice(now, 1));
+  }
+  return rows;
 }
 
 // What Sheepdog typed to the lead, and the lead's own `sheepdog project`: the
@@ -54,18 +71,23 @@ export function resultCard(id, run) {
     + `<span class="rt">${esc(result.text)}</span><span class="rf">${esc(foot)}</span></a>`;
 }
 
-/** The items of the conversation with the rows between, as chatRows takes them. */
-export function story(view, items, more) {
+/** The items of the conversation with the rows between, as chatRows takes them.
+ * cards: by card, what cardHTML needs to know of this page. */
+export function story(view, items, more, cards = () => ({})) {
   const runs = new Map(view.runs.map((r) => [r.id, r])), id = view.id;
   const title = (ev) => runs.get(ev.run)?.title || '';
   const last = new Map(view.events.filter((e) => e.kind === 'returned').map((e) => [e.run, e.n]));
   const out = [];
-  let started = null, under = ''; // the row of starts that still grows; what waits for your words
+  let started = null, under = ''; // the threads that were started there, still growing; what waits for your words
   const asks = new Map(); // by thread: its question without an answer; also every question by its number
   const questions = new Map(view.events.filter((e) => e.kind === 'decision' && e.decision).map((e) => [e.decision, e.say]));
   const add = (it) => { started = null; out.push(it); };
   const included = (words) => `<p class="under">${esc(words)}</p>`;
-  for (const { item, event: ev } of weave(items, view.events, more)) {
+  for (const { item, card, event: ev } of weaveCards(items, view, more)) {
+    if (card) {
+      add(card.old || view.archived ? row('card' + card.n, card.closed, 'ev-row', oldCardHTML(view, card)) : row('card' + card.n, card.closed, 'ev-card', cardHTML(view, card, cards(card))));
+      continue;
+    }
     if (item) {
       if (ours(item)) continue;
       add(item);
@@ -83,8 +105,6 @@ export function story(view, items, more) {
           out.push(started);
         }
         started.of.push(run);
-        started.html = started.of.length === 1 ? quiet(to, glyph('plus'), 'Started ' + name)
-          : opens(started.id, glyph('plus'), `Started ${started.of.length} threads`, started.of.map((r) => `<a href="${threadHref(id, r.id)}" data-k="in-${esc(r.id)}">${esc(r.title)}</a>`).join(''));
         break;
       }
       case 'returned':
@@ -140,15 +160,21 @@ export function story(view, items, more) {
       default: say('ev-small', small(plain(ev.say) || 'Something new happened here.'));
     }
   }
+  let wrote = false; // whether you have written since
+  for (const it of [...out].reverse()) {
+    if (it.kind === 'user') wrote = true;
+    else if (it.of) it.html = liveRows(view, it.id, it.of, wrote);
+  }
   return out;
 }
 
 /** The rows of the page. got: the chat as createChat has it; after: rows of the
  * page itself below it, as [key, class, html]. */
-export function projectRows(got, { view, after = [], ...how }) {
+export function projectRows(got, { view, after = [], cards, ...how }) {
   const begun = got.known && got.items.length;
-  const goal = view.goal && !(begun && got.more) ? [{ id: 'goal', kind: 'user', text: view.goal, line: -1 }] : [];
-  const items = [...goal, ...story(view, got.items, got.more)];
+  const sending = got.sent?.some((s) => s.text.trim() === view.goal); // the first message, until its answer
+  const goal = view.goal && !sending && !(begun && got.more) ? [{ id: 'goal', kind: 'user', text: view.goal, line: -1 }] : [];
+  const items = [...goal, ...story(view, got.items, got.more, cards)];
   const trouble = begun || (got.trouble && view.lead.state !== 'starting' && view.lead.state !== 'gone') ? got.trouble : '';
   return [...chatRows({ items, more: got.more, sent: got.sent, working: true, trouble }, { ...how, calm: true }).filter((r) => r.key !== 'work'),
     ...after.map(([key, cls, html]) => ({ key, cls, of: html, html: () => html }))];

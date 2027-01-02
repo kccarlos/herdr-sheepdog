@@ -87,7 +87,7 @@ func TestStopAll(t *testing.T) {
 	r.tick(time.Hour)
 	want := &StopResult{Stopped: []string{"l1", "t3"}, NotStopped: []NotStopped{{Run: works, Say: "Goes on is still working."}},
 		Roles: map[string]string{"l1": RoleLead, "t3": RoleThread, works: RoleThread}, Done: 3, Of: 3}
-	if !reflect.DeepEqual(v.Stop, want) || v.Hold != HoldStopped || v.Line != "Stopped" {
+	if !reflect.DeepEqual(v.Stop, want) || v.Hold != HoldStopped || v.Line != "Stopped by you" {
 		t.Fatalf("stop %+v, hold %q, line %q", v.Stop, v.Hold, v.Line)
 	}
 	r.refused(CodeHeld, "l1", VerbStart, "", "Another", "brief", "Do it")
@@ -302,7 +302,7 @@ func TestWakeLimits(t *testing.T) {
 	r.sent("l1")
 	r.tick(2 * time.Hour)
 	wakes(1)
-	if v := r.view(); len(r.sent("l1")) != 0 || v.Waiting.Why != WhyOwner || v.Line != "Waits for you" || v.LineKind != LineHeld {
+	if v := r.view(); len(r.sent("l1")) != 0 || v.Waiting.Why != WhyOwner || v.Line != "Waits for you · 1 result waits" || v.LineKind != LineHeld {
 		t.Fatalf("waiting %+v, line %q", v.Waiting, v.Line)
 	}
 	r.act(Act{Verb: ActContinue})
@@ -387,7 +387,7 @@ func TestQuotaHold(t *testing.T) {
 	r.rest(id)
 	r.set(r.pane(id), func(a *AgentNow) { a.Stop = &workerlog.TurnError{Kind: workerlog.StopQuota, ResetsAt: "14:10"} })
 	r.tick(time.Hour)
-	if v := r.view(); v.Hold != HoldQuota || v.Line != "Links is at its usage limit until 14:10" || v.HoldUntil == nil || v.HoldUntil.Format("15:04") != "14:10" || v.Runs[0].Status != PhaseFailed || len(r.sent("l1")) != 0 {
+	if v := r.view(); v.Hold != HoldQuota || v.Line != "Usage limit until 14:10" || v.HoldUntil == nil || v.HoldUntil.Format("15:04") != "14:10" || v.Runs[0].Status != PhaseFailed || len(r.sent("l1")) != 0 {
 		t.Fatalf("hold %q, line %q, %s", v.Hold, v.Line, v.Runs[0].Status)
 	}
 	if len(r.notices) != 1 || !r.notices[0].NeedsYou {
@@ -410,7 +410,7 @@ func TestQuotaHold(t *testing.T) {
 	r.rest("l1")
 	r.set(r.pane("l1"), func(a *AgentNow) { a.Stop = &workerlog.TurnError{Kind: workerlog.StopQuota} })
 	r.tick(0)
-	if v := r.view(); v.Line != "The lead is at its usage limit" || len(r.notices) != 2 {
+	if v := r.view(); v.Line != "Usage limit" || len(r.notices) != 2 {
 		t.Fatalf("line %q, notices %+v", v.Line, r.notices)
 	}
 	r.rest("l1")
@@ -429,7 +429,7 @@ func TestOnePushWhenAllIsDone(t *testing.T) {
 	r.rest(c)
 	r.set(r.pane(c), func(a *AgentNow) { a.Stop = &workerlog.TurnError{Kind: workerlog.StopServerError} })
 	r.tick(0)
-	if v := r.view(); v.Line != "Forms stopped with an error · 2 working" || v.LineKind != LineFailed {
+	if v := r.view(); v.Line != "2 working" || v.LineKind != LineWorking {
 		t.Fatalf("line %q, %s", v.Line, v.LineKind)
 	}
 	turn := func(id string) {
@@ -728,7 +728,7 @@ func TestUnsentMessage(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.rest("l1") // the message would go in a moment
-	if v := r.act(Act{Verb: ActStop}); v.Line != "Stopped · a message of yours was not sent" {
+	if v := r.act(Act{Verb: ActStop}); v.Line != "Stopped by you · a message of yours was not sent" {
 		t.Fatalf("line %q: the held message still goes", v.Line)
 	}
 	r.act(Act{Verb: ActContinue})
@@ -936,10 +936,10 @@ func TestLineOfAProject(t *testing.T) {
 		p.event(EventSilent, b, "x", r.e.now())
 		return nil
 	})
-	line("New header went quiet · 1 working", LineFailed)
+	line("1 working", LineWorking) // as long as others work it is the lead's matter
 	r.ok(a, VerbSteps, "", "", "step", "Build", "step", "Crawl")
 	r.ok(a, VerbStep, "", "1")
-	if v := r.view(); v.LineRun != b || v.Steps == nil || *v.Steps != (HeadSteps{1, 2}) {
+	if v := r.view(); v.LineRun != "" || v.Steps == nil || *v.Steps != (HeadSteps{1, 2}) {
 		t.Errorf("names %q, steps %+v", v.LineRun, v.Steps)
 	}
 	r.ok(b, VerbResult, "", found, "not-done", "The blog", "not-done", "The shop")

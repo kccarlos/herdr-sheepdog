@@ -31,7 +31,7 @@ func sample(t *testing.T, name string, to any) {
 // fromView is the record behind a sample of a view.
 func fromView(v View) *Project {
 	p := &Project{V: RecordVersion, ID: v.ID, Name: v.Name, Folder: v.Folder, Goal: v.Goal, Created: v.Leads[0].Started,
-		Hold: v.Hold, Stop: v.Stop, AtOnce: v.AtOnce, StateNote: v.StateNote, Notes: v.Notes, Events: v.Events, Last: Last{Delivery: 9}}
+		Hold: v.Hold, Stop: v.Stop, AtOnce: v.AtOnce, StateNote: v.StateNote, Notes: v.Notes, Events: v.Events, Last: Last{Delivery: 9}, ReadyAt: v.ReadyAt}
 	for _, l := range v.Leads {
 		r := Run{ID: l.Run, Role: RoleLead, Kind: KindClaude, Phase: PhaseReady, Started: l.Started, Ended: l.Ended, Pane: "old"}
 		if l.Ended != nil {
@@ -47,7 +47,15 @@ func fromView(v View) *Project {
 			phase = PhaseWorking
 		}
 		p.Runs = append(p.Runs, Run{ID: r.ID, Role: RoleThread, Kind: r.Kind, Pane: r.PaneID, Phase: phase, Started: r.Started, Title: r.Title,
-			Brief: &Brief{r.Brief, r.Points, r.Files}, Write: r.Write, Branch: r.Branch, Steps: r.Steps, Why: r.Why, Result: r.Result, Checked: r.Checked})
+			Brief: &Brief{r.Brief, r.Points, r.Files}, Write: r.Write, Branch: r.Branch, Steps: r.Steps, Why: r.Why, Result: r.Result, Checked: r.Checked, Suggestion: r.Suggestion, EndedBy: r.EndedBy})
+	}
+	for _, c := range v.Suggestions {
+		card := Card{N: c.N, At: c.At, Closed: &c.Closed, Lead: v.Lead.Run}
+		for _, it := range c.Items {
+			card.Items = append(card.Items, Suggestion{ID: it.ID, Title: it.Title, Line: it.Line, Brief: Brief{it.Brief, it.Points, it.Files},
+				Write: it.Write, Copy: it.Copy, Begin: it.Begin, Kind: it.Kind, Model: it.Model, Run: it.Run, By: it.By, Failed: it.Failed})
+		}
+		p.Cards = append(p.Cards, card)
 	}
 	for _, d := range v.Decisions {
 		p.Decisions = append(p.Decisions, Decision{N: d.N, At: d.At, Text: d.Text, Options: d.Options, Reason: d.Reason})
@@ -64,10 +72,13 @@ func fromView(v View) *Project {
 // Guards against a page that shows something else than the samples the apps
 // are built with.
 func TestViewIsTheSample(t *testing.T) {
-	for _, name := range []string{"view.json", "view-stopped.json"} {
+	for _, name := range []string{"view.json", "view-stopped.json", "view-suggested.json", "view-suggested-started.json"} {
 		var want View
 		sample(t, name, &want)
 		p := fromView(want)
+		if n := len(want.Suggestions); n > 1 { // the owner asked what is next, and the last card is the answer
+			p.Words = []Message{{N: 1, At: want.Suggestions[n-1].At.Add(-time.Minute), Text: "What is next?"}}
+		}
 		h := &fakeHost{now: want.LastAt, agents: map[string]*AgentNow{}}
 		for _, r := range want.Runs {
 			h.agents[r.PaneID] = &AgentNow{Kind: r.Kind, State: herdr.StateWorking, Question: r.QuestionID}
@@ -83,7 +94,12 @@ func TestViewIsTheSample(t *testing.T) {
 		a, _ := json.MarshalIndent(got, "", " ")
 		b, _ := json.MarshalIndent(want, "", " ")
 		if !bytes.Equal(a, b) {
-			t.Errorf("%s comes out as\n%s", name, a)
+			got, want := strings.Split(string(a), "\n"), strings.Split(string(b), "\n")
+			i := 0
+			for i < min(len(got), len(want)) && got[i] == want[i] {
+				i++
+			}
+			t.Errorf("%s comes out with\n%s\nin place of\n%s", name, strings.Join(got[i:min(i+12, len(got))], "\n"), strings.Join(want[i:min(i+12, len(want))], "\n"))
 		}
 	}
 }

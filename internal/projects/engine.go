@@ -267,6 +267,12 @@ func (e *Engine) look(p *Project) map[string]seen {
 // over: the turn that began with the last delivery has ended.
 func (l *live) over(s seen) bool { return s.rests() && s.Since.After(l.sent) }
 
+// over: the lead's turn has ended, and it is not one that herdr does not tell
+// of yet.
+func (en *entry) over(l *live, s seen, now time.Time) bool {
+	return l.over(s) && (s.Since.After(en.turn) || now.Sub(en.turn) >= settleWait)
+}
+
 // ended: the agent was not seen for so long that it is gone.
 func (l *live) ended(s seen, now time.Time) bool {
 	if s.ok {
@@ -292,7 +298,7 @@ func (e *Engine) observe(id string, at map[string]seen, looks int) {
 	}
 	e.mu.Unlock()
 	_ = e.change(id, 0, func(en *entry, p *Project) error {
-		changed := false
+		changed, over := false, false // over: the lead's turn
 		now := e.clock()
 		for i := range p.Runs {
 			r := &p.Runs[i]
@@ -342,6 +348,10 @@ func (e *Engine) observe(id string, at map[string]seen, looks int) {
 				p.Stop.seenToEnd(r.ID)
 				changed = true
 			}
+			if r.Role == RoleLead && r.ID == p.lead().ID && !p.typing(r.ID) &&
+				(en.over(l, s, now) || !s.ok && !l.launching(now) && l.ended(s, now)) {
+				over = true
+			}
 			// The supervisor leaves it to this hold to tell the owner, so it also
 			// takes the place of a hold that goes the same way.
 			if quota != "" && p.Hold != HoldStopped && p.Hold != HoldQuota {
@@ -360,8 +370,15 @@ func (e *Engine) observe(id string, at map[string]seen, looks int) {
 		if lead := p.lead(); en.looks == looks && len(p.Held) > 0 {
 			s, l := at[lead.ID], en.live(lead.ID)
 			if p.settleHeld(en, s, !l.launching(now) && l.ended(s, now), e.now(), now) {
-				changed = true
+				changed, over = true, over && en.turn != now // those words began another turn
 			}
+		}
+		if over {
+			en.answers = 0
+		}
+		if c := p.openCard(); c != nil && (over || c.Lead != p.lead().ID) {
+			p.closeCard(e.now())
+			changed = true
 		}
 		if p.Hold == HoldQuota && p.HoldUntil != nil && !now.Before(*p.HoldUntil) && p.lastHold().Run != "" {
 			// The event names no agent, so that this is said once.
@@ -410,7 +427,7 @@ func (e *Engine) observeThread(p *Project, r *Run, l *live, s seen, now time.Tim
 		l.looked = now
 		switch {
 		case ended && l.seen:
-			p.fail(r, "Its agent ended before it got its task.", e.now())
+			p.neverBegan(r, "Its agent ended before it got its task.", e.now())
 		case r.Pane != "" && l.waited >= BriefWait:
 			p.fail(r, "It was not ready for its task in ten minutes.", e.now())
 		default:
@@ -591,6 +608,13 @@ func (e *Engine) note(id string, at map[string]seen) {
 	for _, r := range v.Runs {
 		sig = append(sig, r.Status, r.QuestionID)
 	}
+	if n := len(v.Suggestions); n > 0 { // what may start changes with other projects, the quota and the time
+		c := v.Suggestions[n-1]
+		sig = append(sig, c.Old, c.Room, c.Blocked)
+		for _, it := range c.Items {
+			sig = append(sig, it.Blocked)
+		}
+	}
 	b, _ := json.Marshal(sig)
 	e.mu.Lock()
 	en := e.all[id]
@@ -665,7 +689,7 @@ func (e *Engine) launch(id, run string, spec StartSpec) {
 			case err == nil:
 				e.opened(en, r, got, first)
 			case r.Phase == PhaseStarting:
-				p.fail(r, sentence(err), e.now())
+				p.neverBegan(r, sentence(err), e.now())
 			default: // it was stopped meanwhile, and there is nothing to go on with
 				p.closed(r, r.ID, e.now())
 			}

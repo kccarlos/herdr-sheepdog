@@ -17,6 +17,8 @@ type draft struct {
 	items []int64
 	wake  bool
 	brief bool // it has the first text
+	// answers is the card the owner answers with it; only to a lead.
+	answers int64
 	// back undoes what the draft did to the run when nothing was typed.
 	back func(r *Run)
 	// done goes into the record with a text that went, or may have.
@@ -36,7 +38,7 @@ var errNothing = errors.New("projects: nothing to send")
 func (e *Engine) send(ctx context.Context, id, run string, owner bool, build func(en *entry, p *Project, r *Run, n int64) (draft, error)) error {
 	var d draft
 	var to Run
-	var n int64
+	var n, answers, cut, by int64 // the last three: what the lead's turn had before
 	began := e.clock()
 	err := e.change(id, must|quiet, func(en *entry, p *Project) error {
 		r := p.run(run)
@@ -47,6 +49,10 @@ func (e *Engine) send(ctx context.Context, id, run string, owner bool, build fun
 		var err error
 		if d, err = build(en, p, r, n); err != nil {
 			return err
+		}
+		if r.Role == RoleLead { // before it is typed: its first command may come before Deliver returns
+			answers, cut, by = en.answers, en.cut, en.by
+			en.answers, en.cut, en.by = d.answers, p.Last.Card, n
 		}
 		p.Last.Delivery = n
 		p.Deliveries = append(p.Deliveries, Delivery{N: n, To: run, At: e.now(), Wake: d.wake, State: DeliverySending, Items: list(d.items)})
@@ -93,6 +99,9 @@ func (e *Engine) send(ctx context.Context, id, run string, owner bool, build fun
 			return nil
 		}
 		if state == "" {
+			if r.Role == RoleLead && en.by == n { // the turn that runs, if one does, is still the one before
+				en.answers, en.cut, en.by = answers, cut, by
+			}
 			if d.back != nil {
 				d.back(r)
 			}
@@ -114,8 +123,12 @@ func (e *Engine) send(ctx context.Context, id, run string, owner bool, build fun
 		en.live(run).stopBy = "" // it goes on
 		if r.Role == RoleLead {
 			en.wake = d.wake && state == DeliverySent
+			if c := p.openCard(); c != nil && c.N <= en.cut {
+				p.closeCard(now)
+			}
 		}
 		if d.brief {
+			r.Suggest = r.Role == RoleLead
 			ended = p.briefed(r, now)
 		}
 		if d.done != nil {
@@ -182,7 +195,8 @@ func (e *Engine) leadDraft(en *entry, p *Project, r *Run, n int64) (draft, error
 		if p.Hold == HoldStopped && p.HoldSince != nil && !r.Started.After(*p.HoldSince) {
 			return draft{}, errNothing
 		}
-		return draft{text: head + e.leadText(p, r), brief: true}, nil
+		note, told := e.startedNote(p, r, true)
+		return draft{text: head + e.leadText(p, r) + note, brief: true, done: told}, nil
 	}
 	now := e.now()
 	if p.Hold != "" || len(since(p.Wakes, now, time.Hour)) >= WakesPerHour || p.WakesAlone >= WakesAlone {
@@ -194,15 +208,15 @@ func (e *Engine) leadDraft(en *entry, p *Project, r *Run, n int64) (draft, error
 		if _, items, oldest := p.batch(MaxTextBytes); len(items) == 0 || now.Sub(oldest) < WakeDelay {
 			return draft{}, errNothing
 		}
-		return draft{wake: true, brief: true, text: head + e.leadText(p, r)}, nil
+		note, told := e.startedNote(p, r, true)
+		return draft{wake: true, brief: true, text: head + e.leadText(p, r) + note, done: told}, nil
 	}
-	text, items, oldest := p.batch(MaxTextBytes - len(head) - len(tail))
+	note, told := e.startedNote(p, r, false)
+	text, items, oldest := p.batch(MaxTextBytes - len(head) - len(note) - len(tail))
 	if len(items) == 0 || now.Sub(oldest) < WakeDelay {
 		return draft{}, errNothing
 	}
-	d := draft{wake: true, items: items, text: head}
-	d.text += text + tail
-	return d, nil
+	return draft{wake: true, items: items, text: head + text + note + tail, done: told}, nil
 }
 
 // batch are the reports that go together in most bytes, the oldest first.
@@ -278,10 +292,10 @@ func (e *Engine) threadDraft(_ *entry, p *Project, r *Run, n int64) (draft, erro
 		asked = p.asked(r.ID)
 	}
 	// It works from now on: its own report may come before Deliver returns.
-	r.Phase, r.Why, r.Nudged = PhaseWorking, "", remind && len(tells) == 0
+	r.Phase, r.Why, r.EndedBy, r.Nudged = PhaseWorking, "", "", remind && len(tells) == 0
 	d.back = func(r *Run) {
 		if r.Phase == PhaseWorking {
-			r.Phase, r.Why, r.Nudged = was.Phase, was.Why, was.Nudged
+			r.Phase, r.Why, r.EndedBy, r.Nudged = was.Phase, was.Why, was.EndedBy, was.Nudged
 		}
 	}
 	if len(tells) > 0 {

@@ -60,7 +60,7 @@ test('no credit is a limit without a time, and a project at its limit is said in
   assert.match(text(row(nowList({ app, asked: [], now }), 'w3:p3')), /^rain Out of credit/);
   assert.equal(nextReset({ agents: [{ ...agent('rain'), usage_limit: { which: 'credit', resets_at: '2027-01-09T00:00:00Z' } }] }, now), Infinity);
   const head = JSON.parse(readFileSync(new URL('../../internal/projects/testdata/head-quota.json', import.meta.url), 'utf8'));
-  for (const line of [head.line, 'The lead is out of quota until 3pm']) assert.match(text(nowList({ app: { ...app, projects: [{ ...head, line }] }, asked: [], now })), /Usage limit until 3pm/);
+  for (const line of [head.line, 'The lead is out of quota until 3pm']) assert.match(text(nowList({ app: { ...app, projects: [{ ...head, line }] }, asked: [], now })), /Usage limit until (3pm|15:00)/);
 });
 
 test('a usage limit has the place of the time, with its time only when it is known', () => {

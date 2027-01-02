@@ -41,6 +41,7 @@ type fakeHost struct {
 	reopens []Run
 	windows []cli.UsageWindow
 
+	late        int // looks until a held message that was typed is noted
 	onReady     func()
 	onStart     func(StartSpec) error
 	onDeliver   func(Run, string) error // nil: it goes
@@ -77,7 +78,13 @@ func (h *fakeHost) Agent(pane string) (AgentNow, bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if a := h.agents[pane]; a != nil {
-		return *a, true
+		now := *a
+		if a.HeldGoes {
+			if h.late--; h.late == 0 {
+				a.HeldSent, a.Held, a.HeldGoes = a.Held, "", false
+			}
+		}
+		return now, true
 	}
 	return AgentNow{}, false
 }
@@ -154,6 +161,14 @@ func (h *fakeHost) Hold(_ context.Context, pane, text string) (string, error) {
 func (h *fakeHost) heldGoes(pane string) {
 	h.set(pane, func(a *AgentNow) {
 		a.HeldSent, a.Held, a.HeldStays, a.State, a.Since = a.Held, "", false, herdr.StateWorking, h.now
+	})
+}
+
+// heldGoesLate types the held message of a pane, and tells of it only after so
+// many looks: herdr's answer takes its time.
+func (h *fakeHost) heldGoesLate(pane string, looks int) {
+	h.set(pane, func(a *AgentNow) {
+		h.late, a.HeldGoes, a.State, a.Since = looks, true, herdr.StateWorking, h.now
 	})
 }
 

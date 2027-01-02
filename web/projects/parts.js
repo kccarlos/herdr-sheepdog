@@ -1,6 +1,7 @@
 // The signs, and the addresses a project's page leads to.
 
 import { esc } from '../static/markdown.js';
+import { clock } from '../voice/model.js';
 
 const PATHS = {
   plus: 'M12 5v14M5 12h14', send: 'M12 19V5M6 11l6-6 6 6', right: 'M9 6l6 6-6 6', down: 'M6 9l6 6 6-6', back: 'M15 5l-7 7 7 7', x: 'M7 7l10 10M17 7L7 17',
@@ -8,6 +9,8 @@ const PATHS = {
   doc: 'M6 3h8l4 4v14H6zM14 3v4h4', term: 'M4 5h16v14H4zM8 10l2.5 2L8 14M13 14h3', speech: 'M4 5h16v11H10l-5 4v-4H4z', stop: 'M7 7h10v10H7z',
   pin: 'M9 3h6l-1 6 3 3v2H7v-2l3-3zM12 14v6', box: 'M3 5h18v4H3zM5 9v10h14V9M10 13h4', restart: 'M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5',
   sliders: 'M4 7h9M17 7h3M13 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0M4 17h3M11 17h9M7 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0', branch: 'M7 4v16M7 9c0 4 10 2 10 7v4',
+  threads: 'M9.5 5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M3.5 18a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M15.5 18a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0-5 0M12 7.5v4l-4.4 4.6M12 11.5l4.4 4.6', tick: 'M5 12.5l4.5 4.5L19 7.5',
+  clock: 'M4 12a8 8 0 1 0 2.3-5.7M4 4v5h5M12 8v4l3 2', list: 'M4 7l1.5 1.5L8 5.5M4 16l1.5 1.5L8 14.5M12 7h8M12 16h8',
 };
 export const glyph = (name) => `<svg class="g g-${name}" viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[name]}"/></svg>`;
 
@@ -24,24 +27,72 @@ export function sign(kind, { done = 0, of = 0 } = {}) {
     stopped: ring + '<path class="f" d="M7.6 7.6h4.8v4.8H7.6z"/>',
     quiet: '<circle class="o" cx="10" cy="10" r="8" stroke-dasharray="2.5 3.2"/>',
     idle: ring,
+    pause: ring + '<path class="o" d="M8 7.3v5.4M12 7.3v5.4"/>',
+    lead: '<path class="o" d="M3.5 4.5h13v9H9l-3.5 3v-3h-2z"/>',
+    starting: '<circle class="track" cx="10" cy="10" r="7.5"/>',
   };
   drawn.gone = drawn.failed;
-  return `<svg class="sign s-${drawn[kind] ? kind : 'working'}" viewBox="0 0 20 20" aria-hidden="true">${drawn[kind] || drawn.working}</svg>`;
+  drawn.still = drawn.working;
+  return `<svg class="sign s-${drawn[kind] ? kind : 'working'}${kind === 'working' && !of ? ' turns' : ''}" viewBox="0 0 20 20" aria-hidden="true">${drawn[kind] || drawn.working}</svg>`;
 }
 
-/** The sign beside the line of a project. opened: you have seen that it is ready. */
-export function lineSign(head, { opened = false, runs = [] } = {}) {
+/** The sign of a project's line (internal/projects/testdata/states.json), by its
+ * look here. opened: you have seen that it is ready. */
+export function headSign(head, opened = false) {
+  if (head.not_started) return 'quiet'; // no agent yet
   switch (head.line_kind) {
-    case 'ready': return sign(opened ? 'idle' : 'checked');
-    case 'held': return sign(head.hold === 'quota' ? 'quiet' : 'stopped');
-    case 'failed': return sign(head.unreadable || !(runs.find((r) => r.id === head.line_run)?.status === 'silent' || / went quiet( ·|$)/.test(head.line)) ? 'failed' : 'quiet');
-    case 'needs_you': case 'stopped': case 'gone': return sign(head.line_kind);
-    default: return sign('working', head.steps);
+    case 'ready': return opened ? 'idle' : 'checked';
+    case 'held': return head.group === 'you' ? 'pause' : 'quiet';
+    case 'needs_you': case 'stopped': case 'gone': case 'failed': return head.line_kind;
   }
+  const { working = 0, waiting = 0 } = head.threads || {};
+  return waiting && !working && !/^(working|starting)$/.test(head.lead?.state) ? 'still' : 'working'; // what waits for the lead does not turn
 }
+export const lineSign = (head, { opened = false } = {}) => sign(headSign(head, opened), head.steps);
+
+const place = (h) => (h.line_kind === 'needs_you' ? 0 : { you: 1, working: 2 }[h.group] ?? 3);
+/** What waits for you, a question first, then what works, then the rest. What works
+ * keeps its place: its last event is always a moment ago. */
+export const sorted = (heads) => [...heads].sort((a, b) => place(a) - place(b) || (place(a) === 2 ? 0 : Date.parse(b.last_at) - Date.parse(a.last_at)));
 
 const enc = encodeURIComponent;
 export const projectHref = (id) => '#' + esc(enc(id));
 export const threadHref = (id, run) => projectHref(id) + '/' + esc(enc(run));
 /** An agent's page on /voice; part 'term' is its terminal. */
 export const voiceHref = (pane, part = '') => '/voice#agent/' + esc(enc(pane)) + (part && '/' + part);
+
+// ---------------------------------------------------------------- a thread in a few words
+
+const upper = (s) => String(s).replace(/^\p{Ll}/u, (c) => c.toUpperCase());
+/** Words of the computer or an agent as a sentence. */
+export const sentence = (s) => { const t = upper(String(s || '').trim()); return t && (/[.!?。！？…]$/.test(t) ? t : t + '.'); };
+/** A folder as a person writes it. */
+export const short = (path) => String(path || '').replace(/^\/(Users|home)\/[^/]+(?=\/|$)/, '~');
+
+const DONE = ['returned', 'silent', 'stopped', 'failed', 'closed'];
+export const AGENT = { claude: 'Claude Code', codex: 'Codex' };
+export const isOpen = (run) => !DONE.includes(run.status);
+
+export function runSign(run) {
+  const look = { working: 'working', starting: 'starting', waiting: 'needs_you', asked: 'lead', blocked: 'lead', silent: 'quiet', returned: 'returned', failed: 'failed', stopped: 'stopped', closed: 'stopped' }[run.status];
+  return sign(run.checked && /^(returned|closed)$/.test(run.status) ? 'checked' : run.status === 'closed' && run.result ? 'returned' : look || 'working', run);
+}
+
+/** Who ended it, as far as Sheepdog knows. */
+const ender = (run) => ({ owner: ' by you', lead: ' by the lead' }[run.ended_by] || '');
+/** Where a thread is, in a few words. */
+export function runSays(run) {
+  switch (run.status) {
+    case 'starting': return 'Starting';
+    case 'working': return run.of ? `${run.done} of ${run.of}${run.now ? ' · ' + run.now : ''}` : 'Working';
+    case 'waiting': return 'Needs you';
+    case 'asked': case 'blocked': return 'Waits for the lead';
+    case 'silent': return 'Quiet, no result';
+    case 'failed': return 'Stopped with an error';
+    case 'stopped': return 'Stopped' + ender(run);
+    case 'returned': case 'closed':
+      if (run.checked) return 'Done';
+      return run.result ? 'Returned ' + clock(Date.parse(run.result.at)) : 'Closed' + ender(run);
+    default: return run.status;
+  }
+}

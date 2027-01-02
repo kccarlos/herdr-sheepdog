@@ -26,5 +26,15 @@ a { color: var(--primary-text); }
 .update-now { margin-left: .25rem; min-height: 32px; padding: .2rem .8rem; border: 0; border-radius: var(--radius-sm); background: var(--primary); color: var(--on-primary); font: inherit; font-weight: 600; cursor: pointer; }
 .update-now:disabled { opacity: .6; cursor: default; }
 
+/* The sign of what is there for you, at the link to the projects page and at the menu that has it (projects/mark.js). */
+:is(#projects-link, #menu-mark) .sign { flex: none; width: 16px; height: 16px; margin-right: 7px; vertical-align: -3px; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+:is(#projects-link, #menu-mark) .o { stroke: var(--muted); stroke-width: 1.7; }
+:is(#projects-link, #menu-mark) .in { stroke: var(--card); stroke-width: 2; }
+:is(#projects-link, #menu-mark) .s-needs_you .f { fill: var(--act); }
+:is(#projects-link, #menu-mark) .s-needs_you .in { stroke: var(--ink); stroke-width: 1.9; }
+:is(#projects-link, #menu-mark) .s-checked .f { fill: var(--done); }
+#menu-mark { position: absolute; top: 3px; right: 1px; display: flex; border-radius: 50%; background: var(--bg); pointer-events: none; }
+#menu-mark .sign { margin: 0; }
+
 /* Safari on a phone zooms into a field with smaller text, and stays zoomed. */
 @media (pointer: coarse) { input, select, textarea { font-size: max(16px, 1em) !important; } }

@@ -106,6 +106,9 @@ binary version.
   | `folders.create` | New folder here, `POST /api/folders` (*Folders*) | with `folders` |
   | `plans` | the plans assistants proposed, `/api/plans` (*Plans*) | when `plans.json` can be read (always, in practice) |
   | `projects` | one conversation with a lead and its threads, `/api/projects` (*Projects*) | when the records of projects can be read (always, in practice) |
+  | `project-goal-optional` | `POST /api/projects` takes no `goal`; the first message becomes it (*Projects*) | with `projects` |
+  | `project-new-folder` | `new_folder` in `POST /api/projects`, `GET /api/folders/new` (*Folders*) | with `projects` |
+  | `project-suggest` | suggested threads and their start, `suggestions`, `group`, `suggested`, `suggestion`, `ended_by` (*Projects*) | with `projects` |
   | `voice-call` | a call put through to an agent's own voice: the `call` message, `call` on an agent of `/api/state`, `POST /api/agents/{pane_id}/call`, `POST /api/call/end`, `voice_calls` in the settings (*Voice calls*) | with a voice and real agents (not with `--voice=off` or `--herdr=mock`) |
   | `pending-edit` | the change a question is about: `edit` on a question, `GET /api/pending/{id}/edit`, `edit_hash` and `edit_seen` on an answer (*The edit*) | with `screen` |
   | `agent-later` | `POST /api/agents/{pane_id}/put-away` and `/later`; `put_away`, `later` and `back_from_later` in an `attention` (*Later and Put away*) | with `attention` |
@@ -1060,7 +1063,7 @@ control messages; the daemon resamples for GPT-Live (which runs at
   the update notice (omitted when the daemon does not track updates):
   `{current, latest, available, how, url, restart_pending, restart_to,
   auto_restart, can_install, state, error}`. `available`: `latest` is a newer `v*` release than
-  `current` (never for a development build); `how` is the upgrade command
+  `current` (a test build counts as the release it is based on; never for `dev`); `how` is the upgrade command
   for the install method; `restart_pending`: the program on disk is not the
   one running ("update installed, restart to finish"), `restart_to` its
   version; `can_install`: `POST /api/update` can install it (not a source
@@ -2636,6 +2639,7 @@ themselves, and the app shows their refusal unchanged.
 | `GET /api/folders` | the roots |
 | `GET /api/folders?path=<p>` | one folder and its child folders |
 | `POST /api/folders {"parent", "name"}` | `201 {"path", "display"}`: the new folder |
+| `GET /api/folders/new?name=&parent=` | what a new folder for a project of that name would be; makes nothing |
 
 **The roots.**
 
@@ -2689,6 +2693,33 @@ characters, not starting with `.` (so not `.` or `..`), at most 255
 bytes. The folder is made relative to the opened real root (`os.Root`),
 so a parent swapped for a symlink out of the root while the request runs
 is refused, and an existing name, even a dangling symlink, is `409`.
+
+**A new folder for a project**, feature `project-new-folder`. First ask without `parent`, then show the answer and
+send it back:
+
+```jsonc
+// GET /api/folders/new?name=Garden%20site
+{"parents": [{"path": "/Users/me/code", "display": "~/code"}],
+ "parent": "/Users/me/code", "parent_display": "~/code",
+ "name": "Garden site", "path": "/Users/me/code/Garden site", "display": "~/code/Garden site"}
+// POST /api/projects
+{"name": "Garden site", "new_folder": {"parent": "/Users/me/code", "name": "Garden site"}}
+```
+
+- `parents`, only without `parent` in the query, are the places to offer, the best first: where most folders of projects
+  (archived ones too) and spaces are, then the project roots; never outside the roots, in a git repository, or where the
+  daemon may not write. `[]`: do not offer a new folder. Any other folder that `GET /api/folders` lists may be the `parent` too.
+- `name` of the answer is the project's name made fit: `/`, `\` and `:` become `-`, and `.`, `-`, `~` and spaces go from its
+  start, `.`, `-` and spaces from its end. A name that is taken gets a number ("garden 2"); an empty folder without an open project is not taken.
+  Without `name` in the query, `name`, `path` and `display` are left out. Nothing left of the name is `400 bad_name`.
+  A client never makes a name itself: `POST` refuses one that is not fit.
+- `new_folder` stands instead of `folder`. The daemon makes exactly that folder, or uses it when it is there, empty and
+  without an open project, and then makes the project. Refusals are those of a project: `folder` (409) for a place or a
+  name that cannot be, `folder_exists` (409) when something else is there.
+- When the project is refused, the folder is removed if this request made it, it is empty and no agent was to start in it
+  (`start_failed`). A refusal with `"folder"` names a folder that is there all the same: after `start_failed` send that as `folder`.
+- The same request after a restart of the daemon is `folder_taken` with the project's `folder`, not a second project.
+- No `git init`: without a commit a thread that writes could not begin a branch, and would be refused. Without git it works in the folder.
 
 **The rail.** A path is first checked as text: after `~` and
 `filepath.Clean` it must lie under a root, as configured or as resolved
@@ -3057,11 +3088,11 @@ device: this computer itself gets `403 proof_required`.
 | Route | Body | Answer |
 |---|---|---|
 | `GET /api/projects` | | `{"projects":[Head],"archived":[Head]}`, each the newest first |
-| `POST /api/projects` | `{"folder","goal","name"?,"kind"?,"model"?,"effort"?}` | `201` Head |
+| `POST /api/projects` | `{"folder"` or `"new_folder"` (*Folders*)`,"goal"?,"name"?,"kind"?,"model"?,"effort"?}` | `201` Head |
 | `GET /{id}` | | View |
 | `GET /{id}/chat?rev=&from=&before=` | | one chat over all leads, as *Agent window: the chat* |
 | `GET /{id}/chat/image?ref=` | | a picture of it |
-| `POST /{id}/say` | `{"text"}` | `{"kind":"sent"\|"held","included":2}`: `held` is the lead's *Held message*, `included` the reports that went with it |
+| `POST /{id}/say` | `{"text"}` | `{"kind":"sent"\|"held","included":2}`: `held` is the lead's *Held message*, `included` the reports that went with it. `"started":true`: it was the first message |
 | `POST /{id}/stop` | `{}` | View with `stop`: Stop all |
 | `POST /{id}/continue` | `{}` | View |
 | `POST /{id}/lead` | `{"how":"reopen"\|"fresh"}` | View |
@@ -3069,6 +3100,7 @@ device: this computer itself gets `403 proof_required`.
 | `POST /{id}/archive` | `{"on":true}` | View |
 | `POST /{id}/opened` | `{"ready_at"}`, as the Head had it | View with `opened`. For another `ready_at` nothing changes. An older daemon has no such route: `404` |
 | `POST /{id}/decisions/{n}` | `{"option":0}`, `{"text"}` or `{"dismiss":true}` | View; options count from 0 |
+| `POST /{id}/suggestions/{n}/start` | `{"items":["s4","s5"]}`, 1 to 3 of the card `n` | View: each item has its `run`, `failed` or `blocked`. One that did not start is no error |
 | `POST /{id}/notes` | `{"text","pinned"?}` | View |
 | `POST /{id}/notes/{n}` | `{"pinned":true}` | View |
 | `DELETE /{id}/notes/{n}` | | View, also when the note is gone |
@@ -3089,18 +3121,45 @@ device: this computer itself gets `403 proof_required`.
   asks the oldest thing that needs the person (`title` is `""` for the `role` `lead`; without
   `question_id` it is `open_decision`); `line_run`, the one thread `line` names; `steps`, `{"done","of"}` over the open threads;
   `left_out`, how many things the results since the person last wrote name as not done.
+- **Not started.** With the feature `project-goal-optional` a project needs no `goal`; without the feature an empty one
+  is refused. Nothing runs then, and its Head has `"not_started":true`, else left out, with `line` "Not started",
+  `line_kind` `ready`, `lead.state` `idle` and no `pane_id`; its chat is empty. The first message (`say`) is its goal, with a goal's
+  limit, and its answer waits until the lead is started, as that of creating one does: `{"kind":"held","included":0,"started":true}`.
+  No held message goes with it: the words are `goal` of the View from then on. When the lead cannot be
+  started the refusal says why, the project has not started, and `draft` of the View, else left out, has the words to send
+  again, also after a restart of the daemon in between. Send them with a new `Idempotency-Key`, since an error is replayed too. Until the
+  first message, `/lead` is `409 not_started`, and `/stop` and `/continue` change nothing. `view-not-started.json` is a sample.
+- **The order of a list**, with the feature `project-suggest`: `group` of the Head is `you`, `working` or `rest`. Show them in
+  that order; in `you` those with `line_kind` `needs_you` first; in `you` and `rest` the latest `last_at` first; `working` as the
+  daemon sends it. `suggested` is how many threads can be started, while `line` says so. Without `group` take `needs_you`, `gone`
+  and `held` (but not with `hold` `quota`) for `you`, and `working` for `working`. `states.json` has one Head for each line.
+- **Suggested threads**, with the same feature. `suggestions` of the View are cards, the oldest first, at most five; a card
+  comes when the lead's turn is over. Of an item, `title` and `line` are for the person, and `brief`, `points` and `files` are what the
+  thread will get, word for word. `files` are what it changes only with `write`; without, it may change nothing and they are to look at. `begin`: tick it at first, in order and up to `room`, unless it is `blocked`. `room` is how many more can
+  start now, `room_say` says so when that is less than the rows left, `blocked` of the card why none can, `blocked` of an item why
+  that one cannot. `run` is the thread it became, `by` `owner` or `lead`; `failed`, `{"at","code","why"}`, the last try, and it can be
+  started again. `copy`: it works in its own copy of the folder, without changes that are not committed. `old`: only to read.
+  A card stands after the lead's last words before the first message that is later than `at`; `cards.json` has the cases. Do not draw
+  the events `suggested` and `unstarted`, nor a `started` with a `suggestion`: the card shows them. A `suggested` whose
+  `card` is not in the View any more shows its `say`.
+- **The start of a suggestion** needs the person's tap on a paired device. One tap is one request: an item that runs
+  already stays as it is and is no error, so two devices cannot start it twice. When no answer came, do not send again: read the View.
+  `card_old` (409): a newer card, a fresh lead or 24 hours made it old. `unknown_item` (404): no such card or item. `view-suggested.json`
+  and `view-suggested-started.json` are before and after.
 - **View** is Head and the rest of the page. `question_ids`, and `question_id` of a thread, are ids of
   `questions` in `/api/state`: draw that card. `status` of a thread is `starting`, `working`, `waiting`, `asked`,
   `blocked`, `returned`, `silent`, `stopped`, `failed` or `closed`. `result` is the thread's word, `checked` the
   lead's, and `facts` in `result` what code found; a path that is not in `facts`, or `git` null, was not
-  looked at. `by` is `owner` or a run's id. A decision may have a `reason`, why the lead asks,
+  looked at. `by` is `owner` or a run's id. `ended_by` of a thread is `owner` or `lead`, left out when neither stopped or closed it
+  or it is not known; `suggestion` is the row it came from. A decision may have a `reason`, why the lead asks,
   and an `answer`, which is given and waits in the lead's held message: show it as answered. It is gone again when the
   message is taken back. `waiting.why` `message`: an unsent message of the person goes first. `stop` has the `roles`
   of the runs it names, run to `lead` or `thread`; while `done` is below `of`, Stop all still runs and its lists are not
   full. An event `included` has the number of reports in `count`.
 - **What an event knows**, each absent when it is not known and in every event of an older daemon: `text`, what the lead
   wrote, and `answers`, the `n` of the `asked` it answers (`told`); `decision`, the `n` of the decision (`decision`,
-  `decided`); `by`, `owner`, the lead's run or the thread's own when its agent ended (`stopped`, `closed`); `device`, the
+  `decided`); `by`, `owner`, the lead's run or the thread's own when its agent ended (`stopped`, `closed`; of a `started` with a
+  `suggestion`, who took it up); `card` of `suggested`; `suggestion` of `started` and `unstarted`; `device`, the
   name of the device the person answered on (`decided`). Show them, and never take one for an approval. `events.json` has
   the words of each row.
 - **The chat** goes over all leads, and over what a lead wrote before `/clear`. `line` is the number of the record times

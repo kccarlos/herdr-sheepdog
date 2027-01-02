@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { projectRows, story, weave } from './rows.js';
+import { projectRows, story, weave, weaveCards } from './rows.js';
 
 const sample = (name) => JSON.parse(readFileSync(new URL(`../../internal/projects/testdata/${name}.json`, import.meta.url), 'utf8'));
 const view = sample('view');
@@ -14,13 +14,29 @@ for (const c of sample('rows')) {
   });
 }
 
+/** What stands in the conversation, as cards.json has it: a thread for each live row. */
+const drawn = (c) => {
+  const cards = c.cards.map((card) => ({ ...sample('view-suggested').suggestions.find((x) => x.n === card.n), ...card }));
+  const runs = [1, 2, 3, 4].map((n) => ({ ...view.runs[0], id: 't' + n }));
+  return story({ ...view, leads: [{ run: 'l1' }], runs, events: c.events, suggestions: cards }, c.chat, false).flatMap((it) => (it.of ? it.of.map((r) => ({ thread: r.id })) : it.id.startsWith('card') ? { card: Number(it.id.slice(4)) } : it.id.startsWith('e') ? { event: Number(it.id.slice(1)) } : { chat: it.id }));
+};
+// Catches: a card above the words it belongs to or below an answer to it, and a thread that stands twice.
+for (const c of sample('cards')) test('cards and threads in the conversation, as the app has them: ' + c.name, () => assert.deepEqual(drawn(c), c.rows));
+
+test('a card that lies before what is loaded is not drawn, and a project without cards is drawn as before', () => {
+  const [card] = sample('view-suggested').suggestions;
+  const late = [{ id: 'u', kind: 'user', at: '2027-01-02T12:00:00Z', text: 'Next' }];
+  assert.deepEqual(weaveCards(late, { events: [], suggestions: [card] }, true), [{ item: late[0] }]);
+  assert.deepEqual(weaveCards(late, { events: [] }), [{ item: late[0] }]);
+});
+
 test('starts in a row are one row, also when the lead’s own commands stand between; words begin another', () => {
   const command = { id: 'c', line: 1, kind: 'tool', at: '2027-01-02T10:00:02Z', tool: { title: "'/opt/bin/sheepdog' project start", state: 'done' } };
   const words = { id: 'w', line: 2, kind: 'assistant', at: '2027-01-02T10:00:04Z', text: 'Words' };
   const got = html([ev(1, 'started', 't1', ''), ev(3, 'started', 't2', ''), ev(5, 'started', 't3', '')], [command, words]);
   assert.equal(got.length, 3);
-  assert.match(got[0], /Started 2 threads/);
-  assert.match(got[2], /Started New header/);
+  assert.equal(got[0].match(/class="lr"/g).length, 2);
+  assert.match(got[2], /class="lr"[^]*New header/);
   // A command of the lead that failed is not hidden.
   assert.equal(html([], [{ ...command, tool: { ...command.tool, state: 'failed' } }]).length, 1);
 });

@@ -15,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -265,6 +266,79 @@ func (w *projectWorld) agent(pane, verb, text string, flags map[string][]string)
 	var r projects.Reply
 	w.must(http.StatusOK, http.MethodPost, "/api/projects/report", projects.Command{ID: id + verb, Key: m[1], Verb: verb, Text: text, Flags: flags}, &r)
 	return r
+}
+
+// Guards against a first message that starts no agent through the real host and
+// routes, or a new app that is not told that it may leave the goal out.
+// slow: one agent starts, with the real pauses of a start.
+func TestProjectWithoutAGoalStartsWithItsFirstMessage(t *testing.T) {
+	w := newProjectWorld(t)
+	w.start()
+	w.pair()
+	var hello struct {
+		Features []string `json:"features"`
+	}
+	w.must(http.StatusOK, http.MethodGet, "/api/hello", nil, &hello)
+	if !slices.Contains(hello.Features, "project-goal-optional") || !slices.Contains(hello.Features, "project-suggest") {
+		t.Errorf("hello lists %q", hello.Features)
+	}
+	var head projects.Head
+	w.must(http.StatusCreated, http.MethodPost, "/api/projects", map[string]any{"folder": w.folder}, &head)
+	path := "/api/projects/" + head.ID
+	w.must(http.StatusOK, http.MethodGet, path+"/chat", nil, nil)
+	w.mu.Lock()
+	panes := w.panes
+	w.mu.Unlock()
+	if !head.NotStarted || panes != 0 {
+		t.Fatalf("without a goal: %+v, %d terminals", head, panes)
+	}
+	var said projects.Said
+	w.must(http.StatusOK, http.MethodPost, path+"/say", map[string]any{"text": "Move the garden site."}, &said)
+	var v projects.View
+	w.must(http.StatusOK, http.MethodGet, path, nil, &v)
+	if !said.Started || v.NotStarted || v.Goal != "Move the garden site." {
+		t.Fatalf("said %+v, view %+v", said, v)
+	}
+	waitFor(t, 10*time.Second, func() bool { return len(w.typed(v.Lead.PaneID)) == 1 }, "the lead's first text")
+	if got := w.typed(v.Lead.PaneID)[0]; !strings.Contains(got, "> Move the garden site.") {
+		t.Errorf("the lead got %q", got)
+	}
+}
+
+// Guards against a second folder or project when no answer came and the daemon
+// started anew, so that no key is known, and against rules for a new folder that
+// the engine and its host do not share.
+func TestProjectInANewFolderOverARestart(t *testing.T) {
+	w := newProjectWorld(t)
+	w.start()
+	w.pair()
+	var spot struct{ Parent, Name, Path string }
+	w.must(http.StatusOK, http.MethodGet, "/api/folders/new?name=Shop%2FTests", nil, &spot)
+	if root := filepath.Dir(w.folder); spot.Path != filepath.Join(root, "Shop-Tests") || spot.Parent != root {
+		t.Fatalf("it would be %+v", spot)
+	}
+	in := map[string]any{"name": "Shop/Tests", "new_folder": map[string]string{"parent": spot.Parent, "name": spot.Name}}
+	var head projects.Head
+	w.must(http.StatusCreated, http.MethodPost, "/api/projects", in, &head)
+	if fi, err := os.Stat(spot.Path); err != nil || !fi.IsDir() || head.Folder != spot.Path || head.Name != "Shop/Tests" || !head.NotStarted {
+		t.Fatalf("made %+v (%v)", head, err)
+	}
+	w.stop()
+	w.ticket = ""
+	w.start()
+	w.pair()
+	var ref projects.Refused
+	w.must(http.StatusConflict, http.MethodPost, "/api/projects", in, &ref)
+	if ref.Code != projects.CodeFolderTaken || ref.Folder != spot.Path {
+		t.Errorf("again = %+v", ref)
+	}
+	// A program that is not here: the folder goes again.
+	in["new_folder"] = map[string]string{"parent": spot.Parent, "name": "other"}
+	in["kind"] = "codex"
+	w.must(http.StatusConflict, http.MethodPost, "/api/projects", in, &ref)
+	if _, err := os.Lstat(filepath.Join(spot.Parent, "other")); ref.Code != projects.CodeNotKind || !os.IsNotExist(err) {
+		t.Errorf("without the program = %+v, the folder: %v", ref, err)
+	}
 }
 
 // Guards against parts that work alone and not together: the engine, its host

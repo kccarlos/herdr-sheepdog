@@ -22,23 +22,27 @@ const el = () => {
 };
 const turns = async (n = 40) => { while (n--) await new Promise((r) => { setImmediate(r); }); };
 let boots = 0;
+const at2 = (path) => new URL(path, 'http://x').searchParams;
 
 /** net.views has the projects; net.answer(path, body) what an act gets: [status, body], or a promise of it. */
 async function boot(t, net, hash) {
-  const els = {}, kept = {}, ticks = [];
+  const els = {}, kept = { ...net.kept }, ticks = [];
   let signedIn = false;
   net.posts = [];
+  net.focused = []; // with whether the form was hidden then
   const reply = (status, body) => ({ ok: status < 300, status, json: async () => body });
   const at = new URL('http://127.0.0.1:7777/projects' + hash);
-  const win = el(), doc = { ...el(), body: el(), documentElement: el(), getElementById: (id) => (els[id] ||= el()), createElement: el };
+  const win = el(), doc = { ...el(), body: el(), documentElement: el(), getElementById: (id) => (els[id] ||= Object.assign(el(), { focus: () => net.focused.push([id, els.new?.hidden]) })), createElement: el };
   const fetch = async (url, init = {}) => {
     const path = String(url);
     if (path === '/api/auth/challenge') return reply(200, { daemon_id: 'D1', nonce: 'n' });
     if (path === '/api/auth/session') { signedIn = true; return reply(200, {}); }
     if (init.method) { net.posts.push([path, JSON.parse(init.body)]); return reply(...await net.answer(path)); }
-    if (path === '/api/hello') return reply(200, { computer: { id: 'D1', name: 'Mac' } });
+    if (path === '/api/hello') return reply(200, { computer: { id: 'D1', name: net.host || 'Mac' } });
     if (path === '/api/state') return reply(200, { projects: net.views, agents: [], questions: net.questions || [] });
     if (path === '/api/projects') return reply(200, { projects: net.views, archived: [] });
+    if (path.startsWith('/api/folders/new') && net.spot) { net.spots = (net.spots || 0) + 1; return reply(...net.spot(at2(path))); }
+    if (path === '/api/spaces' && net.folders) return reply(200, { spaces: [], folders: net.folders.map((p) => ({ path: p })), kinds: [] });
     if (/^\/api\/pending\/.*\/edit$/.test(path)) return reply(200, net.full);
     const [, id, chat] = /^\/api\/projects\/(\w+)(\/chat)?/.exec(path) || [];
     if (chat) return reply(200, { rev: 'r', items: net.items || [], more: false });
@@ -72,7 +76,7 @@ async function boot(t, net, hash) {
     chat: () => els['agent-chat-rows'].kids.map((k) => k.innerHTML).join('\n'),
     type(words) { els.words.value = words; els.words.on.input(event); },
     send: () => els.composer.on.submit(event),
-    press(dataset) { const b = { dataset, tagName: 'BUTTON', closest: () => null, matches: () => false }; doc.on.click({ ...event, target: { closest: (s) => (s === 'button, a' ? b : null) } }); },
+    press(dataset, more) { const b = { dataset, tagName: 'BUTTON', closest: () => null, matches: () => false }; doc.on.click({ ...event, ...more, target: { closest: (s) => (s === 'button, a' ? b : null) } }); },
     touch() { doc.on.pointerdown(event); },
     async open(id) { const oldURL = at.href; at.hash = '#' + id; win.on.hashchange({ oldURL }); await turns(); },
     /** The computer has news: the page reads again. */
@@ -244,6 +248,174 @@ test('a question about a change names it, and shows all of it', async (t) => {
   assert.equal(to, '/voice#agent/lead-pa/term');
 });
 
+const empty = (more) => ({ ...JSON.parse(readFileSync(new URL('../../internal/projects/testdata/view-not-started.json', import.meta.url), 'utf8')), id: 'pa', draft: undefined, ...more });
+
+// Catches: a form that still wants a goal, or sends an empty one, which an older daemon would refuse in other words.
+test('a folder is enough to create a project, and a goal goes along when there is one', async (t) => {
+  const net = { views: [project('pb')], answer: () => [201, empty()] };
+  const page = await boot(t, net, '#new');
+  location.replace = () => {};
+  page.els.folder.value = '/g';
+  const create = async () => { page.els.new.on.submit({ preventDefault() {} }); await page.settle(); };
+  await create();
+  assert.equal(page.els.start.textContent, 'Create');
+  page.els.goal.value = 'Move it';
+  page.els.goal.on.input({});
+  assert.equal(page.els.start.textContent, 'Start');
+  page.els.kind.value = 'claude';
+  await create();
+  assert.deepEqual(net.posts.map(([path, { folder, goal }]) => [path, folder, goal]), [['/api/projects', '/g', undefined], ['/api/projects', '/g', 'Move it']]);
+});
+
+/** A computer with one place for new folders, where the names in taken are not free. */
+const spotOf = (taken) => (q) => {
+  const parents = [{ path: '/g', display: '~/g' }], name = q.get('name');
+  if (!name) return [200, { parents, parent: '/g' }];
+  if (name === '..') return [400, { error: 'a folder cannot be called that', reason: 'bad_name' }];
+  const free = taken.includes(name) ? name + ' 2' : name;
+  return [200, { parent: q.get('parent'), name: free, path: '/g/' + free, display: '~/g/' + free }];
+};
+const form = (page) => ({
+  async name(words) { page.els.name.value = words; page.els.name.on.input({}); await page.settle(); },
+  async create() { page.els.new.on.submit({ preventDefault() {} }); await page.settle(); },
+});
+
+// Catches: a project "pricing" that lands in "garden" because that was used last.
+test('the folder used last is the guess only while there is no name, or nowhere to make a new one', async (t) => {
+  for (const spot of [spotOf([]), undefined]) {
+    const net = { views: [project('pb')], folders: ['/g/garden', '/g/docs-site'], kept: { 'sheepdog.projects.folder': '/g/garden' }, spot };
+    const page = await boot(t, net, '#new'), f = form(page), at = [page.els.folder.value];
+    for (const name of ['pricing', 'docs site', '']) { await f.name(name); at.push(page.els.folder.value); }
+    assert.deepEqual(at, ['/g/garden', spot ? '+' : '/g/garden', '/g/docs-site', '/g/garden']);
+  }
+});
+
+// Catches: a name alone that is not enough; a folder that is made without having been shown; a free folder that is passed over.
+test('a name is enough: the page shows the new folder and asks for exactly that', async (t) => {
+  const net = { views: [project('pb')], folders: ['/g/docs-site'], spot: spotOf(['Garden']), answer: () => [201, empty()] };
+  const page = await boot(t, net, '#new'), f = form(page);
+  location.replace = () => {};
+  assert.deepEqual([page.els.folder.value, page.els['folder-new'].hidden], ['', true]);
+  await f.name('Docs Site');
+  assert.equal(page.els.folder.value, '/g/docs-site');
+  await f.name('Garden');
+  assert.equal(page.els.folder.value, '+');
+  assert.equal(page.els['folder-made'].textContent, 'Sheepdog makes the folder ~/g/Garden 2.');
+  assert.match(page.els['new-note'].textContent, /starts one in Garden 2\.$/);
+  await f.create();
+  assert.deepEqual(net.posts.map(([path, b]) => [path, b.new_folder, b.folder, b.name]), [['/api/projects', { parent: '/g', name: 'Garden 2' }, undefined, 'Garden']]);
+});
+
+test('a name that no folder can have is said at once, and nothing is sent', async (t) => {
+  const net = { views: [project('pb')], spot: spotOf([]), answer: () => [201, empty()] };
+  const page = await boot(t, net, '#new'), f = form(page);
+  await f.name('..');
+  assert.equal(page.els['folder-made'].textContent, 'A folder cannot be called that.');
+  await f.create();
+  assert.match(page.els['folder-error'].innerHTML, /A folder cannot be called that\./);
+  await f.name('');
+  page.els.folder.value = '+';
+  page.els.folder.on.change({});
+  await f.create();
+  assert.match(page.els['folder-error'].innerHTML, /A new folder needs a name\./);
+  assert.deepEqual(net.posts, []);
+});
+
+// Catches: a second folder after an answer that was lost; a start that failed and leaves its folder behind for another one.
+test('pressed again it is the same folder, also after a failed start', async (t) => {
+  const taken = [], net = { views: [project('pb')], folders: [], spot: spotOf(taken), answer: () => Promise.reject(new Error('gone')) };
+  const page = await boot(t, net, '#new'), f = form(page);
+  await f.name('Garden');
+  await f.create();
+  assert.match(page.els['goal-error'].innerHTML, /never makes the same project twice/);
+  taken.push('Garden'); // it was made all the same
+  net.answer = () => [502, { code: 'start_failed', error: 'claude did not start.', folder: '/g/Garden' }];
+  await f.create();
+  net.answer = () => [409, { code: 'folder_exists', error: 'There is already something at ~/g/Garden.' }];
+  await f.create();
+  assert.deepEqual(net.posts.map(([, b]) => b.new_folder?.name || b.folder), ['Garden', 'Garden', '/g/Garden']);
+  page.els.folder.value = '+';
+  page.els.folder.on.change({});
+  await f.create();
+  assert.match(page.els['folder-error'].innerHTML, /already something at/);
+  assert.equal(page.els['folder-made'].textContent, 'Sheepdog makes the folder ~/g/Garden 2.');
+});
+
+test('the form that is opened by its address has the focus in Name once it can be seen', async (t) => {
+  const net = { views: [project('pb')] };
+  await boot(t, net, '#new');
+  assert.deepEqual(net.focused.at(-1), ['name', false]);
+});
+
+test('a refusal is red at the goal only when the goal is wrong, and keeps the name of the computer', async (t) => {
+  const net = { views: [project('pb')], host: 'vm', answer: () => [409, { code: 'too_many_projects', error: 'Ten projects are open.' }] };
+  const page = await boot(t, net, '#new'), create = async () => { page.els.new.on.submit({ preventDefault() {} }); await page.settle(); };
+  page.els.folder.value = '/g';
+  const red = () => page.els.goalbox.classList.contains('wrong'), says = () => page.els['goal-error'].innerHTML;
+  await create();
+  assert.match(says(), /Ten projects are open\./);
+  assert.equal(red(), false);
+  net.answer = () => [400, { code: 'bad_input', error: 'A goal has at most 4000 characters.' }];
+  await create();
+  assert.equal(red(), true);
+  net.answer = () => Promise.reject(new Error('gone'));
+  await create();
+  assert.match(says(), />vm did not answer\./);
+  assert.equal(red(), false);
+});
+
+// Catches: a starter that sends other words than the app, or twice.
+test('a starter goes once, as an ordinary first message', async (t) => {
+  let done;
+  const net = { views: [empty()], answer: () => new Promise((r) => { done = r; }) };
+  const page = await boot(t, net, '#pa');
+  await page.tick();
+  const ns = [...page.chat().matchAll(/data-act="starter" data-n="(\d)"/g)].map((m) => m[1]);
+  assert.match(page.chat(), /Pick up recent work[^]*Make a plan/);
+  page.press({ act: 'starter', n: ns[1] });
+  page.press({ act: 'starter', n: ns[0] });
+  await page.settle();
+  assert.deepEqual(net.posts, [['/api/projects/pa/say', { text: 'Help me plan this project. Look at the folder and change nothing, then ask me what you need to know, one question at a time.' }]]);
+  assert.doesNotMatch(page.chat(), /data-act="starter"/);
+  done([200, { kind: 'held', included: 0, started: true }]);
+});
+
+// Catches: a first message that is gone after its lead did not start, here or on a page that is opened later.
+test('a first message whose lead did not start can be sent again, also from a page that did not write it', async (t) => {
+  const net = { views: [empty()], answer: () => { net.views = [empty({ draft: 'Move it' })]; return [502, { code: 'start_failed', error: 'The terminal did not open.' }]; } };
+  const page = await boot(t, net, '#pa');
+  await page.tick();
+  assert.match(page.chat(), /Your first message starts an agent in garden on Mac\./);
+  page.type('Move it');
+  page.send();
+  await page.settle();
+  await page.news();
+  await page.tick();
+  assert.equal(page.chat().match(/Move it/g).length, 1);
+  assert.match(page.chat(), /Not sent\. The terminal did not open\.[^]*Try again/);
+
+  const began = empty({ not_started: undefined, goal: 'Move it', line: 'The lead is starting', line_kind: 'working', lead: { ...sample.lead, state: 'starting' } });
+  const waits = net.views;
+  net.views = [began]; // sent again from the phone
+  await page.news();
+  await page.tick();
+  assert.equal(page.chat().match(/Move it/g).length, 1);
+  assert.doesNotMatch(page.chat(), /Not sent/);
+  net.views = waits;
+
+  const later = await boot(t, net, '#pa');
+  await later.tick();
+  assert.equal(later.chat().match(/Move it/g).length, 1);
+  net.answer = () => { net.views = [began]; return [200, { kind: 'held', included: 0, started: true }]; };
+  const n = /data-act="again" data-n="(\d+)"/.exec(later.chat())[1];
+  later.press({ act: 'again', n });
+  await later.settle();
+  await later.tick();
+  assert.deepEqual(net.posts, [['/api/projects/pa/say', { text: 'Move it' }]]);
+  assert.equal(later.chat().match(/Move it/g).length, 1);
+  assert.doesNotMatch(later.chat(), /Not sent/);
+});
+
 // Catches a result that looks read on every device because a tab stood open, and one that stays new after you read it.
 test('a result counts as opened once somebody is there, and only the one that was on the screen', async (t) => {
   const ready = (at, more) => project('pa', { line: 'Ready · 1 result', line_kind: 'ready', ready_at: at, ...more });
@@ -285,4 +457,60 @@ test('a project that was opened on another device is not new here', async (t) =>
   const page = await boot(t, net, '#pa');
   const row = (id) => new RegExp(`data-k="${id}"[^]*?class="sign s-(\\w+)`).exec(page.els.heads.innerHTML)[1];
   assert.deepEqual([row('pb'), row('pc')], ['idle', 'checked']);
+});
+
+const offer = (more) => ({ ...JSON.parse(readFileSync(new URL('../../internal/projects/testdata/view-suggested.json', import.meta.url), 'utf8')), id: 'pa', ...more });
+// Catches: a start that the page sends again by itself, or a second one while the first is on its way.
+test('one tap is one request, and without an answer the page only looks', async (t) => {
+  let lose;
+  const net = { views: [offer()], answer: () => new Promise((_, no) => { lose = no; }) };
+  const page = await boot(t, net, '#pa');
+  await page.tick();
+  assert.match(page.chat(), /Start 2/);
+  page.press({ act: 'start-ticked', card: '2' });
+  page.press({ act: 'start-ticked', card: '2' });
+  page.press({ act: 'start-one', card: '2', item: 's6' });
+  await page.settle();
+  await page.tick();
+  assert.match(page.chat(), /Starting/);
+  let read;
+  net.hold = new Promise((r) => { read = r; });
+  lose(new Error('gone'));
+  await page.settle();
+  await page.tick();
+  assert.match(page.chat(), /No answer\. Looking again…/);
+  net.hold = null;
+  read();
+  await page.news();
+  await page.tick();
+  assert.doesNotMatch(page.chat(), /No answer/);
+  assert.deepEqual(net.posts.filter(([to]) => !to.endsWith('/opened')), [['/api/projects/pa/suggestions/2/start', { items: ['s4', 's5'] }]]);
+});
+
+// Catches: a tap meant for what stood there before, which starts two agents.
+test('a card that has just come takes no start', async (t) => {
+  const net = { views: [project('pa')], answer: () => [200, net.views[0]] }, starts = () => net.posts.filter(([to]) => to.endsWith('/start')).length;
+  const page = await boot(t, net, '#pa');
+  net.views = [offer()];
+  await page.news();
+  await page.tick();
+  assert.match(page.chat(), /Start 2/);
+  page.press({ act: 'start-ticked', card: '2' }, { timeStamp: performance.now() });
+  await page.settle();
+  assert.equal(starts(), 0);
+  page.press({ act: 'start-ticked', card: '2' }, { timeStamp: performance.now() + 1000 });
+  await page.settle();
+  assert.equal(starts(), 1);
+});
+
+test('a tick stays on its card, and its words go into the field before a draft', async (t) => {
+  const net = { views: [offer()], answer: () => [200, net.views[0]] };
+  const page = await boot(t, net, '#pa');
+  page.press({ act: 'tick', card: '2', item: 's4' });
+  page.type('and the map');
+  page.press({ act: 'about', item: 's6' });
+  assert.equal(page.field.value, 'About “Make the pictures smaller”: and the map');
+  page.press({ act: 'start-ticked', card: '2' });
+  await page.settle();
+  assert.deepEqual(net.posts.filter(([to]) => !to.endsWith('/opened')), [['/api/projects/pa/suggestions/2/start', { items: ['s5'] }]]);
 });

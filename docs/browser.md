@@ -229,8 +229,14 @@ without one.
 
 - **Open it** from the **Projects** part of the list, or from the menu of the
   conversation. The address names the project, so you can keep several open in tabs.
-- **Start one:** write what should be done, choose the folder and press **Start**. You
-  can close the page: the work goes on. **Change agent or name** has the rest.
+- **Create one:** choose the folder and press **Create**. Everything else is optional: a name,
+  and what you want to work on. With those words the button says **Start**: the lead starts at
+  once, and you can close the page, the work goes on. Without them nothing runs, and the
+  project says **Not started** until your first message, which is the goal and starts the lead.
+  **Pick up recent work** and **Make a plan** send one for you. When the lead cannot be
+  started, the message stays there to be sent again. A folder where a project or a factory
+  runs cannot be chosen. When none fits, **New folder** makes one with the
+  project's name ([how](projects.md)). **Change agent** has the rest.
 - **The line** under the name says the most important thing: who needs you, what stopped,
   how much works, or **Ready**. Press it in a narrow window to see every thread with its
   step; a wide window has them beside the conversation.
@@ -238,10 +244,19 @@ without one.
   after it came, so that no tap meant for something else answers it. **Say something
   else** takes your own words. A permission that an agent asks for is the same card as
   everywhere in Sheepdog.
-- **Results:** a thread's result is a card. **Not checked yet** changes to **Checked by the
-  lead** when the lead has looked at it. Press it for what was left out, the files it
+- **Suggested threads:** for work you did not ask for, the lead can show a card with up to
+  three threads. Tick what you want and press **Start 2**, or answer in your own words. Press a
+  row for what the thread would be told, to start only that one or to ask for a change. Nothing
+  starts before you say so. An older card is one line, with **Ask for it again** on its rows.
+- **Threads** the lead has started stand below its message and show how far they are. Once all have
+  ended and you have written again, they are one line.
+- **Results:** a thread's result is a card. **Returned** changes to **Done** only when the
+  lead has looked at it. Press it for what was left out, the files it
   named and whether they are there. **Results and notes** in the menu has them all, and the
   facts that every thread gets.
+- **The list** has first what waits for you, then what works, then the rest. On the Voice and
+  Factory pages the link **Projects** has a sign when one needs you, waits for you or is new. On
+  the Voice page the **⋯** button that hides the link has it too when one needs you or waits for you.
 - **Short lines** between the messages say what the lead answered a thread (press for all of
   it), what you chose and on which device, and who stopped a thread. A project that is ready
   has a green tick until you open it, here or on your phone.

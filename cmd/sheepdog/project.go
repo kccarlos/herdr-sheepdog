@@ -47,6 +47,9 @@ you got from Sheepdog. Keep the command on one line, each text in quotes.
 Lead:
   status                          every thread, its result, what waits
   start "title" --brief "task"    a new thread; [--point "detail"] [--write --file "path"] [--agent claude|codex] [--model "name"]
+  suggest "title" --line "what the user gets" --brief "task" [--begin]
+                                  a thread the user may start; the other flags of start too
+  start s4                        a suggestion the user said yes to
   tell t2 "text"                  answer a thread or give its next step
   accept t2 "what you checked"    after you looked at its result yourself
   stop t2, close t2               interrupt a thread, end a finished one
@@ -72,7 +75,7 @@ approves permissions, spending, publishing, releasing and deleting data.`)
 var projectFlags = map[string]bool{
 	"brief": false, "point": false, "file": false, "agent": false, "model": false,
 	"option": false, "reason": false, "step": false, "path": false, "link": false, "not-done": false, "question": false,
-	"write": true, "pin": true,
+	"line": false, "write": true, "pin": true, "begin": true,
 }
 
 // projectTargets are the verbs whose first word is a thread.

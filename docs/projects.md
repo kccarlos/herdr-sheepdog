@@ -25,6 +25,18 @@ message starts the lead. **Pick up recent work** and **Make a plan** send one fo
 neither changes your files. If the agent does not start, the page says why and your
 words are back in the field.
 
+**New folder** makes an empty folder with the project's name, so a name is enough: a free
+folder that is called like the project is taken, else a new one is made. Without a name the
+sheet proposes the folder you used last. A folder that you chose yourself stays.
+Sheepdog proposes the place where most of your projects and spaces are, or your first
+[project folder](config.md), and shows the whole path before it makes anything. You can
+choose another place inside your project folders. What a folder's name cannot have, such
+as `/`, becomes `-`; a name that is taken gets a number. When the project cannot be made,
+the empty folder goes again; a folder that holds anything is never removed. Git is not
+set up: threads then work in the folder itself, each on its own files. Ask the lead
+for a repository when you want one. New folder is on the web page; the app gets it with
+an update.
+
 **In Agents** the projects stand over your agents. One that needs you is under
 **Needs you**, with the question and its answers on the card. The lead and the
 threads are not listed again as agents.
@@ -35,6 +47,15 @@ did not do, and whether the lead checked it. Between them stand short lines: wha
 lead answered a thread (tap for the question and the whole answer), what you chose and
 on which device, and whether you or the lead stopped a thread. A project that is
 ready has a green tick until you open it on one of your devices.
+
+**Suggested threads.** The lead starts what you asked for. For what you did not ask
+for, it can show you a card with up to three threads, each with a line on what you get.
+Tick the ones you want and press **Start 2**. Press a row to read first what the thread
+would be told; there you can also start just that one, or ask for a change. You can answer
+in your own words instead, such as "yes, the first two". Nothing starts before you say so.
+A card says why a thread cannot start now, such as three that run already. It can be used
+until the lead suggests something newer, for one day at most; after that it is one line,
+and **Ask for it again** puts the words into the message field.
 
 - **The line under the title** says how the project stands. Tap it for the
   threads. A thread's page has what it was asked, its steps, its **Chat** and

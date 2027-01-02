@@ -66,8 +66,6 @@ func (e *Engine) Create(ctx context.Context, _ string, in Create) (Head, error) 
 		kind = KindClaude
 	}
 	switch {
-	case goal == "":
-		return Head{}, errInput("A project needs a goal.", "Say what you want done.")
 	case utf8.RuneCountInString(goal) > MaxWordsText:
 		return Head{}, errInput(fmt.Sprintf("A goal has at most %d characters.", MaxWordsText), "Make it shorter.")
 	case utf8.RuneCountInString(name) > MaxName:
@@ -90,15 +88,17 @@ func (e *Engine) Create(ctx context.Context, _ string, in Create) (Head, error) 
 	}
 
 	now := e.now()
-	p := &Project{V: RecordVersion, Name: name, Folder: folder, Goal: goal, Created: now, AtOnce: AtOnce,
-		Last: Last{Words: 1}, Words: []Message{{N: 1, At: now, Text: goal, Heard: flow.CapRunes(heard, MaxWordsText)}}}
+	p := &Project{V: RecordVersion, Name: name, Folder: folder, Goal: goal, Created: now, AtOnce: AtOnce}
 	e.mu.Lock()
 	err = e.roomLocked("", folder)
 	for p.ID == "" || e.all[p.ID] != nil || exists(e.path(p.ID)) {
 		p.ID = "p" + random(4)
 	}
 	p.Runs = []Run{{ID: "l1", Role: RoleLead, Kind: kind, Model: in.Model, Effort: in.Effort, Key: newKey(p.ID, "l1"), Cwd: folder, Phase: PhaseStarting, Started: now}}
-	p.event(EventLead, "l1", "The lead started.", now)
+	if goal != "" {
+		p.said(HeldWords{At: now, Text: goal, Heard: flow.CapRunes(heard, MaxWordsText)})
+		p.event(EventLead, "l1", "The lead started.", now)
+	}
 	if err == nil {
 		e.all[p.ID] = newEntry(p)
 	}
@@ -116,6 +116,10 @@ func (e *Engine) Create(ctx context.Context, _ string, in Create) (Head, error) 
 	if err := e.change(p.ID, must, func(*entry, *Project) error { return nil }); err != nil {
 		forget()
 		return Head{}, err
+	}
+	if goal == "" { // nothing runs before the first message (begin)
+		v, err := e.View(p.ID)
+		return v.Head, err
 	}
 	got, err := e.start(ctx, StartSpec{Project: p.ID, Run: "l1", Kind: kind, Model: in.Model, Effort: in.Effort,
 		Folder: folder, Name: name, Args: e.args(p.ID, "l1", kind)})
@@ -173,21 +177,114 @@ func (e *Engine) Say(ctx context.Context, dev, id string, w Words) (Said, error)
 // shell command, and say refuses it.
 func isCommand(text string) bool { return text != "" && strings.ContainsRune("/#&", rune(text[0])) }
 
+// sayable refuses what cannot be typed to a lead.
+func sayable(text, heard string) error {
+	switch {
+	case strings.HasPrefix(text, "!"):
+		// Claude Code would run it at once, past its own permission question.
+		return errInput("The lead's program runs what starts with ! as a shell command, so this was not sent.", "Start with a word, or type it in the lead's terminal.")
+	case len(text)+len(heard) > MaxSayBytes:
+		return errInput("A message has at most 60 KB.", "Make it shorter, or put it into a file.")
+	}
+	return nil
+}
+
+// begin makes the first message of a project its goal and starts the lead, as
+// Create does with a goal. The caller holds the lead's gate, so that one
+// message begins and the others follow it. The words are in the record before
+// anything starts, and become the goal only with the lead: when it cannot be
+// started, or the daemon ends, the project has not started and keeps them.
+func (e *Engine) begin(ctx context.Context, id, text, heard string) (Said, error) {
+	if utf8.RuneCountInString(text) > MaxWordsText {
+		return Said{}, errInput(fmt.Sprintf("The first message is the project's goal and has at most %d characters.", MaxWordsText), "Make it shorter.")
+	}
+	begins := func(on bool) {
+		e.mu.Lock()
+		if en := e.all[id]; en != nil {
+			en.begins = on
+		}
+		e.mu.Unlock()
+	}
+	begins(true)
+	var p Project
+	var lead Run
+	now := e.now()
+	err := e.change(id, must, func(_ *entry, next *Project) error {
+		if next.Archived {
+			return errArchived()
+		}
+		next.Draft = text
+		r := next.lead()
+		r.Started = now
+		p, lead = *next, *r
+		return nil
+	})
+	if err != nil {
+		begins(false)
+		return Said{}, err
+	}
+	got, err := e.startFirst(ctx, &p, &lead)
+	if err != nil {
+		e.removeMail(id, lead.ID)
+		_ = e.change(id, 0, func(en *entry, p *Project) error {
+			en.begins = false
+			p.Hold, p.HoldSince, p.Stop = "", nil, nil // a Stop all meanwhile had nothing to stop
+			return nil
+		})
+		return Said{}, err
+	}
+	first := e.firstSeen(got.Pane, lead.Kind)
+	_ = e.change(id, 0, func(en *entry, p *Project) error {
+		en.begins = false
+		p.Goal, p.Draft = text, ""
+		p.said(HeldWords{At: now, Text: text, Heard: flow.CapRunes(heard, MaxWordsText)})
+		p.event(EventLead, lead.ID, "The lead started.", now)
+		e.opened(en, p.run(lead.ID), got, first)
+		return nil
+	})
+	e.wake()
+	return Said{Kind: SaidHeld, Started: true}, nil
+}
+
+// startFirst starts the lead of a project that was made without a goal. What
+// Create looked at then may have changed since.
+func (e *Engine) startFirst(ctx context.Context, p *Project, lead *Run) (Started, error) {
+	spec := StartSpec{Project: p.ID, Run: lead.ID, Kind: lead.Kind, Model: lead.Model, Effort: lead.Effort,
+		Folder: p.Folder, Name: p.Name, Args: e.args(p.ID, lead.ID, lead.Kind)}
+	if _, err := e.host.Ready(ctx, spec); err != nil {
+		return Started{}, passed(err, CodeUnreachable, "herdr does not answer.", "Try again in a moment.")
+	}
+	if err := e.factoryRuns(p.Folder); err != nil {
+		return Started{}, err
+	}
+	got, err := e.start(ctx, spec)
+	if err != nil {
+		return Started{}, passed(err, CodeStartFailed, sentence(err), "Send the message again.")
+	}
+	return got, nil
+}
+
+// again: these words are the goal, and the lead has not got it yet. A client that
+// heard no answer sends them once more, also to a daemon that started anew and
+// knows no key of before.
+func (p *Project) again(text string) bool {
+	return len(p.Words) == 1 && p.Goal == text && p.lead().Phase == PhaseStarting
+}
+
 // say brings the owner's words to the lead (design 7.4). With Decision they
 // answer it.
 func (e *Engine) say(ctx context.Context, dev, id string, w HeldWords) (Said, error) {
 	ctx = context.WithoutCancel(ctx)
 	text, heard := plain(w.Text), flow.CleanText(w.Heard)
-	switch {
-	case text == "":
+	if text == "" {
 		return Said{}, errInput("A message needs words.", "Write something first.")
-	case strings.HasPrefix(text, "!"):
-		// Claude Code would run it at once, past its own permission question.
-		return Said{}, errInput("The lead's program runs what starts with ! as a shell command, so this was not sent.", "Start with a word, or type it in the lead's terminal.")
-	case len(text)+len(heard) > MaxSayBytes:
-		return Said{}, errInput("A message has at most 60 KB.", "Make it shorter, or put it into a file.")
 	}
 	p, err := e.get(id)
+	if err == nil && !p.notStarted() && !p.again(text) { // what starts a project is its goal, which is never typed as a command
+		if err := sayable(text, heard); err != nil {
+			return Said{}, err
+		}
+	}
 	if err != nil {
 		return Said{}, err
 	}
@@ -199,7 +296,33 @@ func (e *Engine) say(ctx context.Context, dev, id string, w HeldWords) (Said, er
 	if err != nil {
 		return Said{}, errUnreachable()
 	}
-	defer func() { release() }() // it may be the gate of a later lead by then
+	defer func() { release() }()        // it may be the gate of a later lead by then
+	if p, err = e.get(id); err != nil { // the gate may have been long
+		return Said{}, err
+	}
+	if p.notStarted() {
+		return e.begin(ctx, id, text, heard)
+	}
+	if p.again(text) {
+		if r := p.lead(); e.leadState(id, r, e.agent(r)) == LeadGone {
+			return Said{}, errLeadGone()
+		}
+		err := e.change(id, 0, func(en *entry, p *Project) error { // after a restart the lead waits for its owner
+			if p.Hold == "" || p.Hold == HoldStopped {
+				return errSame
+			}
+			p.heardOut(en, HeldWords{}, e.now(), e.clock())
+			return nil
+		})
+		if err != nil {
+			return Said{}, err
+		}
+		e.wake()
+		return Said{Kind: SaidHeld, Started: true}, nil
+	}
+	if err := sayable(text, heard); err != nil { // another message was the first, or the goal went meanwhile
+		return Said{}, err
+	}
 
 	w.At, w.Text, w.Heard = e.now(), flow.CapRunes(text, MaxWordsText), flow.CapRunes(heard, MaxWordsText)
 	alone := isCommand(text)
@@ -222,6 +345,9 @@ func (e *Engine) say(ctx context.Context, dev, id string, w HeldWords) (Said, er
 				}
 			}
 			w.ID = held
+			if !alone {
+				w.Card = p.seenCard()
+			}
 			p.Held = append(p.Held, w)
 			return nil
 		})
@@ -276,22 +402,29 @@ func (e *Engine) say(ctx context.Context, dev, id string, w HeldWords) (Said, er
 			if r.needsBrief() {
 				brief = e.leadText(p, r)
 			}
+			d.answers = p.seenCard()
 			words = p.said(w)
+			note, told := e.startedNote(p, r, brief != "")
+			room -= len(note)
 			switch {
 			case brief != "" && len(brief) <= room:
-				d.brief = true
-				d.text += head + brief + tail
+				d.brief, d.done = true, told
+				d.text += head + brief + note + tail
 				return d, nil
 			case brief != "":
 				return d, nil
 			}
 			reports, items, _ := p.batch(room)
-			if len(items) == 0 && (len(p.unsure(r.ID)) == 0 || room < 0) {
+			if len(items) == 0 && (len(p.unsure(r.ID)) == 0 && note == "" || room < 0) {
 				return d, nil
 			}
+			if len(items) == 0 { // it follows the head line
+				note = strings.TrimPrefix(note, "\n")
+			}
 			d.items, included = items, len(items)
-			d.text += strings.TrimRight(head+reports, " ") + tail
+			d.text += strings.TrimRight(head+reports+note, " ") + tail
 			d.done = func(p *Project, r *Run) {
+				told(p, r)
 				if included > 0 {
 					p.event(EventIncluded, r.ID, count(included, "result", "results")+" included.", e.now())
 					p.Events[len(p.Events)-1].Count = included
@@ -378,6 +511,8 @@ func (e *Engine) Act(ctx context.Context, dev, id string, a Act) (View, error) {
 		err = e.archive(id, a.On)
 	case ActDecide:
 		err = e.decide(ctx, dev, id, a)
+	case ActSuggestStart:
+		err = e.startSuggested(ctx, dev, id, a)
 	case ActNote:
 		err = e.change(id, must, func(_ *entry, p *Project) error {
 			// A client whose connection broke sends the same note again.
@@ -453,9 +588,12 @@ func (e *Engine) archive(id string, on bool) error {
 			return err
 		}
 	}
-	return e.change(id, must, func(_ *entry, p *Project) error {
+	return e.change(id, must, func(en *entry, p *Project) error {
 		if p.Archived == on {
 			return errSame
+		}
+		if on && en.begins {
+			return refuse(CodeLeadBusy, "The lead is starting.", "Wait a moment.")
 		}
 		if n := p.openThreads(); on && n == 1 {
 			return refuse(CodeThreadOpen, "One thread is still open.", "Stop it first.")
@@ -582,7 +720,10 @@ func (p *Project) pinNote(n int64, on bool) error {
 // starts and no text goes, and then ends every turn.
 func (e *Engine) stopAll(ctx context.Context, id string) error {
 	var runs []string
-	written := e.change(id, 0, func(_ *entry, p *Project) error {
+	written := e.change(id, 0, func(en *entry, p *Project) error {
+		if p.notStarted() && !en.begins {
+			return errSame // a hold would only keep the first message from starting it
+		}
 		now := e.now()
 		if p.Hold != HoldStopped {
 			p.hold(HoldStopped, "You stopped the project.", now)
@@ -594,6 +735,7 @@ func (e *Engine) stopAll(ctx context.Context, id string) error {
 		for i := range p.Runs {
 			r := &p.Runs[i]
 			switch {
+			case en.begins: // no agent is there yet, and the hold keeps its first text
 			case r.Role == RoleLead && r.Ended == nil:
 				runs = append(runs, r.ID)
 			case r.Role == RoleThread && r.Phase == PhaseStarting:
@@ -789,6 +931,15 @@ func (e *Engine) actLead(ctx context.Context, id, how string) error {
 		return errUnreachable()
 	}
 	defer release()
+	if p.notStarted() { // or it was, before the gate was free
+		if p, err = e.get(id); err != nil {
+			return err
+		}
+		if p.notStarted() {
+			return refuse(CodeNotStarted, "This project has not started.", "Send its first message.")
+		}
+		old = *p.lead()
+	}
 	s := e.agent(&old)
 	state := e.leadState(id, &old, s)
 	switch how {

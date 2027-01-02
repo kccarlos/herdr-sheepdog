@@ -140,6 +140,18 @@ const (
 	// /api/projects routes, and "projects" in /api/state ("Projects"). No
 	// answer lists it before the daemon serves them.
 	FeatureProjects = "projects"
+	// FeatureProjectGoalOptional: POST /api/projects takes no goal, and the
+	// first message to that project becomes it ("Projects"). Always with
+	// FeatureProjects.
+	FeatureProjectGoalOptional = "project-goal-optional"
+	// FeatureProjectNewFolder: POST /api/projects takes new_folder instead of
+	// folder, and GET /api/folders/new says what it would be. Always with
+	// FeatureProjects.
+	FeatureProjectNewFolder = "project-new-folder"
+	// FeatureProjectSuggest: threads the lead suggests and a device starts
+	// ("suggestions" of a project and its route), and where a project stands in
+	// a list ("group"). Always with FeatureProjects.
+	FeatureProjectSuggest = "project-suggest"
 	// FeatureVoiceCall: a call put through to an agent's own voice: the call
 	// message, "call" on an agent of /api/state, POST
 	// /api/agents/{pane_id}/call, POST /api/call/end and voice_calls in

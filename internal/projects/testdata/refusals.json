@@ -54,6 +54,14 @@
     {
       "status": 409,
       "body": {
+        "code": "folder_exists",
+        "error": "There is already something at ~/code/garden.",
+        "fix": "Use that folder, or give the project another name."
+      }
+    },
+    {
+      "status": 409,
+      "body": {
         "code": "factory_running",
         "error": "garden already has a project. Finish it, or give it a new goal in Sheepdog."
       }
@@ -95,6 +103,14 @@
         "code": "lead_busy",
         "error": "The lead is working.",
         "fix": "Stop it, or let it finish first."
+      }
+    },
+    {
+      "status": 409,
+      "body": {
+        "code": "not_started",
+        "error": "This project has not started.",
+        "fix": "Send its first message."
       }
     },
     {
@@ -163,6 +179,14 @@
       "body": {
         "code": "record",
         "error": "Its record could not be read."
+      }
+    },
+    {
+      "status": 409,
+      "body": {
+        "code": "card_old",
+        "error": "This is from an older card.",
+        "fix": "Ask for it again."
       }
     }
   ],
@@ -268,6 +292,12 @@
       "code": "record",
       "why": "The project's record could not be written.",
       "fix": "Tell the user."
+    },
+    {
+      "ok": false,
+      "code": "not_answered",
+      "why": "The user has not answered this card.",
+      "fix": "End your turn. They press Start, or answer on the project's page."
     }
   ]
 }

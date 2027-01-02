@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/workerlog"
 )
@@ -61,13 +62,44 @@ type sentenceCase struct {
 	Sentence     string        `json:"sentence"`
 }
 
+// stateCase is a case of states.json: a project as a list shows it. Sign is the
+// mark beside its line that every client draws for it, before the owner opened
+// a project at rest.
+type stateCase struct {
+	Name string `json:"name"`
+	Sign string `json:"sign"`
+	Head Head   `json:"head"`
+}
+
+// storyCase is a case of cards.json: where the cards and the threads stand in
+// the conversation. Cards has only what places them.
+type storyCase struct {
+	Name   string               `json:"name"`
+	Chat   []workerlog.ChatItem `json:"chat"`
+	Events []Event              `json:"events"`
+	Cards  []storyCard          `json:"cards"`
+	Rows   []struct {
+		Chat   string `json:"chat,omitempty"`
+		Event  int64  `json:"event,omitempty"`
+		Thread string `json:"thread,omitempty"`
+		Card   int64  `json:"card,omitempty"`
+	} `json:"rows"`
+}
+
+type storyCard struct {
+	N      int64     `json:"n"`
+	At     time.Time `json:"at"`
+	Closed time.Time `json:"closed"`
+}
+
 // Guards against a field that is renamed, added or left out in the types or in
 // the samples alone: the Swift and JavaScript clients are tested with these
 // samples only, so they would go on reading what the daemon no longer sends.
 func TestSamplesAreTheTypes(t *testing.T) {
 	var codes refusals
 	samples := map[string]any{
-		"head.json": &Head{}, "head-quota.json": &Head{}, "head-ready.json": &Head{}, "head-opened.json": &Head{}, "view.json": &View{}, "view-stopped.json": &View{},
+		"head.json": &Head{}, "head-quota.json": &Head{}, "head-ready.json": &Head{}, "head-opened.json": &Head{}, "view.json": &View{}, "view-stopped.json": &View{}, "view-not-started.json": &View{},
+		"view-suggested.json": &View{}, "view-suggested-started.json": &View{}, "states.json": &[]stateCase{}, "cards.json": &[]storyCase{},
 		"refusals.json": &codes, "chat.json": &[]chatCase{}, "rows.json": &[]rowsCase{}, "sentences.json": &[]sentenceCase{},
 		"events.json": &[]eventCase{}, "push.json": &map[string]any{}, // internal/push has its test
 	}

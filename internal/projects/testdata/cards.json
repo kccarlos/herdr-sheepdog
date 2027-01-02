@@ -1,0 +1,272 @@
+[
+  {
+    "name": "a card after the lead's last words, and what came later below it",
+    "chat": [
+      {
+        "id": "1~0.0",
+        "line": 0,
+        "kind": "user",
+        "at": "2027-01-02T10:55:00Z",
+        "text": "What is next?"
+      },
+      {
+        "id": "1~900.0",
+        "line": 900,
+        "kind": "assistant",
+        "at": "2027-01-02T10:56:10Z",
+        "text": "Three things are left. I would begin with the first two."
+      }
+    ],
+    "events": [
+      {
+        "n": 8,
+        "at": "2027-01-02T10:56:30Z",
+        "kind": "suggested",
+        "run": "l1",
+        "say": "The lead suggests: Redirect the old addresses; Repair the two dead links; Make the pictures smaller.",
+        "card": 2
+      },
+      {
+        "n": 9,
+        "at": "2027-01-02T10:58:00Z",
+        "kind": "note",
+        "run": "",
+        "say": "You added a note."
+      }
+    ],
+    "cards": [
+      {
+        "n": 2,
+        "at": "2027-01-02T10:56:00Z",
+        "closed": "2027-01-02T10:56:30Z"
+      }
+    ],
+    "rows": [
+      {
+        "chat": "1~0.0"
+      },
+      {
+        "chat": "1~900.0"
+      },
+      {
+        "card": 2
+      },
+      {
+        "event": 9
+      }
+    ]
+  },
+  {
+    "name": "words that went before the card was closed",
+    "chat": [
+      {
+        "id": "1~0.0",
+        "line": 0,
+        "kind": "user",
+        "at": "2027-01-02T10:55:00Z",
+        "text": "What is next?"
+      },
+      {
+        "id": "1~900.0",
+        "line": 900,
+        "kind": "assistant",
+        "at": "2027-01-02T10:56:10Z",
+        "text": "Three things are left. I would begin with the first two."
+      },
+      {
+        "id": "1~1800.0",
+        "line": 1800,
+        "kind": "user",
+        "at": "2027-01-02T10:56:20Z",
+        "text": "Only the first one."
+      },
+      {
+        "id": "1~2700.0",
+        "line": 2700,
+        "kind": "assistant",
+        "at": "2027-01-02T10:56:28Z",
+        "text": "It runs."
+      }
+    ],
+    "events": [
+      {
+        "n": 8,
+        "at": "2027-01-02T10:56:30Z",
+        "kind": "suggested",
+        "run": "l1",
+        "say": "The lead suggests: Redirect the old addresses; Repair the two dead links; Make the pictures smaller.",
+        "card": 2
+      }
+    ],
+    "cards": [
+      {
+        "n": 2,
+        "at": "2027-01-02T10:56:00Z",
+        "closed": "2027-01-02T10:56:30Z"
+      }
+    ],
+    "rows": [
+      {
+        "chat": "1~0.0"
+      },
+      {
+        "chat": "1~900.0"
+      },
+      {
+        "card": 2
+      },
+      {
+        "chat": "1~1800.0"
+      },
+      {
+        "chat": "1~2700.0"
+      }
+    ]
+  },
+  {
+    "name": "threads of the lead are rows, those of a card are not",
+    "chat": [
+      {
+        "id": "1~0.0",
+        "line": 0,
+        "kind": "user",
+        "at": "2027-01-02T10:55:00Z",
+        "text": "What is next?"
+      },
+      {
+        "id": "1~900.0",
+        "line": 900,
+        "kind": "assistant",
+        "at": "2027-01-02T10:56:10Z",
+        "text": "Three things are left. I would begin with the first two."
+      }
+    ],
+    "events": [
+      {
+        "n": 5,
+        "at": "2027-01-02T10:55:30Z",
+        "kind": "started",
+        "run": "t1",
+        "say": "Build the new theme started."
+      },
+      {
+        "n": 6,
+        "at": "2027-01-02T10:55:40Z",
+        "kind": "started",
+        "run": "t2",
+        "say": "Check the links started."
+      },
+      {
+        "n": 8,
+        "at": "2027-01-02T10:56:30Z",
+        "kind": "suggested",
+        "run": "l1",
+        "say": "The lead suggests: Redirect the old addresses; Repair the two dead links; Make the pictures smaller.",
+        "card": 2
+      },
+      {
+        "n": 9,
+        "at": "2027-01-02T10:57:00Z",
+        "kind": "started",
+        "run": "t3",
+        "say": "Redirect the old addresses started.",
+        "suggestion": "s4",
+        "by": "owner"
+      },
+      {
+        "n": 10,
+        "at": "2027-01-02T10:57:00Z",
+        "kind": "started",
+        "run": "t4",
+        "say": "Repair the two dead links started.",
+        "suggestion": "s5",
+        "by": "owner"
+      },
+      {
+        "n": 11,
+        "at": "2027-01-02T10:57:10Z",
+        "kind": "unstarted",
+        "run": "t4",
+        "say": "Repair the two dead links did not start: The terminal did not open.",
+        "suggestion": "s5"
+      }
+    ],
+    "cards": [
+      {
+        "n": 2,
+        "at": "2027-01-02T10:56:00Z",
+        "closed": "2027-01-02T10:56:30Z"
+      }
+    ],
+    "rows": [
+      {
+        "chat": "1~0.0"
+      },
+      {
+        "thread": "t1"
+      },
+      {
+        "thread": "t2"
+      },
+      {
+        "chat": "1~900.0"
+      },
+      {
+        "card": 2
+      }
+    ]
+  },
+  {
+    "name": "a card that is not in the record any more",
+    "chat": [
+      {
+        "id": "1~0.0",
+        "line": 0,
+        "kind": "user",
+        "at": "2027-01-02T10:55:00Z",
+        "text": "What is next?"
+      },
+      {
+        "id": "1~900.0",
+        "line": 900,
+        "kind": "assistant",
+        "at": "2027-01-02T10:56:10Z",
+        "text": "Three things are left. I would begin with the first two."
+      }
+    ],
+    "events": [
+      {
+        "n": 2,
+        "at": "2027-01-02T10:55:10Z",
+        "kind": "suggested",
+        "run": "l1",
+        "say": "The lead suggests: Check the links.",
+        "card": 1
+      },
+      {
+        "n": 3,
+        "at": "2027-01-02T10:55:20Z",
+        "kind": "started",
+        "run": "t1",
+        "say": "Check the links started.",
+        "suggestion": "s1",
+        "by": "owner"
+      }
+    ],
+    "cards": [],
+    "rows": [
+      {
+        "chat": "1~0.0"
+      },
+      {
+        "event": 2
+      },
+      {
+        "thread": "t1"
+      },
+      {
+        "chat": "1~900.0"
+      }
+    ]
+  }
+]

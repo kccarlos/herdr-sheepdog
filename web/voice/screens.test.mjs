@@ -202,6 +202,8 @@ test('a project with a lead is one row for its agents, and stands under Needs yo
   const at = (words) => html.indexOf(words);
   assert.ok(at('Needs you') < at('p2 says') && at('p2 says') < at('Conversation') && at('Conversation') < at('p3 says'), 'a question that has its card here is not said twice on top');
   assert.equal(html.match(/p2 says/g).length, 1);
+  const look = (p) => /class="av[^"]*"|<span class="[^"]*"/.exec(list([p]).split('data-lead="p4"')[1])[0];
+  assert.notEqual(look(head('p4', 'ready', { not_started: true })), look(head('p4', 'ready'))); // nothing is done yet
   assert.match(list([]), /href="\/projects#new"/);
   assert.doesNotMatch(list(undefined), /Projects/); // a computer without them
 });

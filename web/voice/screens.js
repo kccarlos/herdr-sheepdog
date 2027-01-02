@@ -12,6 +12,7 @@ import { limitLook } from './limit.js';
 import { ago, findAgents, nameOf, nobodyAnswers, nowGroups, progress, stateFor, stillRuns, WAITS_SAYS, waitsElsewhere } from './model.js';
 import { SAYS, unreadSays } from './misread.js';
 import { planWords } from './plan.js';
+import { sorted } from '../projects/parts.js';
 
 const PATHS = {
   ask: '<path d="M9 9.2a3 3 0 115 2.2c-1.200 1-2 1.500-2 3M12 18.200v.1"/>',
@@ -119,7 +120,7 @@ const WORK = { needs_you: ['b', 'ask'], working: ['w', 'work'], ready: ['d', 'ch
 /** A project with a lead, which has a page of its own. That page keeps one tab, and a call here goes on. */
 function leadRow(p) {
   const needs = p.line_kind === 'needs_you';
-  return `<a class="row" href="/projects#${esc(encodeURIComponent(p.id))}" target="projects" data-lead="${esc(p.id)}">${avatar(...(WORK[p.line_kind] || ['', 'off']))}<span class="grow"><b class="cut">${esc(p.name)}</b><span class="cut ${needs ? 'warn' : 'mu'}">${esc(lineParts(p).join(''))}</span></span></a>`;
+  return `<a class="row" href="/projects#${esc(encodeURIComponent(p.id))}" target="projects" data-lead="${esc(p.id)}">${avatar(...((!p.not_started && WORK[p.line_kind]) || ['', 'off']))}<span class="grow"><b class="cut">${esc(p.name)}</b><span class="cut ${needs ? 'warn' : 'mu'}">${esc(lineParts(p).join(''))}</span></span></a>`;
 }
 /** What the lead of a project wants to know, for which no card is here. */
 const asksYou = (p) => p.line_kind === 'needs_you' && Boolean(p.open_decision);
@@ -142,7 +143,7 @@ export function keptList(app, on, now) {
 /** The projects with a lead, when this computer has them. */
 function leadList(app) {
   if (!app.projects || (app.demo && !app.projects.length)) return '';
-  return h2('Projects') + app.projects.filter((p) => !asksYou(p)).map(leadRow).join('')
+  return h2('Projects') + sorted(app.projects.filter((p) => !asksYou(p))).map(leadRow).join('')
     + `<a class="row" href="/projects${app.projects.length ? '' : '#new'}" target="projects" data-lead="">${avatar('', 'doc')}<span class="grow"><b class="cut">${app.projects.length ? 'All projects' : 'New project'}</b>${app.projects.length ? '' : '<span class="mu cut">One agent splits the work and brings the results back</span>'}</span></a>`;
 }
 

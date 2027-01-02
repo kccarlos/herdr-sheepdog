@@ -537,6 +537,29 @@ func TestProjectInterruptKeepsTheHeldMessage(t *testing.T) {
 	}
 }
 
+// Guards against an engine that takes the owner's words for taken back while
+// they are being typed, or between the two things that are kept of their end.
+func TestProjectSeesTheHeldMessageGo(t *testing.T) {
+	h := holding(t)
+	h.sup.SetProjects(&fakeEngine{pokes: make(chan string, 100)})
+	h.transition(heldPane, herdr.StateWorking, herdr.StateDone)
+	host := h.sup.ProjectHost()
+	was, _ := host.Agent(heldPane)
+	var saw []projects.AgentNow
+	h.log.on = func(typ string) {
+		if typ == "agent.held" {
+			now, _ := host.Agent(heldPane)
+			saw = append(saw, now)
+		}
+	}
+	if _, err := h.sup.SendHeld(context.Background(), heldPane, was.Held); err != nil {
+		t.Fatal(err)
+	}
+	if len(saw) != 2 || was.HeldGoes || !saw[0].HeldGoes || saw[0].Held != was.Held || saw[1].HeldGoes || saw[1].Held != "" || saw[1].HeldSent != was.Held {
+		t.Errorf("held %+v, then %+v", was, saw)
+	}
+}
+
 // Guards against a key or a close for an agent that the user started in the
 // terminal of a run that is gone.
 func TestProjectLeavesAnotherAgentAlone(t *testing.T) {
