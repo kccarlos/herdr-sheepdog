@@ -38,13 +38,21 @@ struct MainView: View {
                 PhoneRootView()
             }
         }
+            .modifier(CallLayer())
             .modifier(SessionChrome(ui: ui, voiceScreen: voiceScreen, agentsScreen: agentsScreen))
             .onChange(of: model.navigation.focusedAgent, initial: true) { _, target in
                 guard target != nil, split, scenes.isPresenter(sceneID) else { return }
                 ui.detailPath = NavigationPath()
                 ui.detail = .allAgents
             }
-            .onChange(of: model.navigation.windowRequest) { _, request in
+            // The agent is a project's: its page is where it is.
+            .onChange(of: model.focusedProject, initial: true) { _, project in
+                guard let project, scenes.isPresenter(sceneID) else { return }
+                model.navigation.focusedAgent = nil
+                open(.project(project))
+            }
+            // Also one that was there before this window: the app was started by a notification.
+            .onChange(of: model.navigation.windowRequest, initial: true) { _, request in
                 // The window that showed the sheet opens it, once.
                 guard let request, scenes.isPresenter(sceneID) else { return }
                 model.navigation.windowRequest = nil
@@ -95,6 +103,14 @@ struct MainView: View {
             case let .factoryProject(head, computerID):
                 ui.detailPath = NavigationPath()
                 ui.detail = .factoryProject(computerID: computerID, projectID: head.id)
+            case let .project(route):
+                ui.detailPath = NavigationPath()
+                ui.detail = .project(route)
+            case let .next(route):
+                guard let computer = route.computer else { return open(.agent(route.paneID)) }
+                // Another computer's page lies over the detail: no agent stays under it.
+                if !ui.detailPath.isEmpty { ui.detailPath.removeLast() } else if case .agent = ui.detail { ui.detail = .allAgents }
+                open(.remoteAgent(route.paneID, computer: computer))
             }
             return
         }
@@ -107,6 +123,12 @@ struct MainView: View {
             model.navigation.path.append(ShellRoute(cwd: cwd))
         case let .factoryProject(head, computerID):
             model.navigation.path.append(FactoryProjectRoute(head: head, computerID: computerID))
+        case let .project(route):
+            model.navigation.path.append(route)
+        case let .next(route):
+            // Empty in the conversation; on an agent's page, that page is the last.
+            if !model.navigation.path.isEmpty { model.navigation.path.removeLast() }
+            model.navigation.path.append(route)
         }
     }
 }
@@ -128,8 +150,16 @@ struct PhoneRootView: View {
     @State private var questionArea: CGFloat = 0
 
     private var paneState: FlockPaneState {
-        model.flockPaneState(hasAgents: !model.agentsModel.factoryList.isEmpty || !model.endedAgents.isEmpty)
+        model.flockPaneState(hasAgents: !model.agentsModel.factoryList.isEmpty || !model.endedAgents.isEmpty || model.projectsOffered)
     }
+
+    /// Nothing runs at all: the Conversation says how to begin.
+    private var showsNoAgents: Bool {
+        model.projectsList.isEmpty && model.flockPaneState(hasAgents: !model.agentsModel.factoryList.isEmpty || !model.endedAgents.isEmpty) == .empty
+    }
+
+    /// Those of a project stand in the project.
+    private var ownAgents: [Agent] { model.flock.running.filter { $0.project == nil } }
 
     private var menus: SessionMenus { SessionMenus(model: model, ui: ui, scenes: scenes, sceneID: sceneID) }
 
@@ -143,15 +173,15 @@ struct PhoneRootView: View {
 
                 TopBar(
                     pane: Bindable(model.navigation).pane,
-                    waiting: model.waitingEverywhere,
+                    waiting: model.waitingEverywhere + model.projectsList.needsYou.count,
                     menus: menus
                 )
 
                 SessionBanners()
 
-                if model.navigation.pane == .conversation, !model.flock.running.isEmpty || paneState == .empty || !model.blockedElsewhere.isEmpty {
+                if model.navigation.pane == .conversation, !ownAgents.isEmpty || showsNoAgents || !model.blockedElsewhere.isEmpty {
                     // Another computer's chip names it (several computers only).
-                    AgentStrip(agents: model.flock.running, pending: model.agentsModel.pendingAction, computers: model.computerCount,
+                    AgentStrip(agents: ownAgents, pending: model.agentsModel.pendingAction, computers: model.computerCount,
                                elsewhere: model.blockedElsewhere, showElsewhere: { model.navigation.pane = .flock })
                         // Chrome: the chips grow up to the first
                         // accessibility size, then the strip stays one row.
@@ -220,10 +250,12 @@ struct PhoneRootView: View {
             .navigationDestination(for: FactoryProjectRoute.self) {
                 FactoryProjectView(initialHead: $0.head, computerID: $0.computerID)
             }
+            .navigationDestination(for: ProjectRoute.self) { ProjectPageView(route: $0).id($0) }
             .navigationDestination(for: AgentWindowRoute.self) { route in
                 Group {
                     if let agent = model.agent(for: route) {
-                        AgentScreenView(agent: agent, computer: route.computer)
+                        // Another route in the same place (`.next`) is another window, with no state of this one.
+                        AgentScreenView(agent: agent, computer: route.computer).id(route)
                     } else {
                         AgentGoneView()
                     }
@@ -233,6 +265,8 @@ struct PhoneRootView: View {
                 .modifier(WindowZoom(paneID: route.paneID, namespace: motion, reduceMotion: reduceMotion))
             }
         }
+        .modifier(CallPushedRow(pushed: !model.navigation.path.isEmpty))
+        .modifier(CallPlaceSetter(place: .phone))
     }
 
     // MARK: - Bottom: the question, the coach mark, the capsule
@@ -306,6 +340,15 @@ struct ConversationPane: View {
 /// The error banner or the update notice, under the top bar.
 struct SessionBanners: View {
     @EnvironmentObject private var model: SessionViewModel
+
+    /// In a voice call the orb is not there, and the call has Resume.
+    private func shown(_ banner: SessionViewModel.Banner) -> SessionViewModel.Banner {
+        guard model.calls.core.isActive, let hint = banner.hint else { return banner }
+        var out = banner
+        out.hint = VoiceCallWords.bannerHint(hint)
+        return out
+    }
+
     /// The update notice the user put off ("Later"): hidden until the
     /// daemon reports a different one. Settings keeps showing it.
     @AppStorage("update.dismissedNotice") private var dismissedUpdate = ""
@@ -313,7 +356,7 @@ struct SessionBanners: View {
 
     var body: some View {
         if let banner = model.notices.banner {
-            BannerView(banner: banner, retry: { model.bannerAction() }, dismiss: { model.notices.banner = nil })
+            BannerView(banner: shown(banner), retry: { model.bannerAction() }, dismiss: { model.notices.banner = nil })
                 // Chrome stops growing at the largest non-accessibility
                 // size: at AX5 a banner alone filled the screen. The
                 // conversation keeps scaling.
@@ -337,6 +380,8 @@ struct SessionBanners: View {
 struct SessionCapsule: View {
     let menus: SessionMenus
     var showsType = true
+    /// What the keyboard button does elsewhere than over the Conversation.
+    var onType: (() -> Void)?
     @EnvironmentObject private var model: SessionViewModel
     @Environment(SceneUI.self) private var ui
     @Environment(\.sceneID) private var sceneID
@@ -364,7 +409,7 @@ struct SessionCapsule: View {
             statusText: model.voice.showMuteHint ? model.muteCaption : model.statusLine,
             route: model.voice.audioRoute,
             canType: model.isConfigured,
-            showsType: showsType && model.canAsk,
+            showsType: onType != nil || (showsType && model.canAsk),
             computerUnreachable: model.linkModel.presentation.computerUnreachable,
             noVoice: model.showsNoVoice,
             canAddVoice: model.voiceNotChosen,
@@ -379,7 +424,7 @@ struct SessionCapsule: View {
             onResume: { model.resumeAudio() },
             onPress: { model.voice.pressToTalk() },
             onRelease: { model.voice.releaseToTalk() },
-            onType: { withAnimation(Theme.ease(reduceMotion: reduceMotion)) { ui.typing = true } },
+            onType: { withAnimation(Theme.ease(reduceMotion: reduceMotion)) { if let onType { onType() } else { ui.typing = true } } },
             onUseHere: {
                 scenes.claimAudio(for: sceneID)
                 if model.voiceElsewhere { model.connect() }
@@ -674,6 +719,12 @@ struct SessionChrome: ViewModifier {
             NewShellSheet().presentationSizing(.form)
         case .newFactoryProject:
             FactoryNewProjectSheet().presentationSizing(.form)
+        case .newProject:
+            NewProjectSheet().presentationSizing(.form)
+        case .archivedProjects:
+            ArchivedProjectsSheet().presentationSizing(.form)
+        case let .movedAgents(page):
+            MovedAgentsSheet(page: page).presentationSizing(.form)
         case let .plan(id, computerID):
             PlanSheet(planID: id, computerID: computerID).presentationSizing(.page)
         case let .misread(pane, computerID):
@@ -704,6 +755,8 @@ struct SessionChrome: ViewModifier {
             PermissionPrimerView(primer: primer) { model.answerPrimer($0) }
         case .consent:
             AIConsentView(model: model)
+        case let .call(sheet):
+            CallSheetView(sheet: sheet).presentationSizing(.form)
         case .demo:
             // The offline demo: a second view model on a scripted daemon
             // inside the app, over the real one.
@@ -768,6 +821,10 @@ struct SessionChrome: ViewModifier {
                 scenes.request(from: sceneID)
                 presentation.present(.misread(pane, computerID: computer ?? model.currentComputerID))
             })
+            .environment(\.editActions, model.isDemo ? nil : EditActions(load: { try await model.pendingEdit(question: $0) }, terminal: { pane, computer in
+                scenes.request(from: sceneID)
+                model.openTerminal(paneID: pane, computer: computer)
+            }))
             .environment(\.ownWords, model.isDemo ? nil : OwnWordsSender(drafts: model.ownWords) { model.sendOwnWords(question: $0) })
             // Only the window that shows the session's sheets shows it.
             .overlay { if presents { CardLabelOverlay(model: model.cardLabel) { model.openCard($0) } } }

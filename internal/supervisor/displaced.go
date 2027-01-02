@@ -45,6 +45,10 @@ import (
 // p's agent. A plain "yes" is then most likely about the newer question.
 // A blocked or done pane's question stays answerable without its name.
 //
+// And a question that came during a voice call to an agent (call.go), or was not
+// said yet when the call began, is answered by no words until it is told: nobody
+// else's question need be told for that (unsaidLocked).
+//
 // An input that already answered a prompt is refused before this rule is
 // read (railInputLocked): a second send of the same words to a re-shown
 // prompt is refused without asking the user again, since their answer was
@@ -455,7 +459,11 @@ func (s *Supervisor) installedLocked(p state.PendingAction) {
 	if p.Kind != state.PendingAnswerPrompt {
 		return
 	}
+	s.forgetPutAway(p.PaneID) // it needs the user (later.go)
 	s.syncToldLocked()
+	if _, on := s.onHold(); on {
+		s.noteUnsaidLocked(p) // call.go
+	}
 	t := &s.told
 	k := keyOf(p)
 	if e := t.told[k]; e != nil && !e.closedAt.IsZero() {
@@ -1890,6 +1898,9 @@ func (s *Supervisor) partNamedLocked(text, pane string) bool {
 // displacedLocked is the rule: the refusal reason when in may not answer
 // p, "" otherwise. Caller holds s.mu.
 func (s *Supervisor) displacedLocked(p state.PendingAction, in *shepherdInput) string {
+	if s.unsaidLocked(p, in) { // call.go
+		return fmt.Sprintf("%s's question came while the user was on a call, and it had not been told to them when they spoke", s.aliasOf(p.PaneID))
+	}
 	other, after, ok := s.displacedByLocked(p, in)
 	if !ok {
 		return ""
@@ -1976,8 +1987,9 @@ func (s *Supervisor) displacedByLocked(p state.PendingAction, in *shepherdInput)
 // the user why in did not answer p and asks p again; "" when it was said
 // already for this input. Caller holds s.mu.
 func (s *Supervisor) reaskLocked(p state.PendingAction, in *shepherdInput) string {
+	unsaid := s.unsaidLocked(p, in)
 	other, after, ok := s.displacedByLocked(p, in)
-	if !ok {
+	if !ok && !unsaid {
 		return ""
 	}
 	t := &s.told
@@ -1989,6 +2001,9 @@ func (s *Supervisor) reaskLocked(p state.PendingAction, in *shepherdInput) strin
 		t.reasked = map[promptKey]uint64{}
 	}
 	t.reasked[k] = in.seq
+	if unsaid {
+		return unsaidLine(p.SpokenSummary, s.ceoChineseLocked())
+	}
 	if after {
 		return askedAfterLine(s.sayOf(p.PaneID), s.sayOf(other.pane), p.SpokenSummary, s.ceoChineseLocked())
 	}

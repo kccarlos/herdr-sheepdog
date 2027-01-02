@@ -26,7 +26,7 @@ crypto.subtle.sign = (...a) => { const p = sign(...a); signs.add(p); return p; }
 const turns = () => new Promise((resolve) => { let n = 20; const next = () => (n-- ? setImmediate(next) : resolve()); next(); });
 let boots = 0;
 
-async function boot(t, origin, { saved = true, questions = 1, turn = [200, { reply: 'Two agents work.' }], ua = '', stored = {}, hash = '', kept = {}, port, resized, wide = false, touch = 0, refuses = false, standalone, copied, iconOK = true, silent = false } = {}) {
+async function boot(t, origin, { saved = true, questions = 1, turn = [200, { reply: 'Two agents work.' }], ua = '', stored = {}, hash = '', kept = {}, port, resized, wide = false, touch = 0, refuses = false, standalone, copied, iconOK = true, silent = false, named } = {}) {
   const els = {}, calls = [], sent = [], answers = [], waits = [], asks = [], sockets = [], keys = [], net = { refuses, silent }, asked = Array.from({ length: questions }, (_, i) => ({ id: 'fask-' + i, kind: 'answer_prompt', question: 'Release?', options: [{ index: 1, label: 'Allow release' }] }));
   let session = false;
   (els['auth-gate'] = el()).classList.add('hidden');
@@ -68,6 +68,7 @@ async function boot(t, origin, { saved = true, questions = 1, turn = [200, { rep
     if (url === '/api/auth/challenge') return reply(200, { daemon_id: 'D1', nonce: 'n' });
     if (url === '/api/auth/session') return session = true, reply(200, {});
     if (url === '/api/pending/answer') answers.push(JSON.parse(init.body).id);
+    if (url === '/api/pending/answer' && net.answer) return reply(...net.answer);
     if (url === '/api/pending/answer') return session ? reply(200, { ok: true }) : reply(403, { error: 'proof_required: owner asks require a paired device session' });
     return reply(404, {});
   };
@@ -88,6 +89,7 @@ async function boot(t, origin, { saved = true, questions = 1, turn = [200, { rep
     navigator: { userAgent: ua, standalone, clipboard: { writeText: async (s) => { copied.push(s); } }, maxTouchPoints: touch, mediaDevices: { getUserMedia } }, setInterval: (f, ms) => { if (ms === 100) net.tick = f; return 0; }, setTimeout: (f, ms) => (ms > 1000 && !(net.silent && ms === 10_000) ? (net.later ||= []).push([ms, f]) : setImmediate(f)), // no test waits for a clock
     AbortSignal: { timeout(ms) { const c = new AbortController(); c.signal.ms = ms; waits.push(() => c.abort(new DOMException('late', 'TimeoutError'))); return c.signal; } } };
   win.AudioContext = AudioContext;
+  win.name = named;
   win.matchMedia = () => ({ matches: wide });
   win.visualViewport = port;
   if (resized) stand.ResizeObserver = win.ResizeObserver = class { constructor(f) { resized.f = f; } observe() {} };
@@ -195,6 +197,192 @@ test('a tap or a key that comes right after the question changed is not an answe
   page.press('1', { timeStamp: now + 1000 });
   await page.settled();
   assert.equal(page.answers[0], 'fask-1');
+});
+
+test('another change under the same question starts to settle again: no tap and no key meant for the one before answers it', async (t) => {
+  let clock = 1000;
+  t.mock.method(performance, 'now', () => clock);
+  const page = await boot(t, HERE);
+  for (const edit of [{ state: 'reading' }, { state: 'shown', hash: 'a' }, { state: 'shown', hash: 'b' }, { state: 'unknown' }]) {
+    clock += 10_000; // what stood before has long settled
+    page.asked[0] = { ...page.asked[0], edit };
+    page.look();
+    await page.settled();
+    page.press('1', { timeStamp: clock + 699 });
+    page.tap(clock + 699);
+    await page.settled();
+    assert.deepEqual(page.answers, [], JSON.stringify(edit));
+  }
+  page.press('1', { timeStamp: clock + 700 });
+  await page.settled();
+  assert.equal(page.answers[0], 'fask-0');
+});
+
+// Agents a, b and c ask, in this order; the page of a is open.
+async function asking(t, more = {}) {
+  let clock = 1000;
+  t.mock.method(performance, 'now', () => clock);
+  const page = await boot(t, HERE, { questions: 0, hash: '#agent/p-a', ...more });
+  page.net.agents = ['a', 'b', 'c'].map((n) => ({ pane_id: 'p-' + n, alias: n, state: 'blocked' }));
+  page.asked.push(...['a', 'b', 'c'].map((n, i) => ({ id: 'q-' + n, pane_id: 'p-' + n, agent: n, kind: 'answer_prompt', question: 'Go on?', created_at: `2027-01-01T10:0${i}:00Z`, options: [{ index: 1, label: 'Yes' }] })));
+  page.read = async () => { page.look(); await page.settled(); };
+  page.pass = (ms) => { clock += ms; };
+  page.at = () => clock;
+  page.option = (id) => page.els.approvals.on.click({ timeStamp: clock, target: { closest: () => ({ dataset: { pendingId: id, optionIndex: '1' } }) } });
+  page.next = () => page.els['app-main'].on.click({ timeStamp: clock, target: { closest: (x) => (x === 'button' ? { dataset: { next: 'p-b' }, closest: () => null } : null) } });
+  page.given = () => [...new Set(page.answers)];
+  page.answer = async (id) => { page.option(id); await page.until(() => /approval-outcome/.test(card(page))); await page.settled(); page.asked.splice(page.asked.findIndex((q) => q.id === id), 1); await page.read(); };
+  await page.read();
+  page.pass(5000);
+  return page;
+}
+
+test('two quick taps where the last answer stood answer nothing, nor does a key after N', async (t) => {
+  const page = await asking(t);
+  await page.answer('q-a');
+  assert.match(card(page), /You chose Yes.*Next: b.*2 waiting/s);
+  assert.equal(location.hash, '#agent/p-a', 'nothing opens by itself');
+  page.pass(699);
+  page.next(); // the second tap, on the line
+  page.press('n', { timeStamp: page.at() });
+  page.press('1', { timeStamp: page.at() });
+  await page.settled();
+  assert.equal(location.hash, '#agent/p-a');
+  page.pass(1);
+  page.press('n', { timeStamp: page.at(), target: { tagName: 'INPUT' } });
+  assert.equal(location.hash, '#agent/p-a', 'N is a letter in a field');
+  page.press('n', { timeStamp: page.at() });
+  await page.settled();
+  assert.equal(location.hash, '#agent/p-b');
+  assert.match(card(page), /data-pending-id="q-b"/);
+  page.pass(699);
+  page.option('q-b'); // the third, on the card that came there
+  page.press('1', { timeStamp: page.at() });
+  await page.settled();
+  assert.deepEqual(page.given(), ['q-a']);
+  page.pass(1);
+  page.press('1', { timeStamp: page.at() });
+  await page.until(() => /approval-outcome/.test(card(page)));
+  assert.deepEqual(page.given(), ['q-a', 'q-b']);
+});
+
+// The page of a, whose question is about an edit, with the whole change open over it.
+async function wholeChange(t) {
+  const page = await asking(t);
+  const file = { path: 'src/webhook.ts', status: 'modified', state: 'shown', added: 1, deleted: 0 };
+  page.asked[0].edit = { state: 'shown', hash: 'h1', added: 1, deleted: 0, files: [file], head: '', whole: false };
+  page.net.at = { '/api/pending/q-a/edit': { hash: 'h1', files: [{ ...file, diff: '@@ -1 +1,2 @@\n+const a = 1\n' }] } };
+  await page.read();
+  page.pass(5000);
+  page.click({ edit: 'q-a' });
+  await page.settled();
+  assert.equal(page.els['edit-full'].hidden, false);
+  assert.match(page.els['edit-full-body'].innerHTML, /const a = 1/);
+  page.pass(5000);
+  page.yes = () => page.els['edit-full'].on.click({ timeStamp: page.at(), target: { closest: () => ({ dataset: { pendingId: 'q-a', optionIndex: '1' } }) } });
+  return page;
+}
+
+test('an answer under the whole change closes it, and the line with the next agent stands on the page', async (t) => {
+  const page = await wholeChange(t);
+  page.yes();
+  await page.until(() => /approval-outcome/.test(card(page)));
+  await page.settled();
+  assert.equal(page.els['edit-full'].hidden, true);
+  assert.match(card(page), /You chose Yes.*Next: b.*2 waiting/s);
+  assert.equal(location.hash, '#agent/p-a');
+  page.pass(699);
+  page.next();
+  assert.equal(location.hash, '#agent/p-a', 'the answer stood there a moment ago');
+});
+
+test('an answer under the whole change that was not taken names no next agent', async (t) => {
+  for (const [reason, says] of [['edit_changed', /Nothing was sent/], ['edit_reading', /still being read/], [undefined, /already answered or has gone/]]) {
+    const page = await wholeChange(t);
+    page.net.answer = [409, { reason, error: 'The change is still being read.' }];
+    if (reason === 'edit_changed') page.asked[0] = { ...page.asked[0], edit: { ...page.asked[0].edit, hash: 'h2' } };
+    if (!reason) page.asked.shift();
+    page.yes();
+    await page.settled();
+    await page.read();
+    assert.deepEqual(page.given(), ['q-a']);
+    assert.match(card(page), says, reason);
+    assert.doesNotMatch(card(page), /Next:|You chose/, reason);
+    assert.equal(page.els['edit-full'].hidden, reason !== 'edit_reading', reason);
+  }
+});
+
+test('after "Nothing was sent" the whole new change can be opened and answered', async (t) => {
+  const page = await wholeChange(t);
+  page.net.answer = [409, { reason: 'edit_changed', error: 'The change is not the one you saw.' }];
+  page.asked[0] = { ...page.asked[0], edit: { ...page.asked[0].edit, hash: 'h2' } };
+  page.net.at['/api/pending/q-a/edit'] = { ...page.net.at['/api/pending/q-a/edit'], hash: 'h2' };
+  page.yes();
+  await page.settled();
+  await page.read();
+  assert.equal(page.els['edit-full'].hidden, true);
+  page.pass(5000);
+  page.click({ edit: 'q-a' });
+  await page.settled();
+  await page.read();
+  assert.equal(page.els['edit-full'].hidden, false);
+  delete page.net.answer;
+  page.pass(5000);
+  page.yes();
+  await page.until(() => /approval-outcome/.test(card(page)));
+  assert.equal(page.els['edit-full'].hidden, true);
+});
+
+test('when another agent becomes the next one under the finger, the line settles again', async (t) => {
+  const page = await asking(t);
+  await page.answer('q-a');
+  page.pass(5000);
+  page.asked.shift(); // b is answered at its computer
+  page.net.agents[1].last_block = { answered: true };
+  await page.read();
+  assert.match(card(page), /b was answered on another device.*Next: c/s);
+  page.pass(699);
+  page.next();
+  assert.equal(location.hash, '#agent/p-a');
+  page.pass(1);
+  page.next();
+  assert.equal(location.hash, '#agent/p-c');
+});
+
+test('back from the next agent goes to where the first was opened, not through the agents before', async (t) => {
+  const page = await asking(t, { hash: '' });
+  page.click({ agent: 'p-a' });
+  await page.settled();
+  page.pass(5000);
+  await page.answer('q-a');
+  page.pass(5000);
+  page.next();
+  await page.settled();
+  assert.equal(location.hash, '#agent/p-b');
+  history.back();
+  assert.equal(location.hash, '');
+});
+
+test('in the conversation no other card comes by itself after an answer; writing ends the line', async (t) => {
+  const page = await asking(t, { hash: '#chat' });
+  await page.answer('q-a');
+  assert.match(card(page), /Next: b/);
+  page.pass(60_000);
+  await page.read();
+  assert.match(card(page), /Next: b/);
+  assert.doesNotMatch(card(page), /data-option-index/);
+  page.els['text-input'].value = 'h';
+  page.els['text-input'].on.input({});
+  await page.settled();
+  assert.doesNotMatch(card(page), /Next: b|Answered/);
+  assert.match(card(page), /data-pending-id="q-b"/);
+});
+
+test('no line after an answer in the list', async (t) => {
+  const list = await asking(t, { hash: '' });
+  await list.answer('q-a');
+  assert.match(card(list), /You chose Yes/);
+  assert.doesNotMatch(card(list), /Next:/);
 });
 
 test('typed words go to the orchestrator unless the voice is on, and stay when they were not sent', async (t) => {
@@ -1055,6 +1243,65 @@ test("an agent's page says where its code stands, and asks for one look each tim
   page.open();
   await page.settled();
   assert.deepEqual(page.net.looks, ['m:pay', 'm:docs', 'm:pay'].map((pane) => pane + '/code-state'));
+});
+
+test("an agent's own plan is a line on its page that opens the steps, and goes with your next message", async (t) => {
+  const page = await agentPage(t, { plan: { step: 2, total: 3, text: 'Write the tests' } });
+  const at = '/api/agents/m%3Apay/plan', steps = (now) => [{ text: 'Read the code', state: 'done' }, { text: 'Write the <b>tests', state: now }, { text: 'Update the docs', state: 'open' }];
+  page.net.at = { [at]: { state: 'live', steps: steps('now') } };
+  const again = async (change) => { Object.assign(page.net.agents[0], change); page.look(); await page.settled(); };
+  const line = () => !page.els['agent-plan'].hidden && page.els['plan-words'].textContent;
+  const asked = () => (page.net.asked || []).length;
+  await again({});
+  assert.equal(line(), false, 'a computer without the feature');
+  page.state.features = ['agent-plan'];
+  await again({});
+  assert.deepEqual([line(), asked()], ['2 of 3 · Write the tests', 0], 'the steps are read once somebody looks at them');
+  page.els['plan-line'].on.click({});
+  await page.settled();
+  const html = page.els['plan-steps'].innerHTML;
+  assert.deepEqual([page.els['plan-steps'].hidden, asked()], [false, 1]);
+  assert.match(html, /class="done".*Read the code.*class="now" aria-current="step".*Write the &lt;b&gt;tests.*class="open".*Update the docs/s);
+  await again({ plan: { step: 3, total: 3, text: 'Update the docs' } });
+  assert.deepEqual([line(), asked()], ['3 of 3 · Update the docs', 2], 'an open list follows the agent');
+  await again({});
+  assert.equal(asked(), 2, 'nothing changed');
+  page.click({ tab: 'term' });
+  assert.equal(line(), false, 'the terminal keeps its place');
+  page.click({ tab: 'latest' });
+  page.net.at[at] = { state: 'stopped', steps: steps('open') };
+  await again({ plan: undefined, state: 'idle' });
+  assert.equal(line(), 'Stopped at step 2 of 3');
+  await again({ state: 'working' });
+  assert.equal(line(), false, 'your message made the list old');
+  page.net.at[at] = { state: 'none', steps: [] };
+  await again({ state: 'done' });
+  assert.equal(line(), false, 'all done');
+});
+
+test('the steps of a stopped agent are asked for once more when the request is lost, and not for ever', async (t) => {
+  const page = await agentPage(t, { state: 'working' });
+  const at = '/api/agents/m%3Apay/plan', found = { state: 'stopped', steps: [{ text: 'Read the code', state: 'done' }, { text: 'Write the tests', state: 'open' }] };
+  const line = () => !page.els['agent-plan'].hidden && page.els['plan-words'].textContent;
+  const waits = () => (page.net.later || []).filter(([ms]) => ms === 3000);
+  const stop = async (since) => { Object.assign(page.net.agents[0], { state: 'idle', state_since: since }); page.look(); await page.settled(); };
+  const again = async () => { waits().at(-1)[1](); await page.settled(); };
+  page.state.features = ['agent-plan'];
+  page.net.at = { [at]: null }; // no answer
+  await stop('2027-01-01T10:00:00Z');
+  assert.deepEqual([line(), page.net.asked.length, waits().length], [false, 1, 1]);
+  page.net.at[at] = found;
+  await again();
+  assert.deepEqual([line(), page.net.asked.length], ['Stopped at step 2 of 2', 2]);
+  page.net.at[at] = null;
+  await stop('2027-01-01T11:00:00Z');
+  await again();
+  assert.deepEqual([line(), page.net.asked.length, waits().length], [false, 4, 2], 'twice is enough');
+  await stop('2027-01-01T12:00:00Z');
+  page.open('m:docs');
+  await page.settled();
+  await again();
+  assert.equal(page.net.asked.filter((u) => u === at).length, 5, 'nobody looks at it any more');
 });
 
 test("an agent's page links its pull request, and only to an https address", async (t) => {
@@ -2760,4 +3007,202 @@ test('holding is offered only for words to a working agent, by a Sheepdog that c
     page.write('run the tests');
     assert.ok(!page.offered(), JSON.stringify([features, agent]));
   }
+});
+
+test('an address can open the terminal of an agent, as the projects page does', async (t) => {
+  const page = await boot(t, HERE, { questions: 0, hash: '#agent/m%3Apay/term' });
+  page.net.agents = [{ pane_id: 'm:pay', alias: 'payments', state: 'working' }];
+  page.look();
+  await page.settled();
+  assert.deepEqual([page.els['agent-title'].textContent, page.els['agent-keys'].hidden, page.els['agent-files'].hidden], ['payments', false, true]);
+});
+
+test('a tab opened for the projects loses that name here, or the next project would open in it and end the call', async (t) => {
+  await boot(t, HERE, { named: 'projects' });
+  assert.equal(window.name, '');
+});
+
+// A page on a call with the agent in BLOG. frames() is what of five pieces of sound goes out.
+const BLOG = 'w3:p6', CALL = { id: 'c1', pane_id: BLOG, spoken: 'blog', since: '2027-01-02T09:02:00Z', can_interrupt: false };
+async function onCall(t, { agents = [], ...more } = {}) {
+  const page = await inCall(t, more);
+  page.net.agents = [{ pane_id: BLOG, spoken: 'blog', kind: 'agy', call: { can: true } }, ...agents];
+  const voice = page.says;
+  page.ready = (...features) => voice({ type: 'bot-ready', protocol: 1, features });
+  page.call = (state, x) => voice({ type: 'call', call: { ...CALL, state, ...x } });
+  page.frames = () => {
+    let n = 0;
+    const ws = page.sockets.at(-1), was = ws.send;
+    ws.send = (m) => { if (m instanceof ArrayBuffer) n++; else was.call(ws, m); };
+    for (let i = 0; i < 5; i++) page.state.captureNode.port.onmessage({ data: { type: 'frame', data: new ArrayBuffer(2) } });
+    ws.send = was;
+    return n;
+  };
+  page.mutes = () => page.sockets.at(-1).sent.filter((m) => m.type === 'mute').map((m) => m.on);
+  page.vc = (what) => page.els.vc.on.click({ target: { closest: () => ({ dataset: { vc: what } }) } });
+  return page;
+}
+
+// Catches: sound to an agent that hung up while the page was away.
+test('no sound goes out on a connection before the daemon said who listens', async (t) => {
+  const page = await onCall(t);
+  assert.deepEqual(page.ws.sent[0].features, ['voice-call']);
+  assert.equal(page.frames(), 0);
+  page.ready('voice-call');
+  assert.equal(page.frames(), 0);
+  page.call('on');
+  assert.equal(page.frames(), 5);
+  page.ws.onclose({ code: 1006 });
+  await page.settled();
+  const ws = page.sockets.at(-1);
+  assert.notEqual(ws, page.ws);
+  ws.onopen();
+  const says = (m) => ws.onmessage({ data: JSON.stringify(m) });
+  says({ type: 'bot-ready', protocol: 1, features: ['voice-call'] });
+  assert.equal(page.frames(), 0);
+  says({ type: 'call', call: { state: 'desk', can_interrupt: false } });
+  assert.equal(page.frames(), 5);
+  page.net.tick();
+  assert.match(page.els['vc-end-text'].textContent, /because Sheepdog restarted/);
+});
+
+// Catches: a page without the feature on the daemon's side that is never heard.
+// Catches also: a browser that is not paired and is never heard, for the daemon sends it no call.
+test('where no calls are named the page is heard at once, paired or not', async (t) => {
+  for (const saved of [true, false]) {
+    const page = await onCall(t, { saved });
+    page.ready('projects', 'feedback');
+    assert.equal(page.frames(), 5);
+  }
+});
+
+// Catches: the yes to one agent that another one hears; and a mute that the pause took away.
+test("another agent's question in front pauses the call, and the mute is afterwards what it was", async (t) => {
+  for (const muted of [false, true]) {
+    const page = await onCall(t, { agents: [{ pane_id: 'p9', spoken: 'Shop tests', kind: 'claude' }] });
+    page.ready('voice-call');
+    page.call('on');
+    if (muted) page.vc('mute');
+    page.asked.push({ id: 'q9', pane_id: 'p9', agent: 'Shop tests', kind: 'answer_prompt', question: 'Run it?', options: [{ index: 1, label: 'Yes' }] });
+    page.look();
+    await page.settled();
+    assert.equal(page.frames(), muted ? 0 : 5, 'a question that only waits');
+    page.net.tick();
+    page.vc('news');
+    assert.equal(page.frames(), 0);
+    assert.match(page.els['vc-state'].textContent, /^Paused\./);
+    assert.match(page.els.approvals.innerHTML, /blog can’t hear you now/);
+    page.vc('mute'); // the button is away; the headset's is not
+    page.vc('close');
+    page.net.tick();
+    assert.equal(page.frames(), muted ? 0 : 5);
+    assert.match(page.els['vc-state'].textContent, muted ? /^Muted\./ : /^Listening/);
+    assert.deepEqual(page.mutes(), muted ? [true] : [true, false]);
+  }
+});
+
+test('Back is at once: nothing goes out until the front desk is back, and the call is ended by its id', async (t) => {
+  const page = await onCall(t), posts = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init) => { if (url === '/api/call/end') { posts.push(JSON.parse(init.body).id); return { ok: true, status: 200, json: async () => ({ ok: true }) }; } return real(url, init); };
+  page.ready('voice-call');
+  page.call('on');
+  page.vc('back');
+  assert.equal(page.els.vc.hidden, true);
+  assert.equal(page.frames(), 0);
+  await page.settled();
+  assert.deepEqual(posts, ['c1']);
+  page.call('desk', { reason: 'back' });
+  assert.equal(page.frames(), 5);
+  assert.equal(page.els['vc-end'].hidden, true);
+  globalThis.fetch = real;
+});
+
+// Catches: a project's decision that no call shows, or that is answered with the microphone open; and a page that the next project would take the place of.
+test("a project's decision is opened over the call, pauses it, and is answered there", async (t) => {
+  const page = await onCall(t), project = { id: 'p3k9', name: 'Garden site', line: 'The lead needs you', line_kind: 'needs_you', question_ids: [], open_decision: { n: 1, at: '2027-01-02T10:07:00Z', text: 'Keep the blog?', options: ['Keep', 'Drop'] } };
+  const posts = [], real = globalThis.fetch;
+  globalThis.fetch = async (url, init) => { if (/decisions/.test(url)) { posts.push([url, JSON.parse(init.body)]); return { ok: true, status: 200, json: async () => ({}) }; } return real(url, init); };
+  page.ready('voice-call');
+  page.call('on');
+  assert.equal(window.name, 'sheepdog-call');
+  page.net.app = { projects: [project] };
+  page.look();
+  await page.settled();
+  page.net.tick();
+  assert.deepEqual([page.els['vc-news-name'].textContent, page.els['vc-news-rest'].textContent, page.frames()], ['Garden site', 'needs you', 5]);
+  page.vc('news');
+  assert.equal(page.frames(), 0);
+  assert.match(page.els.approvals.innerHTML, /Keep the blog\?[^]*Tap to answer\. blog can’t hear you now\.[^]*href="\/projects#p3k9" target="projects"/);
+  page.els.approvals.on.click({ timeStamp: 1e9, target: { closest: () => ({ dataset: { pendingId: 'decision:p3k9/1', optionIndex: '2' } }) } });
+  await page.settled();
+  page.net.tick();
+  assert.deepEqual(posts, [['/api/projects/p3k9/decisions/1', { option: 1 }]]);
+  assert.equal(page.frames(), 5);
+  page.call('desk', { reason: 'hung_up', text: 'The blog agent hung up.' });
+  assert.equal(window.name, '');
+  globalThis.fetch = real;
+});
+
+// Catches: "Back to Sheepdog" while the agent still speaks, for the request to end the call got lost.
+test('a call that could not be ended is not called over: it is ended again, and then shown again', async (t) => {
+  const page = await onCall(t), real = globalThis.fetch, posts = [];
+  let works = false;
+  globalThis.fetch = async (url, init) => { if (url !== '/api/call/end') return real(url, init); posts.push(JSON.parse(init.body).id); return works ? { ok: true, status: 200, json: async () => ({ ok: true }) } : { ok: false, status: 502, json: async () => ({ error: 'No.' }) }; };
+  const again = () => { const ws = page.sockets.at(-1); ws.onopen(); const says = (m) => ws.onmessage({ data: JSON.stringify(m) }); says({ type: 'bot-ready', protocol: 1, features: ['voice-call'] }); says({ type: 'call', call: { ...CALL, state: 'on' } }); return says; };
+  page.ready('voice-call');
+  page.call('on');
+  page.vc('back');
+  assert.doesNotMatch(page.els.news.textContent, /Back to Sheepdog/);
+  page.net.tick();
+  assert.equal(page.els['call-title'].textContent, 'Ending the call');
+  await page.settled();
+  assert.equal(page.sockets.length, 2, 'the state is read again');
+  let says = again();
+  assert.equal(page.frames(), 0);
+  await page.settled();
+  assert.deepEqual(posts, ['c1', 'c1']);
+  page.sockets.at(-1).onopen();
+  page.net.tick();
+  assert.equal(page.els['call-title'].textContent, 'Ending the call', 'not that Sheepdog listens');
+  says = again(); // it failed twice: the call has its button again
+  assert.deepEqual([page.els.vc.hidden, page.sockets.length], [false, 3]);
+  works = true;
+  page.vc('back');
+  await page.settled();
+  says({ type: 'call', call: { ...CALL, state: 'desk', reason: 'back' } });
+  assert.match(page.els.news.textContent, /Back to Sheepdog\. Listening\./);
+  assert.equal(page.frames(), 5);
+  globalThis.fetch = real;
+});
+
+// Catches: a microphone that pauses, or an agent that asks, with nothing on the screen that says so.
+test('Settings on a phone has the line about the others, and the question of the called agent', async (t) => {
+  const page = await onCall(t, { agents: [{ pane_id: 'p9', spoken: 'Shop tests', kind: 'claude' }] });
+  page.click({ go: 'settings' });
+  assert.equal(page.els['app-main'].dataset.v, 'settings');
+  page.ready('voice-call');
+  page.call('on');
+  page.asked.push({ id: 'q1', kind: 'answer_prompt', pane_id: BLOG, agent: 'blog', question: 'Run it?', options: [{ index: 1, label: 'Yes' }] }, { id: 'q9', kind: 'answer_prompt', pane_id: 'p9', agent: 'Shop tests', question: 'Go on?', options: [{ index: 1, label: 'Yes' }] });
+  page.look();
+  await page.settled();
+  page.net.tick();
+  assert.match(page.els.approvals.innerHTML, /Run it\?/);
+  assert.deepEqual([page.els['vc-news'].hidden, page.els['vc-news-name'].textContent], [false, 'Shop tests']);
+});
+
+test('an account problem is shown in a call, and not read aloud over the agent', async (t) => {
+  const page = await onCall(t), spoken = [];
+  window.speechSynthesis = { speak: (u) => spoken.push(u.text) };
+  globalThis.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+  page.ready('voice-call');
+  page.call('on');
+  const problem = { type: 'error', role: 'voice', provider: 'gemini', problem: 'quota', message: 'No quota is left.' };
+  page.says(problem);
+  assert.deepEqual(spoken, []);
+  assert.match(page.els.error.textContent + page.els.error.innerHTML, /No quota/);
+  page.call('desk', { reason: 'hung_up', text: 'x' });
+  page.says(problem);
+  assert.deepEqual(spoken, ['No quota is left.']);
+  delete globalThis.SpeechSynthesisUtterance;
 });

@@ -42,6 +42,26 @@ func UnsentInput(screen string) (typed, line bool) {
 	return ok && reg.holdsText(), ok
 }
 
+// agyMarker is the input line of agy, always in a box; reAgyHint the words agy
+// itself puts there.
+var (
+	agyMarker = regexp.MustCompile(`^>(?:[\s\p{Zs}]|$)`)
+	reAgyHint = regexp.MustCompile(`^> .*\(shift\+tab to cycle\)\s*$`)
+)
+
+// UnsentInput is the function UnsentInput for one kind of agent. agy's input line
+// is only known to this one: its mark is also that of a quote.
+func (k Screens) UnsentInput(screen string) (typed, line bool) {
+	if k != "agy" {
+		return UnsentInput(screen)
+	}
+	reg, ok := inputRegionOf(screen, agyMarker)
+	if !ok || !reg.boxed {
+		return false, false
+	}
+	return reg.holdsText() && !reAgyHint.MatchString(plainCells(reg.lines[reg.row])), true
+}
+
 func (reg inputRegion) holdsText() bool {
 	for j := reg.row; j < reg.end; j++ {
 		l := reg.lines[j]
@@ -68,7 +88,9 @@ func plainCells(l []screenCell) string {
 	return b.String()
 }
 
-func findInputRegion(screen string) (inputRegion, bool) {
+func findInputRegion(screen string) (inputRegion, bool) { return inputRegionOf(screen, inputMarker) }
+
+func inputRegionOf(screen string, marker *regexp.Regexp) (inputRegion, bool) {
 	var lines [][]screenCell
 	var line []screenCell
 	var styledLines []bool
@@ -151,7 +173,7 @@ func findInputRegion(screen string) (inputRegion, bool) {
 	}
 	for i := end - 1; i >= start; i-- {
 		s := plainCells(lines[i])
-		loc := inputMarker.FindStringIndex(s)
+		loc := marker.FindStringIndex(s)
 		if loc == nil {
 			continue
 		}

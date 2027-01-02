@@ -81,14 +81,14 @@ describe("health", () => {
     const r = await SELF.fetch("https://relay.test/v1/health");
     expect(r.status).toBe(200);
     const j = (await r.json()) as { ok: boolean; version: string };
-    expect(j.version).toBe("1.2.0");
+    expect(j.version).toBe("1.3.0");
     // The test bindings carry no APNS_KEY, so the relay is not fully configured.
     expect(j.ok).toBe(false);
   });
 
   it("is ok with every secret set", async () => {
     const r = await handle(new Request("https://relay.test/v1/health"), fullEnv(), deps(fakeAPNs().fetch));
-    expect(await r.json()).toEqual({ ok: true, version: "1.2.0" });
+    expect(await r.json()).toEqual({ ok: true, version: "1.3.0" });
   });
 
   it("404s an unknown path and 405s a GET register", async () => {
@@ -231,6 +231,72 @@ describe("send", () => {
     const e = fullEnv();
     const tok = await register(e);
     const r = await handle(post("/v1/send", { relay_token: tok, payload }), fullEnv({ APNS_KEY: undefined }), deps(fakeAPNs().fetch));
+    expect(r.status).toBe(503);
+  });
+});
+
+describe("background", () => {
+  const sealed = { ciphertext: payload.ciphertext, nonce: payload.nonce };
+
+  it("wakes the app without an alert, a sound or anything readable", async () => {
+    const e = fullEnv();
+    const tok = await register(e);
+    const apns = fakeAPNs();
+    // A kind and a priority of the caller change nothing and go no further.
+    const r = await handle(post("/v1/background", { relay_token: tok, payload: { ...sealed, kind: "settled" }, priority: 10 }), e, deps(apns.fetch));
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ ok: true });
+    expect(apns.calls).toHaveLength(1);
+    const c = apns.calls[0];
+    expect(c.url).toBe(`https://api.push.apple.com/3/device/${DEVICE}`);
+    expect(c.headers["apns-topic"]).toBe(TOPIC);
+    expect(c.headers["apns-push-type"]).toBe("background");
+    expect(c.headers["apns-priority"]).toBe("5");
+    expect(c.headers["apns-collapse-id"]).toBeUndefined();
+    expect(c.body).toEqual({ aps: { "content-available": 1 }, e2e: { c: sealed.ciphertext, n: sealed.nonce } });
+  });
+
+  it("refuses a bad token with 401 and never calls APNs", async () => {
+    const other = await sealToken("another-secret", { v: 1, device_token: DEVICE, environment: "production", issued_at: 1 });
+    const apns = fakeAPNs();
+    const r = await handle(post("/v1/background", { relay_token: other, payload: sealed }), fullEnv(), deps(apns.fetch));
+    expect(r.status).toBe(401);
+    expect(apns.calls).toHaveLength(0);
+  });
+
+  it("counts against the same limit as an alert", async () => {
+    const keys: string[] = [];
+    const e = fullEnv({ SEND_LIMITER: { limit: async ({ key }) => (keys.push(key), { success: keys.length < 2 }) } });
+    const tok = await register(e);
+    const apns = fakeAPNs();
+    expect((await handle(post("/v1/send", { relay_token: tok, payload }), e, deps(apns.fetch))).status).toBe(200);
+    expect((await handle(post("/v1/background", { relay_token: tok, payload: sealed }), e, deps(apns.fetch))).status).toBe(429);
+    expect(keys[0]).toBe(keys[1]);
+    expect(apns.calls).toHaveLength(1);
+  });
+
+  it("maps a gone device to 410", async () => {
+    const e = fullEnv();
+    const tok = await register(e);
+    const r = await handle(post("/v1/background", { relay_token: tok, payload: sealed }), e, deps(fakeAPNs({ status: 410, reason: "Unregistered" }).fetch));
+    expect(r.status).toBe(410);
+  });
+
+  it.each([
+    ["no relay_token", { payload: sealed }, 400],
+    ["no payload", { relay_token: "x" }, 400],
+    ["bad ciphertext", { relay_token: "x", payload: { ...sealed, ciphertext: "***" } }, 400],
+    ["huge ciphertext", { relay_token: "x", payload: { ...sealed, ciphertext: "A".repeat(4000) } }, 400],
+    ["short nonce", { relay_token: "x", payload: { ...sealed, nonce: btoa("short") } }, 400],
+    ["an oversized body", { relay_token: "x", payload: sealed, pad: "x".repeat(MAX_SEND_BYTES) }, 413],
+  ])("rejects %s", async (_name, body, want) => {
+    const r = await handle(post("/v1/background", body), fullEnv(), deps(fakeAPNs().fetch));
+    expect(r.status).toBe(want);
+  });
+
+  it("405s a GET and 503s while a secret is missing", async () => {
+    expect((await handle(new Request("https://relay.test/v1/background"), fullEnv(), deps(fakeAPNs().fetch))).status).toBe(405);
+    const r = await handle(post("/v1/background", { relay_token: "x", payload: sealed }), fullEnv({ APNS_KEY: undefined }), deps(fakeAPNs().fetch));
     expect(r.status).toBe(503);
   });
 });

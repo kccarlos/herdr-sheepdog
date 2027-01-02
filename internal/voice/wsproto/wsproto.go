@@ -137,12 +137,29 @@ const (
 	// /api/projects routes, and "projects" in /api/state ("Projects"). No
 	// answer lists it before the daemon serves them.
 	FeatureProjects = "projects"
+	// FeatureVoiceCall: a call put through to an agent's own voice: the call
+	// message, "call" on an agent of /api/state, POST
+	// /api/agents/{pane_id}/call, POST /api/call/end and voice_calls in
+	// /api/settings ("Voice calls"). A client that knows calls lists it in
+	// its client-ready. No daemon lists it before it serves them.
+	FeatureVoiceCall = "voice-call"
+	// FeaturePendingEdit: the change a question is about: edit on a question of
+	// /api/state, GET /api/pending/{id}/edit, and edit_hash and edit_seen on
+	// POST /api/pending/answer ("The edit").
+	FeaturePendingEdit = "pending-edit"
+	// FeatureAgentLater: POST /api/agents/{pane_id}/put-away and /later, and
+	// put_away, later and back_from_later in an agent's attention ("Later and
+	// Put away").
+	FeatureAgentLater = "agent-later"
+	// FeatureAgentPlan: plan on an agent of /api/state and GET
+	// /api/agents/{pane_id}/plan ("An agent's plan").
+	FeatureAgentPlan = "agent-plan"
 )
 
 // Message types. Client→server: client-ready, mute, silence, speaking,
 // playback, drain, cancel, text, ping, screen-subscribe, screen-unsubscribe,
 // visibility. Server→client: bot-ready, flush, status, transcript, error,
-// pong, screen, screen-error, card, voice-command.
+// pong, screen, screen-error, card, voice-command, call.
 const (
 	TypeClientReady = "client-ready"
 	TypeBotReady    = "bot-ready"
@@ -169,6 +186,8 @@ const (
 	TypeCard       = "card"
 
 	TypeVoiceCommand = "voice-command"
+
+	TypeCall = "call"
 )
 
 // Actions of a voice-command message (dev/reference/ws-contract.md "Voice
@@ -277,6 +296,35 @@ const (
 	CardKindApproval = "approval"
 )
 
+// Call is the one voice call on a call message ("Voice calls"). The desk
+// before any call is State alone. Since is UTC in whole seconds: when the
+// ringing began, when the agent answered (waiting does not change it), and
+// at the desk when the call ended.
+type Call struct {
+	ID     string    `json:"id,omitempty"`
+	PaneID string    `json:"pane_id,omitempty"`
+	Spoken string    `json:"spoken,omitempty"`
+	State  string    `json:"state"`
+	Since  time.Time `json:"since,omitzero"`
+	// CanInterrupt: the agent listens while it speaks.
+	CanInterrupt bool `json:"can_interrupt"`
+	// Reason is why a call ended (voicecall.Reason…), and Text the sentence
+	// to show as it is, absent when there is nothing to say.
+	Reason string `json:"reason,omitempty"`
+	Text   string `json:"text,omitempty"`
+}
+
+// States of a Call.
+const (
+	CallDesk    = "desk"    // the front desk has the voice
+	CallRinging = "ringing" // the agent is being reached
+	CallOn      = "on"      // the person talks with the agent
+	CallWaiting = "waiting" // on, and the client is away
+	// CallAgree is no state of a call: the person asked by voice, and must
+	// agree on the screen first.
+	CallAgree = "agree"
+)
+
 // Message is the union of all control messages. Type selects which of the
 // optional fields are meaningful; unused fields are omitted on the wire.
 type Message struct {
@@ -285,7 +333,8 @@ type Message struct {
 	// client-ready and bot-ready (dev/reference/ws-contract.md "Protocol version
 	// and handshake"): the protocol the client speaks / the daemon will
 	// speak on this connection, who is talking, and the daemon's
-	// optional features. MinProtocol (bot-ready) is the oldest client
+	// optional features (on client-ready, the ones the client knows and the
+	// daemon must be told of: FeatureVoiceCall). MinProtocol (bot-ready) is the oldest client
 	// protocol the daemon serves.
 	Protocol    *int        `json:"protocol,omitempty"`
 	MinProtocol *int        `json:"min_protocol,omitempty"`
@@ -390,6 +439,9 @@ type Message struct {
 	// voice-command (server→client): Action is ActionStop, ActionPTT (On
 	// says whether to talk) or ActionMute (On says whether to mute).
 	Action string `json:"action,omitempty"`
+
+	// call (server→client)
+	Call *Call `json:"call,omitempty"`
 }
 
 // ClientReady builds the client→server handshake message, the first text
@@ -525,6 +577,36 @@ func Visibility(visible, voiceScreen bool) Message {
 // CardFrame builds a server→client card message.
 func CardFrame(c Card) Message { return Message{Type: TypeCard, Card: &c} }
 
+// CallFrame builds a server→client call message.
+func CallFrame(c Call) Message { return Message{Type: TypeCall, Call: &c} }
+
+// validate checks that the fields the state requires are present.
+func (c *Call) validate() error {
+	if c == nil {
+		return fmt.Errorf("wsproto: call: missing \"call\"")
+	}
+	switch c.State {
+	case CallDesk:
+		if c.ID == "" { // no call before
+			return nil
+		}
+		if c.Reason == "" {
+			return fmt.Errorf("wsproto: call: an ended call without \"reason\"")
+		}
+	case CallRinging, CallOn, CallWaiting:
+		if c.ID == "" {
+			return fmt.Errorf("wsproto: call: %s: missing \"id\"", c.State)
+		}
+	case CallAgree:
+	default:
+		return fmt.Errorf("wsproto: call: bad state %q", c.State)
+	}
+	if c.PaneID == "" || c.Spoken == "" || c.Since.IsZero() {
+		return fmt.Errorf("wsproto: call: %s: missing \"pane_id\", \"spoken\" or \"since\"", c.State)
+	}
+	return nil
+}
+
 // Parse decodes one text frame and validates the fields the type requires.
 func Parse(data []byte) (Message, error) {
 	var m Message
@@ -635,6 +717,8 @@ func (m Message) Validate() error {
 		default:
 			return fmt.Errorf("wsproto: voice-command: bad action %q", m.Action)
 		}
+	case TypeCall:
+		return m.Call.validate()
 	case TypeCancel, TypePing, TypeFlush, TypePong, TypeScreenUnsubscribe:
 	case "":
 		return fmt.Errorf("wsproto: missing \"type\"")

@@ -60,7 +60,9 @@ binary version.
   ```
 
   `protocol` is required; `client` (`name`, `version`, `platform`) is
-  for the log and should always be sent.
+  for the log and should always be sent. `features` lists what the client knows and
+  the daemon must be told of: today only `voice-call` (*Voice calls*). Without it the field
+  is left out.
 - **`bot-ready`.** The daemon answers with the protocol it will speak on
   this connection (its own: a newer client steps down to it, or closes if
   it cannot), the oldest it serves, its binary version and its
@@ -102,7 +104,11 @@ binary version.
   | `folders` | the folder picker, `GET /api/folders` (*Folders*) | always |
   | `folders.create` | New folder here, `POST /api/folders` (*Folders*) | with `folders` |
   | `plans` | the plans assistants proposed, `/api/plans` (*Plans*) | when `plans.json` can be read (always, in practice) |
-  | `projects` | one conversation with a lead and its threads, `/api/projects` (*Projects*) | not yet: no daemon serves it |
+  | `projects` | one conversation with a lead and its threads, `/api/projects` (*Projects*) | when the records of projects can be read (always, in practice) |
+  | `voice-call` | a call put through to an agent's own voice: the `call` message, `call` on an agent of `/api/state`, `POST /api/agents/{pane_id}/call`, `POST /api/call/end`, `voice_calls` in the settings (*Voice calls*) | with a voice and real agents (not with `--voice=off` or `--herdr=mock`) |
+  | `pending-edit` | the change a question is about: `edit` on a question, `GET /api/pending/{id}/edit`, `edit_hash` and `edit_seen` on an answer (*The edit*) | with `screen` |
+  | `agent-later` | `POST /api/agents/{pane_id}/put-away` and `/later`; `put_away`, `later` and `back_from_later` in an `attention` (*Later and Put away*) | with `attention` |
+  | `agent-plan` | `plan` on an agent of `/api/state`, `GET /api/agents/{pane_id}/plan` (*An agent's plan*) | with `screen` |
 
   A new optional part of the contract is a new feature, not a new
   protocol: a client uses it only when `bot-ready` lists it, and a
@@ -209,6 +215,7 @@ Examples (`client-ready` is under *Protocol version and handshake*):
 | `{"type":"screen-error","pane_id":"…","message":"…","ended":true?}`      | The subscribed window could not be read; `ended` means the subscription is over.                                 |
 | `{"type":"card","card":{…}}`                                             | The orchestrator put something on the user's screen (*Cards*). Only sent to a client that reported itself visible (`voice_screen` or not). |
 | `{"type":"voice-command","action":"stop"\|"ptt"\|"mute","on":bool?}`      | Another client of the daemon controls this one's voice (*Voice commands over HTTP*). Requires the `voice-command` feature; a client that does not know the type ignores it. |
+| `{"type":"call","call":{…}}`                                             | The one voice call changed (*Voice calls*). Only sent to a client that listed `voice-call` in its `client-ready`. |
 
 Examples (`bot-ready` is under *Protocol version and handshake*):
 
@@ -740,7 +747,7 @@ other caller with `403 {"error":"loopback_only"}` (`web.loopback_only
   `GET /api/context/*`, `/testdata/*`;
 - factory CLI control: `GET /api/factory/status`,
   `POST /api/factory/{start,stop,setting,report}`;
-- projects: `POST /api/projects/report` (*Projects*, not served yet);
+- projects: `POST /api/projects/report` (*Projects*);
 - the setup page (`/setup`, `/api/setup/*`), the device list's changes and
   `POST /mcp` (the local way in for assistants), which also want a change
   from their own origin as JSON (*Auth*).
@@ -1236,6 +1243,8 @@ answer a question by tap. All three need a paired device under "Auth".
   `pending.created` event) carries `agent`, `summary`, `question`,
   `command` and `options: [{index, label, keys, default, description?,
   recommended?, title?}]`. `label` is the option as the screen shows it;
+  `summary` names a command by its first words and then ends in "…" (the whole one is
+  `command`); `spoken_summary`, for the voice, does not show the cut.
   `description` is the text the prompt draws under it (Claude Code's
   AskUserQuestion), never part of `label`; `recommended` is true when the
   label ends in the agent's recommendation marker ("(Recommended)",
@@ -1247,7 +1256,10 @@ answer a question by tap. All three need a paired device under "Auth".
   its answer buttons. A question leaves the list when it is answered,
   its agent leaves blocked or closes, or its prompt is gone from the
   screen (checked on every reconcile tick; a different prompt replaces
-  it quietly).
+  it quietly). Factory asks stand after the agents' questions. A client
+  shows all of them, also of several daemons, in one order by
+  `created_at`, oldest first: cards, "1 of 3" and the next one after an
+  answer.
   `POST /api/pending/answer {"id": "<pending id>", "option": <index>}`
   answers any of them; for one the voice is not on, the daemon reads the
   agent's screen first and refuses (`409`) when the prompt changed, and
@@ -1318,6 +1330,79 @@ answer a question by tap. All three need a paired device under "Auth".
   transition; the terminal remains a shell and still appears in its
   space's `shells`. If a later agent starts in that same terminal, it gets
   a fresh state-table row and kind.
+
+## The edit
+
+Feature `pending-edit`. The change that a question of an agent is about. Each
+item of `questions`, and `pending_action`, has an `edit` when its question is
+about one:
+
+```text
+"edit": {"state": "shown", "hash": "b3…", "added": 80, "deleted": 27,
+  "files": [{"path": "src/webhook.ts", "status": "modified", "state": "shown",
+             "masked": false, "added": 41, "deleted": 23},
+            {"path": ".env", "status": "modified", "state": "sensitive",
+             "masked": false, "added": 1, "deleted": 0}],
+  "head": "@@ -12,4 +12,13 @@\n-export …", "head_lines": 13, "whole": false,
+  "source": "transcript"}
+```
+
+- `state` is `reading` (1 s at most, when the question comes), `shown`, `partly`
+  (a file is not shown, something is masked, or a changed line or the path has a
+  character that cannot be seen or turns text round: it is drawn by its number, as
+  `<U+202E>`) or `unknown`.
+- `hash` names the change: an HMAC with a secret of the daemon over the waiting
+  call, its input unmasked. It is absent for `reading` and `unknown`.
+- A file's `state` is `shown`, `sensitive` (it may hold secrets) or `binary`;
+  `status` is as in [Changes](#changes).
+- `head` is there for one file with state `shown`: its first 24 lines at most, whole
+  lines, 4 KB, as a unified diff. `head_lines` counts the changed lines in it,
+  `whole` says that it is all of the change. `source` is `transcript` or
+  `screen`, for the log.
+
+**`GET /api/pending/{id}/edit`** → `{"hash", "files": [{"path", "status",
+"state", "masked", "added", "deleted", "diff", "truncated"}]}`, with a `diff`
+only for a file that is `shown`. `404` when the question is gone. Device access,
+as for [Changes](#changes).
+
+**`POST /api/pending/answer`** takes `"edit_hash": "b3…"`, the change that was
+shown, or `"edit_seen": "unknown"`; a client that knows the feature always sends
+one of them for an edit. `409 {"error": "The change is not the one you saw.",
+"reason": "edit_changed"}` when the call is another one, cannot be read at that
+moment, or is known although `unknown` was sent; `409` with reason
+`edit_reading` while it is read. Neither sends a key. Without both fields the id
+decides: another known change is another question, with an id of its own.
+
+**Another change is another question.** Two edits of one file are asked for in the
+same words. A change that took the place of a known one, and one that the agent
+wrote after the question was seen, gets a new id, a `pending.created` of its own
+and a notification in the place of the old one; the old id answers nothing. So
+does a change that was known and cannot be told any more (its text left the file,
+or the calls that wait do not fit the screen): it may be another one, and is
+`unknown`. The first change that is read while the state is `reading` keeps the id.
+Of two that are both `unknown` the second has an id of its own as soon as a call that
+the first one may be waits no more; where no calls are known (agy, Codex) it keeps the
+id, as any question in the same words does.
+
+**Where it comes from.** Claude Code's own record (`transcript`): the one waiting
+`Edit` or `Write` that alone fits the lines on its screen; none or several is
+`unknown`. Its box on the screen (`screen`), from rule to rule, where there is no
+record to read, as for an agent on another computer. The edits of agy and Codex
+are `unknown`. The file has to lie in the agent's folder;
+one of Claude Code's own worktrees (`.claude/worktrees/<name>`) counts as such.
+
+**`reading` and `partly`** are approved by a tap only: no words count, and the
+notification has no buttons. `unknown` hides nothing that the daemon knows of, and is
+answered as any question: by a tap, by words and by the notification's buttons. What a
+button or a yes was for still has to be the change that waits (above).
+
+The event log has counts, state and source, never lines or paths; `pending.created`
+has `"edit": {"state", "added", "deleted", "files", "source"}`, with `files` as a
+number, and `pending.edit` says that an edit was read. A client takes the change
+itself from `/api/state`. `state.json` keeps the name of the change, or of the
+calls that one which cannot be shown may be, not the change:
+after a restart it is read again, and the question keeps its id only when the same
+change is found. The secret is in `edit.key` in the data folder.
 
 ## Agent window: screen and input
 
@@ -2056,6 +2141,77 @@ then clears only from another client) and never mutes. `/ws` protocol stays
 herdr-core) has an `attention` computed from its state alone and answers
 seen and pin with `404`.
 
+### Later and Put away
+
+Feature `agent-later`, in the `attention` of an agent:
+
+```text
+"put_away": true,
+"later": {"pending_id": "…", "until": "2027-01-02T08:00:00+01:00"},
+"back_from_later": true
+```
+
+Each is absent when it is not so; `later` always has an `until`. `attention_counts.needs_you`
+leaves out what was put off, and `later` and `put_away` count beside it.
+
+| Route | Body |
+|---|---|
+| `POST /api/agents/{pane_id}/put-away` | `{"on": true, "turn": 12}` |
+| `POST /api/agents/{pane_id}/later` | `{"pending_id": "…", "until": "…"}` or `{"pending_id": "…", "off": true}` |
+
+Both answer `{"ok": true, "attention": {…}, "undo": {…}}`, where `undo` is the
+body that puts back what was there. `409` when the turn or the question is no
+longer the one on the screen; `400` without a time, and for one in the past or
+more than 7 days away; `404` for no such agent. A change goes out as
+`agent.attention`, with the same three fields. Neither route answers, stops or
+closes anything.
+
+- **Later** is for an agent with an open question (`pending_id`), whatever its
+  `group` (agy is `done` at its approval prompts), and belongs to that question.
+  It ends at its time, and as soon as the question is
+  no longer open, also when the same words come again: after the agent worked, or
+  about another change (*The edit*). At its time the question
+  has `back_from_later` until it is answered, and is announced and notified
+  once more. Until then it stays in `questions` and its card can be answered by
+  a tap, but it is held as in a muted space: no reminder, no spoken yes, and it
+  is not in the Live Activity.
+- **Put away** is for an agent in `done` without an open question, and marks it as
+  seen. It ends when the agent works, asks, needs the user or finishes another turn, and when it is marked as
+  unread. `{"on": false, "turn": 12}` is Undo: the agent is unread again if it
+  was. `{"on": false}` is Bring back: it stays read.
+
+The daemon keeps both by terminal in `<data_dir>/agent_rows.json` (mode 0600).
+
+### An agent's plan
+
+Feature `agent-plan`. An agent of `/api/state` has `plan` only while it works on
+its own list of steps: `{"step": 3, "total": 7, "text": "Write the tests"}`, where
+`step` is done + 1 and never over `total`, and `text` has at most 120 letters,
+redacted. `GET /api/agents/{pane_id}/plan` → `{"state": "live" | "stopped" |
+"none", "steps": [{"text": "…", "state": "done" | "now" | "open"}]}`, at most 100
+steps of at most 500 letters, redacted. Device access; `403` for a phone shell that is switched off.
+Nothing of it is logged, and no model or voice gets it.
+
+- **`live`**: the agent works, a step is open, and the list was written or changed
+  after the user's last message, in this session. `plan` is there then, unless
+  the agent's `attention.group` is not `working` (herdr can mark a working agent with an error,
+  which puts it under Needs you). Clients show it only on a row under Working.
+- **`stopped`**: the same, but the agent is `done` or `idle`; no step is `now`. Only the
+  agent's page says so. A list of more than 100 steps is never `stopped`, since a client counts it.
+- **`none`** in every other case: no list, all done, older than the user's last message,
+  an agent that waits for an answer, a session (`view_only`), another computer's agent.
+
+Only Claude Code's `TaskCreate`, `TaskUpdate` and `TaskList` are read, in the shape recorded in
+`internal/workerlog/testdata/claudeplan` (2.1.358). A call counts once its result says it was done. A
+deleted step leaves the total. A list whose steps were all done when the user wrote is over: the next
+step begins a new one. A sub-agent's steps are in its own record and do not count. **No plan rather
+than a wrong one:** when the daemon did not read a session's record from its beginning (it reads the
+last 2 MB of a long one), there is none until the agent lists its tasks or creates its first.
+
+Nothing polls. The record is read when a client reads `/api/state` or the plan, only what is new in
+it, with the journal's own cursor: what is read for the plan is not read again for the journal
+(`Reader.Plan`). No event says that a step changed; clients see it with their next look at the state.
+
 ## Attachments
 
 **`POST /api/agents/{pane_id}/attachments`** — a photo or file the user
@@ -2760,8 +2916,8 @@ that expires, or that is sent again while it waits, sends none.
 
 ## Projects
 
-Feature `projects`. **Frozen, not served yet:** no daemon lists the feature or has
-these routes. A project is one conversation with a lead, the user's own agent, and its
+Feature `projects`, listed while the daemon can read its records of projects; without it
+these routes answer 503. A project is one conversation with a lead, the user's own agent, and its
 threads (design [0026](../design/0026-projects.md)); a factory project is something else
 (*Factory*). The structs and constants in `internal/projects/types.go` are the source of
 truth for every shape, limit and code below, and `internal/projects/testdata/` has a
@@ -2792,17 +2948,30 @@ device: this computer itself gets `403 proof_required`.
 
 - **A refusal** is `{"code","error","fix"?}`: show `error`, then `fix`. `projects.Status` has each
   code's status. A refused command is `200` with `{"ok":false,"code","why","fix"?}`.
-- **Head** has `line`, the status line to show as it is, and `hold` (`""`, `stopped`, `restart`,
+- **Head** has `line`, the status line to show as it is, `line_kind`, what it is about, for the sign beside it
+  (`needs_you`, `stopped`, `held`, `gone`, `failed`, `working`, `ready`; take an unknown one for `working`), and `hold` (`""`, `stopped`, `restart`,
   `quota`, `unsure`). Offer Continue while `hold` is set or `waiting.why` of the View is `owner`, and Open again and Fresh
   lead while `lead.state` is `gone`. `"unreadable":true`, else left out: the record could not be read, and
-  the View is `500 record`.
+  the View is `500 record`. Each of these is left out when there is nothing to say: `open_decision`, the oldest open
+  decision, which a list may answer in place; `say`, one sentence of the lead on where the project stands; `ready_at`,
+  when everything was done (absent while anything is open, waits or is on hold); `hold_until`, with `hold` `quota`, when
+  the quota starts again if the program said so. `head-ready.json` and `head-quota.json` have the last two.
+  `question_ids` and `results`, the number of threads with a result, are always there. Left out when empty: `asks`, who
+  asks the oldest thing that needs the person (`title` is `""` for the `role` `lead`; without
+  `question_id` it is `open_decision`); `line_run`, the one thread `line` names; `steps`, `{"done","of"}` over the open threads;
+  `left_out`, how many things the results since the person last wrote name as not done.
 - **View** is Head and the rest of the page. `question_ids`, and `question_id` of a thread, are ids of
   `questions` in `/api/state`: draw that card. `status` of a thread is `starting`, `working`, `waiting`, `asked`,
   `blocked`, `returned`, `silent`, `stopped`, `failed` or `closed`. `result` is the thread's word, `checked` the
   lead's, and `facts` in `result` what code found; a path that is not in `facts`, or `git` null, was not
-  looked at. `by` is `owner` or a run's id.
-- **The chat.** `line` is the lead's number times 2^40 plus the line in its record, and `id`, `ref` and `rev` begin
-  with `<number>~`. A client needs to know neither. `more` is also true while an earlier lead exists.
+  looked at. `by` is `owner` or a run's id. A decision may have a `reason`, why the lead asks,
+  and an `answer`, which is given and waits in the lead's held message: show it as answered. It is gone again when the
+  message is taken back. `waiting.why` `message`: an unsent message of the person goes first. `stop` has the `roles`
+  of the runs it names, run to `lead` or `thread`; while `done` is below `of`, Stop all still runs and its lists are not
+  full. An event `included` has the number of reports in `count`.
+- **The chat** goes over all leads, and over what a lead wrote before `/clear`. `line` is the number of the record times
+  2^40 plus the line in it, and `id`, `ref` and `rev` begin with `<number>~`. A client needs to know neither. `more` is
+  also true while an earlier record exists.
 - **Rows.** `events` stand between the chat's items by time. The chat keeps its order; an item without `at`, or with
   an earlier one than the item before, has that one's time. An event comes after every item of its own
   second, and events of one second go by `n`. While `more` is true, leave out the events before the chat's first
@@ -2812,6 +2981,71 @@ device: this computer itself gets `403 proof_required`.
 - **`project.changed {project}`** in the event log: read the View again, at most once a second. It has no words,
   nor have `project.command` and `project.delivery`.
 - **A push** of the kind `project` has the project's id in `sheepdog.project` and the lead's pane in `pane_id`.
+
+## Voice calls
+
+Feature `voice-call`. The person's call is put through to an agent that has a voice of its own (design
+[0027](../design/0027-voice-transfer.md)); the front desk, the voice of the rest of this page,
+is on hold meanwhile. The structs and constants in `internal/voicecall/types.go` are the
+source of truth for every shape, limit, reason and sentence below, and
+`internal/voicecall/testdata/voicecall/` has a sample of each, which the clients' tests read too.
+
+| Route | Body | Answer |
+|---|---|---|
+| `POST /api/agents/{pane_id}/call` | | `202` with the call, in state `ringing`. Same access as `/ws`, and only for the client that holds the voice |
+| `POST /api/call/end` | `{"id"}` | `{"ok":true}`, also for a call that is over. Any paired device |
+
+- **Who.** To start a call and to agree, a paired device: this computer itself gets `403` with the
+  reason `proof_required`, for an agent on it could do it too. A pane that is not there is `404`.
+- **A refusal** is `409 {"reason","error"}`: show `error`, also for a reason you do not know. The reasons are `agree_first` (show the
+  agreement), `no_line` and `other_computer` (the agent cannot), `in_call`, `question_open`, `no_voice`
+  (this client does not hold the voice: connect it, then ask again), `not_supported`, `typing` (unsent
+  words stand in the agent's terminal) and `not_ready` (its screen cannot be read now).
+- **The client says that it knows calls** with `"features":["voice-call"]` in its `client-ready`. To one
+  that does not, and to one that is not a paired device, no `call` is sent, and a call that is on ends when it takes the voice.
+  `bot-ready` lists `voice-call` only to a client that gets `call`: with it, wait for the first `call` before you send
+  sound; without it, send at once. `/api/hello` lists what the daemon has, whoever asks.
+- **Sentences** (`error`, `why`, `text`) are shown unchanged. A client chooses only its button by the `reason`.
+- **`call {call}`** (daemon → client) comes on every change, and once after `bot-ready` when a
+  client attaches:
+
+  | `state` | Means |
+  |---|---|
+  | `desk` | The front desk has the voice. Without an `id` there is nothing to tell. With one a call has ended: `reason`, and `text`, a sentence to show as it is until it is read; no `text`, nothing to show |
+  | `ringing` | The agent is being reached: **Cancel** is `POST /api/call/end`. The front desk may finish a sentence first, for at most 4 s; then it takes at most 5 s |
+  | `on` | The person talks with the agent |
+  | `waiting` | The call is on and its client is away. Seen only by others; a client that attaches within 30 s gets `on` |
+  | `agree` | No call and no state of one: the person asked for this agent by voice, and must agree on the screen first |
+
+  `since` is the start of the ringing, then the time the agent answered, which `waiting` does not change,
+  and at the desk the end. With `can_interrupt` false the agent listens only when it has finished speaking.
+
+  ```json
+  {"type":"client-ready","protocol":1,"client":{"name":"sheepdog-ios","version":"0.3.0 (20)","platform":"ios"},"features":["voice-call"]}
+  {"type":"call","call":{"state":"desk","can_interrupt":false}}
+  {"type":"call","call":{"id":"c7f3a91b2","pane_id":"w3:p6","spoken":"blog","state":"on","since":"2027-01-02T09:02:00Z","can_interrupt":false}}
+  {"type":"call","call":{"id":"c7f3a91b2","pane_id":"w3:p6","spoken":"blog","state":"desk","since":"2027-01-02T09:06:00Z","can_interrupt":false,"reason":"hung_up","text":"The blog agent hung up."}}
+  ```
+
+- **Reasons of an end:** `back` (the button, and Cancel), `hung_up`, `agent_ended`, `no_answer` (ringing
+  failed: offer **Try again**), `changed`, `offline`, `replaced`, `idle`, `switched_off`, `restarted`, `failed`.
+  A daemon that was killed cannot send `restarted`: a client that had a call and, after it
+  reconnects, gets a `desk` without that call's `id` shows "The call ended because Sheepdog restarted."
+- **Sound** is as always: 16 kHz up, 24 kHz down, `mute`, `silence`, `speaking`, `playback` and `flush` as they
+  are. A browser whose `ping` does not say `"aec":"true"` is not heard while it plays. After an end that the
+  person did not choose, their sound is dropped until `speaking` is off, for at most 3 s. From `on` until `desk` the playback buffer has a profile of its own: start 250 ms, cap 800 ms.
+- **`/api/state`** has `call` on each agent of a kind with a voice: `{"can":true,"voice":"own"}`, or
+  `{"can":false,"reason":"no_line","why":"…"}`: the button is dimmed and a tap shows `why`; `reason` is a refusal's
+  (`no_line`, `other_computer`, `question_open`) and says what to offer. No `call`: show nothing.
+  `"voice":"sheepdog"` is kept for later. Before the person agreed every such agent of this computer has
+  `"can":true`: the tap leads to `agree_first`. After that the agents that were started before say why they cannot.
+- **`/api/settings`** has `voice_calls`: `{"on":false}`, or `{"on":true,"at","device"}` with the time and the
+  device that agreed. `PUT` takes `{"voice_calls":true}` after the person agreed on the screen, or `false`,
+  which ends a call and is open to this computer too.
+- **Meanwhile** the front desk says nothing. A question of the called agent is in `questions` as always, without a
+  push: show its card quietly. Other agents' questions are in `questions` and come as pushes: show them, make no sound.
+  A typed line still gets its answer as a `transcript`, never as sound. `PUT /api/voice/provider` is `409`.
+- **`voice.call`** in the event log is metadata only: never sound, words, or a `text`.
 
 ## Demo
 

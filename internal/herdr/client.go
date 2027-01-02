@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"strconv"
 	"strings"
@@ -284,11 +285,7 @@ func (c *Client) CreateWorkspace(ctx context.Context, cwd, label string) (PaneIn
 	var res struct {
 		Root PaneInfo `json:"root_pane"`
 	}
-	env := PaneEnv
-	if label == PhoneShellWorkspace {
-		env = ShellEnv
-	}
-	params := map[string]any{"cwd": cwd, "focus": false, "env": env}
+	params := map[string]any{"cwd": cwd, "focus": false, "env": EnvOf(ctx)}
 	if label != "" {
 		params["label"] = label
 	}
@@ -303,7 +300,7 @@ func (c *Client) CreateTab(ctx context.Context, workspaceID, cwd, label string) 
 	var res struct {
 		Root PaneInfo `json:"root_pane"`
 	}
-	params := map[string]any{"workspace_id": workspaceID, "cwd": cwd, "focus": false, "env": ShellEnv}
+	params := map[string]any{"workspace_id": workspaceID, "cwd": cwd, "focus": false, "env": EnvOf(ctx)}
 	if label != "" {
 		params["label"] = label
 	}
@@ -390,6 +387,32 @@ var PaneEnv = map[string]string{"DISABLE_AUTO_UPDATE": "true", "SHEEPDOG_PLAIN":
 // ShellEnv is PaneEnv for a shell a person types in: the phone's.
 var ShellEnv = map[string]string{"DISABLE_AUTO_UPDATE": "true"}
 
+type (
+	envKey    struct{}
+	personKey struct{}
+)
+
+// ForPerson says that the shell opened under the context is one a person types
+// in: it gets ShellEnv.
+func ForPerson(ctx context.Context) context.Context { return context.WithValue(ctx, personKey{}, true) }
+
+// WithEnv adds variables to PaneEnv for the panes opened under the context: what
+// one kind of agent needs, and no other program should see.
+func WithEnv(ctx context.Context, env map[string]string) context.Context {
+	return context.WithValue(ctx, envKey{}, env)
+}
+
+// EnvOf is PaneEnv, or ShellEnv under ForPerson, with the variables of WithEnv.
+func EnvOf(ctx context.Context) map[string]string {
+	env := maps.Clone(PaneEnv)
+	if ctx.Value(personKey{}) != nil {
+		env = maps.Clone(ShellEnv)
+	}
+	more, _ := ctx.Value(envKey{}).(map[string]string)
+	maps.Copy(env, more)
+	return env
+}
+
 // StartAgent starts a supported agent kind at the shell prompt of paneID
 // (`agent.start`). herdr answers at once with the launch pending, types
 // the kind's canonical executable plus args, and drops the launch when
@@ -449,7 +472,7 @@ func (c *Client) SplitPane(ctx context.Context, paneID, cwd string) (PaneInfo, e
 	var res struct {
 		Pane PaneInfo `json:"pane"`
 	}
-	err := c.Call(ctx, "pane.split", map[string]any{"target_pane_id": paneID, "direction": "right", "cwd": cwd, "focus": false, "env": PaneEnv}, &res)
+	err := c.Call(ctx, "pane.split", map[string]any{"target_pane_id": paneID, "direction": "right", "cwd": cwd, "focus": false, "env": EnvOf(ctx)}, &res)
 	c.log("herdr.pane_split", paneID, map[string]any{"cwd": cwd, "pane": res.Pane.PaneID, "error": errString(err)})
 	return res.Pane, err
 }

@@ -22,10 +22,17 @@ export const GONE = "That question was already answered or has gone.";
 // A worker's approval prompt the user can answer by tap.
 const answerable = (q) => q?.kind === "answer_prompt" && Array.isArray(q.options) && q.options.length > 0;
 
-// The open questions of /api/state, oldest first: `questions`, else the
-// voice's `pending_action`.
+// The questions of /api/state that wait for the user: not those they put off
+// (Later, `attention.later`), which the agent's own window still answers.
+export const waiting = (app) => {
+  const off = new Set((Array.isArray(app?.agents) ? app.agents : []).map((a) => a?.attention?.later?.pending_id).filter(Boolean));
+  return (app?.questions ?? []).filter((q) => !off.has(q?.id));
+};
+
+// The open questions, oldest first: `questions`, else the voice's
+// `pending_action`.
 export function openQuestions(app) {
-  const list = app?.questions?.length ? app.questions : app?.pending_action ? [app.pending_action] : [];
+  const list = app?.questions?.length ? waiting(app) : app?.pending_action ? [app.pending_action] : [];
   return list.filter(answerable);
 }
 

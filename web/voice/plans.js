@@ -6,7 +6,7 @@ import { esc } from '../static/markdown.js';
 import { such } from '../static/assistants.js';
 import { PLUGGED_IN, playOnce } from '../static/plugged-in.js';
 import { PAIR_HINT } from '../factory/asks.js';
-import { newIdempotencyKey, openQuestions } from './approvals.js';
+import { newIdempotencyKey, waitingQuestions } from './approvals.js';
 import { adding, createPlanFiles, filesPart, listedFiles, missingNote, onlyOwnFiles } from './planfiles.js';
 import { avatar, h2, icon, put } from './screens.js';
 
@@ -202,7 +202,7 @@ export function createPlans({ $, fetch, local, signIn, pair, state, changed, tel
 
   function invite() {
     const app = state.appState;
-    if (!web || web.connections?.length || inviteEnded || !app?.mcp_invite || !list || list.length || state.offline || !state.userDisconnected || openQuestions(app).length || !app.agents?.some((a) => a.last_result)) return '';
+    if (!web || web.connections?.length || inviteEnded || !app?.mcp_invite || !list || list.length || state.offline || !state.userDisconnected || waitingQuestions(app).length || !app.agents?.some((a) => a.last_result)) return '';
     const [title, whom] = web.offers ? ['Add Sheepdog to your AI personal assistant', `Ask ${such(web)} how your herdr agents are doing, wherever you are`] : ['Add Sheepdog to Claude Code', 'Ask it how your herdr agents are doing'];
     return `<section class="q gone invite" aria-label="${title}"><p class="t">${title}</p>${web.offers ? `<div class="pic">${PLUGGED_IN}</div>` : ''}<p class="mu">${esc(whom)}. Work out an idea with it, and Sheepdog gets your herdr agents to build it, once you press Start.</p><div class="acts"><a class="pill2" href="/setup#assistants" target="_blank" rel="noopener" data-invite>${web.offers ? 'Connect' : 'Show how'}</a><button class="pill2 quiet" data-invite>Not now</button></div></section>`;
   }

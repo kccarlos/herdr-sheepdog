@@ -17,6 +17,8 @@ import Foundation
 ///   hold-to-talk mode: open the mic gate, or close it and send
 /// - `sheepdog://stop` — the Stop button: silence the voice now
 /// - `sheepdog://end` — end the voice session
+/// - `sheepdog://call-end` — Back to Sheepdog: end the voice call to an agent,
+///   not the voice session
 /// - `sheepdog://answer/<question id>` — answer that factory question in
 ///   Sheepdog.app on the Mac; the link names only the id, the app reads the
 ///   question from the daemon
@@ -29,6 +31,7 @@ public enum AppRoute: Equatable, Sendable {
     case toggleTalk
     case stop
     case end
+    case endCall
     case answer(String)
 
     public static let scheme = "sheepdog"
@@ -76,6 +79,8 @@ public enum AppRoute: Equatable, Sendable {
             self = .stop
         case "end":
             self = .end
+        case "call-end":
+            self = .endCall
         default:
             return nil
         }
@@ -100,6 +105,7 @@ public enum AppRoute: Equatable, Sendable {
         case .toggleTalk: c.host = "toggle-talk"
         case .stop: c.host = "stop"
         case .end: c.host = "end"
+        case .endCall: c.host = "call-end"
         case let .answer(id):
             c.host = "answer"
             c.path = "/" + id
@@ -119,6 +125,7 @@ public enum AppRoute: Equatable, Sendable {
         case toggleTalk
         case stop
         case disconnect
+        case endCall
         case openAgent(String)
         case openWindow(String, computer: String?)
     }
@@ -145,6 +152,8 @@ public enum AppRoute: Equatable, Sendable {
             return wantsConnection ? [.stop] : []
         case .end:
             return wantsConnection ? [.disconnect] : []
+        case .endCall:
+            return [.endCall]
         case .answer:
             // The phone shows its questions in the conversation.
             return [.showConversation]

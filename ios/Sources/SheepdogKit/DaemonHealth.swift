@@ -295,11 +295,14 @@ public struct DaemonSettings: Codable, Equatable, Sendable {
     public var keepAwake: Bool?
     /// Why this computer cannot do that; nil when it can.
     public var keepAwakeProblem: String?
+    /// Voice calls: agreed to or not; nil from a daemon without them.
+    public var voiceCalls: VoiceCallAgreement?
 
     enum CodingKeys: String, CodingKey {
         case chattiness, levels, languages
         case keepAwake = "keep_awake"
         case keepAwakeProblem = "keep_awake_problem"
+        case voiceCalls = "voice_calls"
         case languageOptions = "language_options"
     }
 

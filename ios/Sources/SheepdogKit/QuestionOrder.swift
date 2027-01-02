@@ -1,13 +1,21 @@
 import Foundation
 
-/// The order the open questions float above the capsule
-/// (app-redesign.md 1.1): the current computer's first, then the rest by
-/// age, oldest first. `questions` arrives oldest first from `/api/state`;
-/// the order within each group is kept. Only the first gets the filled
-/// primary button.
+/// The one order of the open questions: oldest first over all computers, by
+/// when the question came. The cards, "1 of 3", the line after an answer
+/// (`AfterAnswer`), the banner and the voice all name the same agent.
 public enum QuestionOrder {
-    public static func ordered<Q>(_ questions: [Q], isCurrentComputer: (Q) -> Bool) -> [Q] {
-        questions.filter(isCurrentComputer) + questions.filter { !isCurrentComputer($0) }
+    /// A question without a time (an older daemon) goes last, in the order it
+    /// came: `questions` arrives oldest first from `/api/state`.
+    public static func oldestFirst<Q>(_ questions: [Q], asked: (Q) -> Date?) -> [Q] {
+        // `sorted` may change the order of equals; "1 of 2" must not jump.
+        questions.enumerated().sorted { a, b in
+            switch (asked(a.element), asked(b.element)) {
+            case let (x?, y?) where x != y: return x < y
+            case (_?, nil): return true
+            case (nil, _?): return false
+            default: return a.offset < b.offset
+            }
+        }.map(\.element)
     }
 
     /// The questions the conversation floats: every open one, plus the

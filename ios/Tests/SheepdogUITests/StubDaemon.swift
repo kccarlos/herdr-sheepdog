@@ -128,6 +128,10 @@ final class StubDaemon {
     var askAnswerHandler: ((String, String) -> (Int, String))?
     /// Answers `/api/plans…` (method, path, body); nil is a daemon without plans.
     var plansHandler: ((String, String, String) -> (Int, String))?
+    /// Answers `/api/projects…` and `/api/folders…` (method, path, body); nil is a daemon without projects.
+    var projectsHandler: ((String, String, String) -> (Int, String))?
+    /// `/api/state`'s `projects` (a JSON array): read at each request.
+    var projectsState: (() -> String)?
     /// `/api/state`'s agents (a JSON array) instead of the mode's, when set.
     var agentsState: String? {
         get { lock.withLock { _agentsState } }
@@ -147,12 +151,21 @@ final class StubDaemon {
     var enableEvents = false
     /// Enable live `/term` WebSocket streaming from `screens` so agent/coordinator windows go live instead of falling back to snapshots.
     var enableTerm = false
+    /// The voice's `/ws`: told each text message of the app, it returns the messages to send back; nil is a
+    /// stub without a voice. `pushVoice` sends one unasked. Set it before `start()`.
+    var voiceHandler: ((String) -> [String])?
+    /// What `/ws` says at once on connect, before the app says anything: the app takes the connection for open
+    /// with the first message (ws-contract.md, "Order"). Nil is a daemon that never answers.
+    var voiceGreeting: String? = #"{"type":"status","voice":"connected","muted":false}"#
+    /// Answers any request first (method, path, body); nil leaves it to the mode.
+    var routeHandler: ((String, String, String) -> (Int, String)?)?
     /// `/api/state`'s `herdr_backend`. With "hc", `/term` sends a pane's whole
     /// screen text as the program printed it, more lines than fit; a repaint
     /// is the last screenful. Set it before `start()`.
     var herdrBackend: String?
     private var eventClients: [NWConnection] = []
     private var termClients: [NWConnection] = []
+    private var voiceClients: [NWConnection] = []
     private var nextEventID: UInt64 = 1_795_550_000_000_001
     private var says: [(project: String, body: String)] = []
     private var stops: [String] = []
@@ -187,6 +200,12 @@ final class StubDaemon {
         }
     }
 
+    /// Sends a message to the app's `/ws`.
+    func pushVoice(_ message: String) {
+        let clients = lock.withLock { voiceClients }
+        queue.async { [self] in clients.forEach { sendWSText($0, message) } }
+    }
+
     init(_ mode: Mode) throws {
         self.mode = mode
         let parameters = NWParameters.tcp
@@ -211,8 +230,9 @@ final class StubDaemon {
 
     func stop() {
         let clients = lock.withLock { () -> [NWConnection] in
-            let c = eventClients + termClients
+            let c = eventClients + termClients + voiceClients
             eventClients = []
+            voiceClients = []
             termClients = []
             return c
         }
@@ -270,10 +290,15 @@ final class StubDaemon {
             return
         }
         if method == "GET", path.hasPrefix("/term"), enableTerm, let wsKey = Self.headerValue("sec-websocket-key", in: headText) {
-            upgradeTermWebSocket(connection, key: wsKey, initial: trailing)
+            upgradeWebSocket(connection, key: wsKey, initial: trailing)
             return
         }
-        let reply = response(for: path, method: method, body: body)
+        if method == "GET", path.hasPrefix("/ws"), voiceHandler != nil, let wsKey = Self.headerValue("sec-websocket-key", in: headText) {
+            upgradeWebSocket(connection, key: wsKey, initial: trailing, voice: true)
+            return
+        }
+        let custom = routeHandler?(method, path, body).map { http($0.0, "application/json", $0.1) }
+        let reply = custom ?? response(for: path, method: method, body: body)
         let clean = path.prefix { $0 != "?" }
         let isSettingsGet = method == "GET" && (clean == "/api/factory/settings" || (clean.hasPrefix("/api/factory/projects/") && clean.hasSuffix("/settings")))
         let delay: TimeInterval = if isSettingsGet, settingsGetDelay > 0 {
@@ -323,9 +348,13 @@ final class StubDaemon {
                 let pendingPart = currentPending.map { #","pending_action":"# + $0 } ?? ""
                 let brainPart = brain.map { #","brain":"# + $0 } ?? ""
                 let herdrPart = herdrBackend.map { #","herdr_backend":"# + Self.json($0) } ?? ""
-                return http(200, "application/json", #"{"agents":"# + (agentsState ?? agents) + #","questions":"# + currentQuestions + factoryPart + pendingPart + brainPart + herdrPart + "," + voice + #","version":"v0.2.26"}"#)
+                let projectsPart = projectsState.map { #","projects":"# + $0() } ?? ""
+                return http(200, "application/json", #"{"agents":"# + (agentsState ?? agents) + #","questions":"# + currentQuestions + projectsPart + factoryPart + pendingPart + brainPart + herdrPart + "," + voice + #","version":"v0.2.26"}"#)
             }
             if path.hasPrefix("/api/plans"), let (status, json) = plansHandler?(method, path, body) {
+                return http(status, "application/json", json)
+            }
+            if path.hasPrefix("/api/projects") || path.hasPrefix("/api/folders"), let (status, json) = projectsHandler?(method, path, body) {
                 return http(status, "application/json", json)
             }
             if path.hasPrefix("/api/factory/") {
@@ -485,16 +514,18 @@ final class StubDaemon {
     private func http(_ status: Int, _ type: String, _ body: String) -> Data { http(status, type, bytes: Data(body.utf8)) }
 
     private func http(_ status: Int, _ type: String, bytes: Data) -> Data {
-        let reason = [200: "OK", 400: "Bad Request", 401: "Unauthorized", 403: "Forbidden", 404: "Not Found", 409: "Conflict", 502: "Bad Gateway", 503: "Service Unavailable"][status] ?? "Error"
+        let reason = [200: "OK", 202: "Accepted", 400: "Bad Request", 401: "Unauthorized", 403: "Forbidden", 404: "Not Found", 409: "Conflict", 502: "Bad Gateway", 503: "Service Unavailable"][status] ?? "Error"
         let head = "HTTP/1.1 \(status) \(reason)\r\nContent-Type: \(type)\r\nContent-Length: \(bytes.count)\r\nConnection: close\r\n\r\n"
         return Data(head.utf8) + bytes
     }
 
-    // MARK: - Live `/term` WebSocket
+    // MARK: - Live `/term` and `/ws` WebSockets
 
     private final class TermConnectionState {
         var buffer = Data()
         var channels: [Int: (pane: String, cols: Int, rows: Int, seq: UInt32)] = [:]
+        /// `/ws`, not `/term`.
+        var voice = false
     }
 
     private static func headerValue(_ name: String, in head: String) -> String? {
@@ -507,15 +538,17 @@ final class StubDaemon {
         return nil
     }
 
-    private func upgradeTermWebSocket(_ connection: NWConnection, key: String, initial: Data) {
+    private func upgradeWebSocket(_ connection: NWConnection, key: String, initial: Data, voice: Bool = false) {
         let magic = key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
         let accept = Data(Insecure.SHA1.hash(data: Data(magic.utf8))).base64EncodedString()
         let response = "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: \(accept)\r\n\r\n"
-        lock.withLock { termClients.append(connection) }
+        lock.withLock { if voice { voiceClients.append(connection) } else { termClients.append(connection) } }
         let state = TermConnectionState()
+        state.voice = voice
         state.buffer = initial
         connection.send(content: Data(response.utf8), completion: .contentProcessed { [weak self] error in
             guard let self, error == nil else { return }
+            if voice, let voiceGreeting = self.voiceGreeting { self.sendWSText(connection, voiceGreeting) }
             self.drainTermFrames(connection, state: state)
             self.receiveTermData(connection, state: state)
         })
@@ -538,6 +571,8 @@ final class StubDaemon {
         while let (opcode, payload, consumed) = Self.parseWSFrame(state.buffer) {
             state.buffer.removeFirst(consumed)
             switch opcode {
+            case 0x1 where state.voice:
+                for reply in voiceHandler?(String(decoding: payload, as: UTF8.self)) ?? [] { sendWSText(connection, reply) }
             case 0x1:
                 handleTermText(connection, payload: payload, state: state)
             case 0x8:

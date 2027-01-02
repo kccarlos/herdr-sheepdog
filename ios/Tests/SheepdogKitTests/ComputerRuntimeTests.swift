@@ -349,12 +349,33 @@ final class ComputerRuntimeTests: XCTestCase {
         let home = makeModel("home")
         var feedback: [ComputerModel.AnswerFeedback] = []
         home.onAnswerFeedback = { feedback.append($0) }
+        home.onAnswerTaken = { id, _ in XCTFail("\(id) was not taken, so no next agent is named") }
         home.start()
         await eventually("question") { home.questions.count == 1 }
         network.setFailure(DaemonError.pendingGone, for: "home")
         home.answer(question: "q1", option: 1)
         await eventually("gone") { home.phase("q1") == .gone(message: ApprovalFlow.goneMessage) }
         XCTAssertEqual(feedback, [.tapped, .failed])
+    }
+
+    /// The change was another one, or was still being read: no key went out, so no next agent is named.
+    func testAnAnswerToAnotherChangeIsNotTaken() async {
+        for error in [DaemonError.editChanged, .rejected(status: 409, message: "The change is still being read.")] {
+            var asks = question("q1", pane: "home:p1")
+            asks.edit = PendingEdit(state: .shown, hash: "a", added: 1, files: [.init(path: "webhook.ts", added: 1)])
+            network.questions["home"] = [asks]
+            network.setFailure(nil, for: "home")
+            let home = makeModel("home")
+            var feedback: [ComputerModel.AnswerFeedback] = []
+            home.onAnswerFeedback = { feedback.append($0) }
+            home.onAnswerTaken = { id, _ in XCTFail("\(id) was not taken, so no next agent is named") }
+            home.start()
+            await eventually("question") { home.questions.count == 1 }
+            network.setFailure(error, for: "home")
+            home.answer(question: "q1", option: 1)
+            await eventually("not sent") { feedback == [.tapped, .failed] }
+            home.stop()
+        }
     }
 
     // MARK: - One phase per question, every surface
@@ -377,6 +398,8 @@ final class ComputerRuntimeTests: XCTestCase {
         let home = await modelWithVoiceQuestion()
         var feedback: [ComputerModel.AnswerFeedback] = []
         home.onAnswerFeedback = { feedback.append($0) }
+        var taken: [String] = []
+        home.onAnswerTaken = { taken.append("\($0): \($1.displayLabel)") }
         network.setMode(.hang, for: "home")
         // Tapped on the agent's card: the voice's card shows it too.
         XCTAssertNotNil(home.answer(question: "q1", option: 1))
@@ -385,6 +408,7 @@ final class ComputerRuntimeTests: XCTestCase {
         // The voice's card tapped meanwhile: ignored, one request.
         XCTAssertNil(home.answer(home.approval!.pending, option: 2))
         await eventually("sent") { self.network.pending.contains { $0.kind == .answer("q1") } }
+        XCTAssertEqual(taken, [], "on its way")
         // The refresh after the answer answers at once.
         network.setMode(.answer, for: "home")
         network.resolve(network.pending.first { $0.kind == .answer("q1") }!.id)
@@ -392,6 +416,7 @@ final class ComputerRuntimeTests: XCTestCase {
         XCTAssertEqual(home.approval?.phase, .answered(outcome: "You approved — Yes · by tap", spoken: "home#0:q1"))
         XCTAssertEqual(network.answerCalls("home"), 1)
         XCTAssertEqual(feedback, [.tapped, .answered])
+        XCTAssertEqual(taken, ["q1: Yes"])
     }
 
     func testASettledVoiceCardLingersAndANewQuestionReplacesIt() async {

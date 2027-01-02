@@ -1,6 +1,6 @@
 # 0028. The look of the command line
 
-Design record · Implemented for status, doctor, help, pair, update and the end of setup · Checked on Linux on 2027-01-01; not yet seen in a real Mac terminal
+Design record · Implemented for status, projects, doctor, help, pair, update and the end of setup · Checked on Linux on 2027-01-01; not yet seen in a real Mac terminal
 
 The command printed plain text with one weight for everything. A person now gets **an order, empty lines, weight and one accent**; a script, an agent or a file gets the same bytes as before. It is ordinary output: no full-screen program, no frames, no animation, and the terminal is never asked anything.
 
@@ -12,7 +12,7 @@ The command printed plain text with one weight for everything. A person now gets
 |---|---|---|
 | **Styled?** | a terminal; `TERM` set and not `dumb`; none of `SHEEPDOG_PLAIN`, `SHEEPDOG_RUN_TOKEN`, `CI`, `AI_AGENT`, `CLAUDECODE`, `CODEX_CI` | today's text, byte for byte: the old printers are untouched, and each command has one branch |
 | **Colour?** | `NO_COLOR` unset, and 256 colours (`TERM` has `256color`, or `COLORTERM` is set) | no escape code at all; the order and the signs stay |
-| **UTF-8?** | the locale says so, and `TERM` is not `linux` | `[o.o] ok x ! - ->` |
+| **UTF-8?** | the locale says so, and `TERM` is not `linux` | `[o.o] ok x ! - * ->`; `·` and curly quotes become plain ones |
 
 - `FORCE_COLOR` is ignored: a pipe is always plain.
 - An agent in a herdr pane *is* at a terminal, so the daemon sets `SHEEPDOG_PLAIN=1` in the panes it opens for agents (`herdr.PaneEnv`). The phone's shell is a person's and does not get it. An agent that types into an ordinary shell cannot be recognised, so **the styled text holds every fact in words**, and `--json` stays the way for agents.

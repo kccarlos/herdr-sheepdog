@@ -88,7 +88,7 @@ extension FactoryAgentsList {
     /// The agents a window can split beside or switch to: the running
     /// ones but `paneID`, never a factory worker or coordinator.
     public func others(than paneID: String) -> [Agent] {
-        agents.running.filter { $0.paneID != paneID }
+        (agents.running + agents.moved).filter { $0.paneID != paneID }
     }
 }
 

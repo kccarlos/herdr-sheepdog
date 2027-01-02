@@ -61,8 +61,21 @@ public struct AgentAttention: Codable, Equatable, Sendable {
     /// The marks are shared with every Herdr client (hc labels). False on
     /// the original herdr, where they are kept on that computer only.
     public var shared: Bool
+    /// The user put it away from Done (feature `agent-later`).
+    public var putAway = false
+    /// The question the user put off, and until when.
+    public var later: LaterMark?
+    /// Its time came, and the question still waits.
+    public var backFromLater = false
 
-    public init(group: AgentGroup, unread: Bool = false, pinned: Bool = false, turn: Int? = nil, seen: Int? = nil, muted: Bool = false, shared: Bool = true) {
+    enum CodingKeys: String, CodingKey {
+        case group, unread, pinned, turn, seen, muted, shared, later
+        case putAway = "put_away"
+        case backFromLater = "back_from_later"
+    }
+
+    public init(group: AgentGroup, unread: Bool = false, pinned: Bool = false, turn: Int? = nil, seen: Int? = nil, muted: Bool = false, shared: Bool = true,
+                putAway: Bool = false, later: LaterMark? = nil, backFromLater: Bool = false) {
         self.group = group
         self.unread = unread
         self.pinned = pinned
@@ -70,6 +83,9 @@ public struct AgentAttention: Codable, Equatable, Sendable {
         self.seen = seen
         self.muted = muted
         self.shared = shared
+        self.putAway = putAway
+        self.later = later
+        self.backFromLater = backFromLater
     }
 
     public init(from decoder: Decoder) throws {
@@ -81,6 +97,9 @@ public struct AgentAttention: Codable, Equatable, Sendable {
         seen = try c.decodeIfPresent(Int.self, forKey: .seen)
         muted = try c.decodeIfPresent(Bool.self, forKey: .muted) ?? false
         shared = try c.decodeIfPresent(Bool.self, forKey: .shared) ?? true
+        putAway = try c.decodeIfPresent(Bool.self, forKey: .putAway) ?? false
+        later = try c.decodeIfPresent(LaterMark.self, forKey: .later)
+        backFromLater = try c.decodeIfPresent(Bool.self, forKey: .backFromLater) ?? false
     }
 
     /// The daemon's `attention.Classify`, for the offline demo, which is its
@@ -118,17 +137,23 @@ public struct AttentionCounts: Codable, Equatable, Sendable {
     public var needsYou: Int
     public var working: Int
     public var doneUnread: Int
+    /// What was put off, which `needsYou` leaves out, and what was put away (feature `agent-later`).
+    public var later: Int
+    public var putAway: Int
 
     enum CodingKeys: String, CodingKey {
-        case working
+        case working, later
+        case putAway = "put_away"
         case needsYou = "needs_you"
         case doneUnread = "done_unread"
     }
 
-    public init(needsYou: Int = 0, working: Int = 0, doneUnread: Int = 0) {
+    public init(needsYou: Int = 0, working: Int = 0, doneUnread: Int = 0, later: Int = 0, putAway: Int = 0) {
         self.needsYou = needsYou
         self.working = working
         self.doneUnread = doneUnread
+        self.later = later
+        self.putAway = putAway
     }
 
     public init(from decoder: Decoder) throws {
@@ -136,6 +161,8 @@ public struct AttentionCounts: Codable, Equatable, Sendable {
         needsYou = try c.decodeIfPresent(Int.self, forKey: .needsYou) ?? 0
         working = try c.decodeIfPresent(Int.self, forKey: .working) ?? 0
         doneUnread = try c.decodeIfPresent(Int.self, forKey: .doneUnread) ?? 0
+        later = try c.decodeIfPresent(Int.self, forKey: .later) ?? 0
+        putAway = try c.decodeIfPresent(Int.self, forKey: .putAway) ?? 0
     }
 }
 

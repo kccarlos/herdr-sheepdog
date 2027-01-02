@@ -27,15 +27,20 @@ mostly carry the name of the type. How to run them is in
 | pairing and keys | `PairingFlow.swift`, `DeviceCredentials`, `PinnedTrustDelegate` | `PairingE2ETests`, `PairingLinkUITests` | [0008](../design/0008-security.md) |
 | conversation | `ConversationHistory`, `ConversationTimeline` | `ConversationHistoryTests` | [0010](../design/0010-conversation-timeline.md) |
 | questions and approvals, with own words (`OwnWordsField.swift`) | `ApprovalFlow` | `ApprovalFlowTests` | [ws-contract.md](ws-contract.md) |
+| the order of questions, and the line that names the next agent after an answer (`NextLine.swift`) | `QuestionOrder`, `AfterAnswer` | `AfterAnswerTests`, `NextAgentUITests` | [ws-contract.md](ws-contract.md) |
 | agent list, unread, mute | `Flock`, `Attention.swift`, `FlockView` | `FlockTests`, `AttentionTests.swift` | [ws-contract.md](ws-contract.md#attention) |
+| the change a question is about: in its card, and whole (only when the daemon lists `pending-edit`) | `PendingEdit.swift`, `EditPreview.swift`, `EditFullView.swift` | `EditCardTests`, `EditCardUITests` | [ws-contract.md](ws-contract.md#the-edit) |
+| Later and Put away (only when the daemon lists `agent-later`) | `AgentLater.swift`, `RowSwipe.swift`, `SwipeRow.swift`, `SteadyButton.swift` (a touch that moved presses nothing), `RowMoves.swift`, `LaterPage.swift` | `AgentLaterTests`, `RowSwipeTests`, `RowSwipeUITests` | [ws-contract.md](ws-contract.md#later-and-put-away) |
 | agents that ended, Open again (only when the daemon lists `agent-reopen`), and earlier conversations (`agent-earlier`) | `EndedAgent.swift`, `EndedAgentsSection.swift` | `EndedAgentTests` | [ws-contract.md](ws-contract.md#open-again) |
 | search over the agent lists (in the chats only when the daemon lists `search`) | `AgentSearch.swift`, `AgentSearchView.swift` | `AgentSearchTests` | [ws-contract.md](ws-contract.md#search-in-the-chats) |
 | New agent (the subscription line only when the daemon lists `plan-usage`) | `NewAgentSheet.swift`, `AgentActions.swift`, `PlanUsage.swift` | `DaemonClientTests`, `PlanUsageTests` | [ws-contract.md](ws-contract.md#subscription-left) |
 | agent window, terminal | `AgentWindowState`, `TermSocket`, `SwiftTermSurface`, `TerminalLinks.swift` | `AgentWindowTests`, `TerminalWidthTests` | [term-contract.md](term-contract.md), [0006](../design/0006-phone-terminal.md) |
 | agent window, View as chat (only when the daemon lists `chat`) | `AgentChat.swift`, `AgentChatRows.swift`, `AgentChatController`, `AgentChatList`, `ChatFiles.swift` | `AgentChatTests`, `AgentChatScreenTests.swift`, `AgentChatUITests` | [ws-contract.md](ws-contract.md#agent-window-the-chat) |
 | the commands offered after "/" (only when the daemon lists `slash-commands`) | `AgentCommands.swift`, `SlashCommandList` | `AgentCommandsTests` | [ws-contract.md](ws-contract.md#slash-commands) |
+| the agent's own plan, "3 of 7" (only when the daemon lists `agent-plan`) | `AgentPlan.swift`, `PlanLine.swift` | `AgentPlanTests` | [ws-contract.md](ws-contract.md#an-agents-plan) |
 | the message that waits until an agent is done (only when the daemon lists `held-message`) | `HeldMessage.swift`, `HeldMessageView.swift` | `HeldMessageTests` | [ws-contract.md](ws-contract.md#held-message) |
 | an agent's changes, and comments on them | `AgentChanges.swift`, `DiffComments.swift`, `ChangesView.swift`, `DiffCommentsView.swift` | `AgentChangesTests.swift`, `DiffCommentsTests` | [ws-contract.md](ws-contract.md#changes) |
+| projects, only when `/api/state` has `projects` | `ProjectStore`, `ProjectRows.swift` (the conversation's rows), `ProjectWords.swift`, `ProjectPageView`, `ProjectsSection.swift` | `ProjectsTests`, `ProjectRowsTests`, `ProjectStoreTests`, `ProjectWordsTests`, `ProjectsUITests` (pictures: `ProjectShotsUITests`) | [0026](../design/0026-projects.md), [ws-contract.md](ws-contract.md#projects) |
 | factory pages | `Factory.swift`, `FactoryProjectView` | `FactoryTests.swift`, `FactoryAgentsUITests` | [0016](../design/0016-factory-ui.md), [0017](../design/0017-task-graph.md) |
 | assistants' plans, only when `/api/hello` lists `plans` | `Plans.swift`, `PlanFiles.swift`, `PlanSheet`, `PlanFilesSection` | `PlansTests`, `PlanCardUITests` | [0019](../design/0019-connect-assistants.md) |
 | main screen, voice capsule, menus | `MainView`, `VoiceBar.swift`, `WindowMenus.swift`, `StableMenu` | `VoiceBarModelTests`, `StableMenuTests`, `RenderChurnUITests` | [Re-renders](#re-renders) |
@@ -43,6 +48,7 @@ mostly carry the name of the type. How to run them is in
 | iPad layout and windows | `IPadRootView`, `SceneCoordinator` | `IPadUITests` | [0007](../design/0007-app-redesign.md) |
 | Mac screen | `ScreenSessionMachine`, `ScreenSessionModel` | `Tests/SheepdogKitTests/Screen` | [Remote screen](#remote-screen) |
 | notifications, Live Activity | `PushCoordinator`, `LiveActivityContent` | `PushTests`, `LiveActivityContentTests` | [push.md](push.md) |
+| voice call to an agent (only with a daemon that lists `voice-call`) | `VoiceCallCore` (what shows, when the microphone is shut), `VoiceCallWords`, `VoiceCallAsk`, `VoiceCallModel`, `CallScreen.swift`, `CallPlaces.swift` | `VoiceCallCoreTests`, `VoiceCallAskTests`, `VoiceCallTests`, `VoiceCallUITests` | [Voice calls](#voice-calls), [0027](../design/0027-voice-transfer.md) |
 | offline demo | `DemoWorld`, `DemoDaemon` | `DemoTests` | [The offline demo](#the-offline-demo) |
 | Mac menu-bar app | `Sources/SheepdogMac` | `Tests/SheepdogMacTests` | [0012](../design/0012-desktop-client.md) |
 
@@ -311,6 +317,27 @@ nothing is rebuilt. The app never changes the current computer on its own.
   survives.
 - **iPad UI tests** run on an iPad simulator only for the classes that
   `ios/scripts/ci-shards.txt` lists there.
+
+## Voice calls
+
+- **The daemon owns the call, the app the microphone.** `VoiceCallModel` turns taps, `call`
+  messages and socket events into `VoiceCallEvent`s; `micHeld` of the core shuts the
+  microphone without touching the person's own mute (`SessionCore.callChanged`).
+- **After a lost connection the microphone stays shut** until the daemon has said what the
+  call is: it puts a client that comes back straight into the call.
+- **Without this device's sound** (`SessionCore.callAudio`) the call says Paused, never
+  Listening, with Resume where only the person can bring it back: the orb is not there.
+- **One place at a time** (`VoiceCallPlace`): large over everything, a row, or iPad's
+  column. An agent's page shows the row above its message field and reports itself
+  (`CallPageReport`); elsewhere it stands where the capsule does.
+- **What else waits** is one list (`VoiceCallAsk`): agents' questions and projects'
+  decisions. A decision is never the called agent's own, also when its lead is in the
+  call: the daemon takes the answer on its own route only, so it needs a tap.
+- **A project's page** shows the row above its field and no voice bar: Sheepdog is on hold.
+  The lead and the threads have **Talk to it** in their own windows, the page has none yet
+  (`VoiceCallModel.start` is the way in for it).
+- `-sheepdogCallGallery <state>` draws one state from fixed values (`CallGallery`), and
+  `-sheepdogLiveActivityGallery call` or `call-paused` the banner.
 
 ## Re-renders
 

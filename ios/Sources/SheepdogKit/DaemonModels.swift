@@ -223,6 +223,12 @@ public struct Agent: Codable, Equatable, Identifiable, Sendable {
     public var pullRequest: PullRequest?
     /// Waits on the computer until the agent is done. Nil when nothing does, or the daemon is older.
     public var heldMessage: HeldMessage?
+    /// The project it is the lead or a thread of (feature `projects`). Nil for an agent on its own.
+    public var project: ProjectTag?
+    /// Whether it can be talked to by its own voice. Nil for an agent without one.
+    public var call: VoiceCallOffer?
+    /// The step it is at, while it works on its own list (feature `agent-plan`).
+    public var plan: AgentPlan?
 
     public struct PullRequest: Codable, Equatable, Sendable {
         /// Its state in the daemon's words ("PR #12: checks running").
@@ -256,7 +262,7 @@ public struct Agent: Codable, Equatable, Identifiable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case alias, kind, name, state, journal, synthetic, spoken, cwd, title, attention, labels, terminal, sessions
+        case alias, kind, name, state, journal, synthetic, spoken, cwd, title, attention, labels, terminal, sessions, project, call, plan
         case viewOnly = "view_only"
         case codeState = "code_state"
         case pullRequest = "pull_request"
@@ -296,7 +302,10 @@ public struct Agent: Codable, Equatable, Identifiable, Sendable {
         sessions: Int? = nil,
         codeState: String? = nil,
         pullRequest: PullRequest? = nil,
-        heldMessage: HeldMessage? = nil
+        heldMessage: HeldMessage? = nil,
+        project: ProjectTag? = nil,
+        call: VoiceCallOffer? = nil,
+        plan: AgentPlan? = nil
     ) {
         self.paneID = paneID
         self.alias = alias
@@ -323,6 +332,9 @@ public struct Agent: Codable, Equatable, Identifiable, Sendable {
         self.codeState = codeState
         self.pullRequest = pullRequest
         self.heldMessage = heldMessage
+        self.project = project
+        self.call = call
+        self.plan = plan
     }
 
     /// The one-line subtitle on a chip: the pending question wins, then an
@@ -538,6 +550,8 @@ public struct PendingAction: Codable, Equatable, Sendable {
     public var button: String?
     /// Set when the user's own words can answer it.
     public var ownWords: OwnWords?
+    /// The change it is about (feature `pending-edit`). Nil when it is about none, or the daemon is older.
+    public var edit: PendingEdit?
 
     public enum OwnWords: String, Codable, Sendable {
         /// Typed as the answer.
@@ -547,7 +561,7 @@ public struct PendingAction: Codable, Equatable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, kind, question, options, agent, summary, command, factory, button
+        case id, kind, question, options, agent, summary, command, factory, button, edit
         case ownWords = "own_words"
         case createdAt = "created_at"
         case paneID = "pane_id"
@@ -566,7 +580,8 @@ public struct PendingAction: Codable, Equatable, Sendable {
         command: String? = nil,
         createdAt: Date? = nil,
         factory: FactoryAskMeta? = nil,
-        button: String? = nil
+        button: String? = nil,
+        edit: PendingEdit? = nil
     ) {
         self.id = id
         self.paneID = paneID
@@ -580,6 +595,7 @@ public struct PendingAction: Codable, Equatable, Sendable {
         self.createdAt = createdAt
         self.factory = factory
         self.button = button
+        self.edit = edit
     }
 
     public init(from decoder: Decoder) throws {
@@ -599,6 +615,7 @@ public struct PendingAction: Codable, Equatable, Sendable {
         button = try c.decodeIfPresent(String.self, forKey: .button)
         // A way this app does not know is none.
         ownWords = try c.decodeIfPresent(String.self, forKey: .ownWords).flatMap(OwnWords.init(rawValue:))
+        edit = (try? c.decodeIfPresent(PendingEdit.self, forKey: .edit)) ?? nil
     }
 
     /// A worker's approval prompt the user can answer by tap.
@@ -620,6 +637,8 @@ public struct PendingAction: Codable, Equatable, Sendable {
               var action = try? JSONDecoder().decode(PendingAction.self, from: data)
         else { return nil }
         if action.paneID.isEmpty { action.paneID = event.paneID ?? "" }
+        // The event has counts only: until the state brings the change, nothing can be answered.
+        if action.edit != nil { action.edit = PendingEdit(state: .reading) }
         self = action
     }
 }
@@ -824,9 +843,11 @@ public struct DaemonState: Codable, Equatable, Sendable {
     /// One head per factory project; nil from a daemon with no projects
     /// (or without the factory), `[]` when the key is an empty list.
     public var factory: [FactoryProjectHead]?
+    /// The projects that are not archived; nil from a daemon without the feature `projects`.
+    public var projects: [ProjectHead]?
 
     enum CodingKeys: String, CodingKey {
-        case agents, voice, herdr, version, brain, update, questions, factory
+        case agents, voice, herdr, version, brain, update, questions, factory, projects
         case herdrBackend = "herdr_backend"
         case herdrBackends = "herdr_backends"
         case herdrBackendOverride = "herdr_backend_override"
@@ -843,7 +864,8 @@ public struct DaemonState: Codable, Equatable, Sendable {
         case tickQuestions = "tick_questions"
     }
 
-    public init(agents: [Agent], pendingAction: PendingAction? = nil, questions: [PendingAction]? = nil, voice: VoiceInfo, herdr: String? = nil, herdrBackend: String? = nil, herdrBackends: [String]? = nil, herdrBackendOverride: String? = nil, version: String? = nil, brain: BrainInfo? = nil, voiceProvider: String? = nil, voiceModel: String? = nil, conversationStartedAt: Date? = nil, update: UpdateInfo? = nil, attentionCounts: AttentionCounts? = nil, spaceMutes: [SpaceMute]? = nil, endedAgents: [EndedAgent]? = nil, factory: [FactoryProjectHead]? = nil) {
+    public init(agents: [Agent], pendingAction: PendingAction? = nil, questions: [PendingAction]? = nil, voice: VoiceInfo, herdr: String? = nil, herdrBackend: String? = nil, herdrBackends: [String]? = nil, herdrBackendOverride: String? = nil, version: String? = nil, brain: BrainInfo? = nil, voiceProvider: String? = nil, voiceModel: String? = nil, conversationStartedAt: Date? = nil, update: UpdateInfo? = nil, attentionCounts: AttentionCounts? = nil, spaceMutes: [SpaceMute]? = nil, endedAgents: [EndedAgent]? = nil, factory: [FactoryProjectHead]? = nil, projects: [ProjectHead]? = nil) {
+        self.projects = projects
         self.endedAgents = endedAgents
         self.factory = factory
         self.update = update
@@ -897,6 +919,7 @@ public struct DaemonState: Codable, Equatable, Sendable {
                 if let head = try? FactoryProjectHead(from: entry) { factory?.append(head) }
             }
         }
+        projects = c.read(.projects, as: [ReadableEntry<ProjectHead>].self)?.compactMap(\.value)
     }
 
     /// The open question of a pane: from `questions`, else the pending

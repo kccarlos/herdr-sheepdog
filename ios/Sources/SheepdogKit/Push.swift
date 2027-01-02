@@ -139,6 +139,8 @@ public struct PushPayload: Equatable, Sendable {
     public var pendingID: String?
     /// The plan a "plan" notification is about (`sheepdog.plan_id`); such a one has no pane.
     public var planID: String?
+    /// The project a "project" notification is about (`sheepdog.project`); `paneID` is its lead's.
+    public var projectID: String?
     public var eventID: String?
     /// The daemon id of the computer that sent it (`sheepdog.computer`).
     public var computer: String?
@@ -150,7 +152,8 @@ public struct PushPayload: Equatable, Sendable {
 
     public init(kind: String, paneID: String, agent: String? = nil, pendingID: String? = nil, eventID: String? = nil,
                 computer: String? = nil, options: [PendingOption] = [], category: String? = nil, title: String? = nil, body: String? = nil,
-                planID: String? = nil) {
+                planID: String? = nil, projectID: String? = nil) {
+        self.projectID = projectID
         self.planID = planID
         self.kind = kind
         self.paneID = paneID
@@ -177,6 +180,7 @@ public struct PushPayload: Equatable, Sendable {
         agent = string("agent")
         pendingID = string("pending_id")
         planID = string("plan_id")
+        projectID = kind == "project" ? string("project") : nil
         eventID = string("event_id")
         computer = string("computer")
         let raw = sd["options"] as? [[String: Any]] ?? []

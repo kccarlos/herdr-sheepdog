@@ -33,13 +33,14 @@ export function agentDetails(agents, name) {
 // How many agents are in each attention group, from /api/state's `agents`.
 // The daemon sends `attention.group` (needs_you, working, done, not_running).
 // For a group this panel does not know the state decides, so a blocked agent
-// is never hidden.
+// is never hidden. What the user put off or put away is in no group.
 const GROUP_OF_STATE = { blocked: "needs_you", working: "working", idle: "done", done: "done" };
 const KEY_OF_GROUP = { needs_you: "needsYou", working: "working", done: "done", not_running: "notRunning" };
 
 export function attentionCounts(state) {
   const counts = { needsYou: 0, working: 0, done: 0, notRunning: 0 };
   for (const agent of Array.isArray(state?.agents) ? state.agents : []) {
+    if (agent?.attention?.later || agent?.attention?.put_away) continue;
     const given = agent?.attention?.group;
     // A terminal that only carries sessions: they are in the list themselves.
     if (agent?.sessions && given !== "needs_you") continue;

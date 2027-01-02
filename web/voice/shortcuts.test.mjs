@@ -90,3 +90,16 @@ test('the arrows open the next pane in the order given, wrap around, and leave t
   assert.equal(open, 'c', 'up with nothing open takes the last');
   stepAgent(list, [], 1, '', () => assert.fail('no agents: nothing opens'));
 });
+
+// Catches: Esc that ends or stops something while it should only make the call small.
+test('Esc makes the large call small, and stops nothing in a call', () => {
+  const esc = { key: 'Escape' };
+  assert.equal(voiceKeyAction(esc, { callLarge: true, canStop: false }).type, 'call-small');
+  assert.equal(voiceKeyAction(esc, { canStop: false }), null);
+});
+
+test('N goes to the next agent only while the line is there, and never from a field', () => {
+  const n = (more, event) => voiceKeyAction({ key: 'n', ...event }, { canNext: true, ...more })?.type;
+  assert.equal(n(), 'next-question');
+  for (const [more, event] of [[{ canNext: false }], [{ inField: true }], [{ cardOpen: true }], [{}, { repeat: true }], [{}, { metaKey: true }]]) assert.equal(n(more, event), undefined);
+});

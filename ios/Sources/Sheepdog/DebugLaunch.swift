@@ -146,6 +146,13 @@ enum DebugLaunch {
               let seconds = Double(arguments[i + 1]) else { return CardLabelState.duration }
         return seconds
     }
+    /// `-sheepdogUndoSeconds <seconds>`: how long the line with Undo stays
+    /// after Later and Put away (5 by default), for the same reason.
+    static var undoSeconds: Double {
+        guard let i = arguments.firstIndex(of: "-sheepdogUndoSeconds"), i + 1 < arguments.count,
+              let seconds = Double(arguments[i + 1]) else { return 5 }
+        return seconds
+    }
     /// `-sheepdogDemoCardAfter <seconds>`: with `-sheepdogDemoCard`, when
     /// the card comes (18 by default), so a test can first open another
     /// screen.

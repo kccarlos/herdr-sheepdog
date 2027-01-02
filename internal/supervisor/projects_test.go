@@ -71,7 +71,7 @@ func TestDeliverTypesNothingWhenItMayNot(t *testing.T) {
 		h.srv.Handle(method, func(json.RawMessage) (any, error) { return nil, errors.New("down") })
 	}
 	hold := func(h *harness) {
-		if err := h.sup.ProjectHost().Hold(context.Background(), projectPane, "and lint"); err != nil {
+		if _, err := h.sup.ProjectHost().Hold(context.Background(), projectPane, "and lint"); err != nil {
 			h.t.Fatal(err)
 		}
 	}
@@ -83,6 +83,7 @@ func TestDeliverTypesNothingWhenItMayNot(t *testing.T) {
 		{"no agent", projects.ErrGone, func(_ *harness, r *projects.Run) { r.Pane = "w9:p9" }},
 		{"it left, and only herdr knows", projects.ErrGone, func(h *harness, _ *projects.Run) { h.srv.RemoveAgent(projectPane) }},
 		{"another program", projects.ErrGone, func(_ *harness, r *projects.Run) { r.Kind = "codex" }},
+		{"another one of the same program", projects.ErrGone, func(h *harness, r *projects.Run) { r.FirstSeen = h.clock.Now().Add(-time.Hour) }},
 		{"another session", projects.ErrSession, func(h *harness, r *projects.Run) {
 			r.Session = "one"
 			_, _ = h.store.Update(projectPane, func(a *state.Agent) { a.SessionKind, a.SessionValue = herdr.SessionKindID, "two" })
@@ -249,7 +250,7 @@ func TestProjectInterrupt(t *testing.T) {
 				h.srv.SetScreen(projectPane, claudeWorkingScreen)
 			}
 			sent := ctrlCStopsAfter(h, projectPane, c.stopsAt)
-			got, err := h.sup.ProjectHost().Interrupt(context.Background(), projectPane)
+			got, err := h.sup.ProjectHost().Interrupt(context.Background(), projectRun)
 			if err != nil || got != c.want || sent.Load() != c.keys {
 				t.Errorf("stopped = %v, %v with %d keys; want %v with %d", got, err, sent.Load(), c.want, c.keys)
 			}
@@ -406,6 +407,16 @@ func TestProjectStart(t *testing.T) {
 		}
 		return got
 	}
+	tabs := true
+	w.srv.Handle("tab.create", func(p json.RawMessage) (any, error) {
+		if !tabs {
+			return nil, errors.New("no tabs here")
+		}
+		pane := herdr.PaneInfo{PaneID: "w20:p8", WorkspaceID: "w20", Cwd: w.bench, Status: herdr.StateUnknown}
+		w.srv.SetPane(pane)
+		w.srv.SetScreen(pane.PaneID, "bench ❯ ")
+		return map[string]any{"type": "tab_created", "root_pane": pane}, nil
+	})
 	lead := start(projects.StartSpec{Run: "l1", Name: "Garden site"})
 	beside := start(projects.StartSpec{Run: "t1", Name: strings.Repeat("花", 40), Beside: lead.Pane, Model: "haiku"})
 	tree := start(projects.StartSpec{Run: "t2", Name: "Header", Beside: lead.Pane, Branch: "sheepdog/p3k9/t2"})
@@ -415,7 +426,11 @@ func TestProjectStart(t *testing.T) {
 	if got := w.params("workspace.create"); len(got) != 1 || got[0]["label"] != "Garden site" {
 		t.Errorf("workspace.create = %v", got)
 	}
-	if got := w.params("pane.split"); len(got) != 1 || got[0]["target_pane_id"] != lead.Pane {
+	// Another split of the lead's terminal would leave no readable screen.
+	if got := w.params("tab.create"); len(got) != 1 || got[0]["workspace_id"] != "w20" || got[0]["label"] != strings.Repeat("花", 40) || beside.Pane != "w20:p8" {
+		t.Errorf("tab.create = %v, started in %s", got, beside.Pane)
+	}
+	if got := w.params("pane.split"); len(got) != 0 {
 		t.Errorf("pane.split = %v", got)
 	}
 	if got := w.params("worktree.create"); len(got) != 1 || got[0]["branch"] != "sheepdog/p3k9/t2" || got[0]["cwd"] != w.bench {
@@ -438,6 +453,12 @@ func TestProjectStart(t *testing.T) {
 		}
 	}
 	start(projects.StartSpec{Run: "t3", Name: "Links"})
+	tabs = false
+	split := len(w.params("pane.split"))
+	start(projects.StartSpec{Run: "t4", Name: "Forms", Beside: lead.Pane})
+	if got := w.params("pane.split"); len(got) != split+1 || got[split]["target_pane_id"] != lead.Pane {
+		t.Errorf("without tabs: pane.split = %v", got)
+	}
 }
 
 // Ready opens nothing and says what is wrong by its code.
@@ -481,5 +502,68 @@ func TestProjectReopen(t *testing.T) {
 	}
 	if p := w.startParams(); len(p) != 1 || !reflect.DeepEqual(p[0]["args"], []any{"--resume", endedID(1), "--allowedTools=x"}) {
 		t.Errorf("agent.start = %v", p)
+	}
+}
+
+// Guards against Stop all that a held message undoes: the agent is at rest, no
+// key is needed, and the message would go a moment later.
+func TestProjectInterruptKeepsTheHeldMessage(t *testing.T) {
+	h := holding(t)
+	h.sup.SetProjects(&fakeEngine{pokes: make(chan string, 100)})
+	h.transition(heldPane, herdr.StateWorking, herdr.StateDone)
+	host := h.sup.ProjectHost()
+	now, _ := host.Agent(heldPane)
+	h.clock.Advance(time.Minute)
+	run := projects.Run{Kind: now.Kind, Pane: heldPane, FirstSeen: now.FirstSeen}
+	if ok, err := host.Interrupt(context.Background(), run); !ok || err != nil {
+		t.Fatalf("Interrupt = %v, %v", ok, err)
+	}
+	h.due(time.Minute)
+	h.wantHeld("after the stop", 0, heldStopped)
+	now, _ = host.Agent(heldPane)
+	if !now.HeldStays || now.Held == "" {
+		t.Errorf("the engine sees %+v", now)
+	}
+	var refused *factory.Refusal
+	if _, err := host.Hold(context.Background(), heldPane, "More"); !errors.As(err, &refused) || refused.Code != projects.CodeMessageWaits || refused.Why != string(errHeldStays) {
+		t.Errorf("Hold = %v", err)
+	}
+	id := now.Held
+	if _, err := h.sup.SendHeld(context.Background(), heldPane, id); err != nil {
+		t.Fatal(err)
+	}
+	if now, _ = host.Agent(heldPane); now.HeldSent != id || now.Held != "" {
+		t.Errorf("after it went the engine sees %+v", now)
+	}
+}
+
+// Guards against a key or a close for an agent that the user started in the
+// terminal of a run that is gone.
+func TestProjectLeavesAnotherAgentAlone(t *testing.T) {
+	h := ready(newHarness(t))
+	h.transition(projectPane, herdr.StateIdle, herdr.StateWorking)
+	run := projectRun
+	run.FirstSeen = h.clock.Now().Add(-time.Hour)
+	sent := ctrlCStopsAfter(h, projectPane, 1)
+	host := h.sup.ProjectHost()
+	if ok, err := host.Interrupt(context.Background(), run); ok || !errors.Is(err, projects.ErrGone) || sent.Load() != 0 {
+		t.Errorf("Interrupt = %v, %v with %d keys", ok, err, sent.Load())
+	}
+	if err := host.Close(context.Background(), run); err != nil || len(h.srv.RequestsFor("pane.close")) != 0 {
+		t.Errorf("Close = %v, closed %v", err, h.srv.RequestsFor("pane.close"))
+	}
+}
+
+// Guards against an agent that comes up after its start was given up: it would
+// work for no run and count against no limit.
+func TestProjectStartThatFailsLeavesNoTerminal(t *testing.T) {
+	w := newSpawnWorld(t)
+	w.srv.Handle("agent.start", func(json.RawMessage) (any, error) { return nil, errors.New("no such program") })
+	spec := projects.StartSpec{Project: "p3k9", Run: "t1", Kind: "claude", Folder: w.bench, Name: "Links"}
+	if _, err := w.sup.ProjectHost().Start(context.Background(), spec); err == nil {
+		t.Fatal("it started")
+	}
+	if got := w.params("pane.close"); len(got) != 1 || got[0]["pane_id"] != "w20:p1" {
+		t.Errorf("pane.close = %v", got)
 	}
 }

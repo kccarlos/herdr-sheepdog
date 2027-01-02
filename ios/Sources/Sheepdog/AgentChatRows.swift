@@ -25,22 +25,22 @@ struct AgentChatRowView: View {
                 .font(.caption)
                 .foregroundStyle(Theme.muted)
                 .frame(maxWidth: .infinity)
-                .padding(.top, 18)
+                .padding(.top, chat.gap(over: row.id) ?? 18)
         case let .user(item, text, isOpen):
             UserWords(text: text, whole: item.text ?? text, label: "You: \(text)", id: "agentChat.user", isOpen: isOpen, isCut: item.cut,
                       toggle: { chat.toggle(row.id) }, chat: chat)
-                .padding(.top, 18)
+                .padding(.top, chat.gap(over: row.id) ?? 18)
         case let .sent(words):
             UserWords(text: words.text, whole: words.text, label: "You: \(words.text), sending", id: "agentChat.sent", isOpen: nil, isCut: false, toggle: {}, chat: chat)
                 .lineLimit(12)
                 .opacity(0.6)
-                .padding(.top, 18)
+                .padding(.top, chat.gap(over: row.id) ?? 18)
         case let .prose(_, item, blocks, isFirst, isLast):
             prose(item, blocks, isLast: isLast)
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(isFirst ? "\(agent):" : "\(agent), continued:")
                 .accessibilityIdentifier("agentChat.assistant")
-                .padding(.top, isFirst ? 16 : 14)
+                .padding(.top, chat.gap(over: row.id) ?? (isFirst ? 16 : 14))
         case let .thought(item, isOpen):
             thought(item, isOpen: isOpen)
         case let .tool(item, tool, isOpen):
@@ -54,6 +54,11 @@ struct AgentChatRowView: View {
             notice(item)
         case .working:
             AgentChatWorking()
+        case let .project(part):
+            if let actions = chat.projectActions {
+                ProjectRowView(row: part, actions: actions) { chat.toggle(row.id) }
+                    .padding(.top, chat.gap(over: row.id) ?? 16)
+            }
         }
     }
 

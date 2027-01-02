@@ -516,6 +516,50 @@ final class MultiComputerIsolationTests: XCTestCase {
         XCTAssertEqual(IsolationStub.recordedHostPaths, ["198.51.100.20:/api/agents/%2/pin"])
     }
 
+    private func waitForPaths(_ count: Int) async throws {
+        let deadline = Date().addingTimeInterval(5)
+        while IsolationStub.recordedHostPaths.count < count, Date() < deadline { try await Task.sleep(nanoseconds: 10_000_000) }
+    }
+
+    /// Catches: Undo asking which computer is the current one when it is pressed: after a
+    /// switch it changed the other computer's agent of the same pane id.
+    func testUndoOfAMovedRowGoesToItsOwnComputerAfterASwitch() async throws {
+        let (model, work, home) = try twoComputersWithAttention()
+        defer { work.stop(); home.stop() }
+        work.features = ["agent-later"]
+        model.putAway(try XCTUnwrap(model.agentsModel.agents.first { $0.paneID == "%1" }))
+        try await waitForPaths(1)
+
+        model.settings.computers.currentID = "home-id"
+        model.fleet.makeCurrent("home-id")
+        model.rowMoves.press()
+        XCTAssertFalse(model.agentsModel.agents.contains { $0.isMovedAway }, "Home Mac's agent stays as it is")
+        try await waitForPaths(2)
+        XCTAssertEqual(IsolationStub.recordedHostPaths, ["192.0.2.10:/api/agents/%1/put-away", "192.0.2.10:/api/agents/%1/put-away"])
+    }
+
+    /// Catches: an early Undo that waits for the first answer before the row moves, or a
+    /// first answer that then takes the row away again.
+    func testAnEarlyUndoMovesTheRowBackAtOnce() async throws {
+        let (model, work, home) = try twoComputersWithAttention()
+        defer { work.stop(); home.stop() }
+        work.features = ["agent-later"]
+        func isAway() -> Bool { model.agentsModel.agents.contains { $0.isMovedAway } }
+        IsolationStub.mode = .hang
+        model.putAway(try XCTUnwrap(model.agentsModel.agents.first { $0.paneID == "%1" }))
+        XCTAssertTrue(isAway())
+        try await waitForRequests(count: 1)
+        model.rowMoves.press()
+        XCTAssertFalse(isAway(), "before the first answer")
+        IsolationStub.releaseAll()
+        try await waitForRequests(count: 1) // the undo, only now
+        XCTAssertFalse(isAway(), "the first answer came")
+        IsolationStub.mode = .immediate
+        IsolationStub.releaseAll()
+        try await waitForPaths(2)
+        XCTAssertFalse(isAway())
+    }
+
     /// Catches: an expanded card on another computer marking the voice
     /// computer's agent with the same pane id seen, or the voice computer's
     /// seen marks hiding another computer's unseen turn.
@@ -713,6 +757,15 @@ private final class IsolationStub: URLProtocol {
         finish()
     }
 
+    /// `{"on":true}` in the request. URLSession gives a protocol the body as a stream.
+    private var asksOn: Bool {
+        guard let stream = request.httpBodyStream else { return false }
+        stream.open()
+        defer { stream.close() }
+        let asked = try? JSONSerialization.jsonObject(with: stream, options: []) as? [String: Any]
+        return asked?["on"] as? Bool ?? false
+    }
+
     private func finish() {
         guard let url = request.url else { return }
         if let host = url.host, url.path.hasPrefix("/api/agents/") {
@@ -737,6 +790,11 @@ private final class IsolationStub: URLProtocol {
                     "features": url.host == "198.51.100.20" ? ["files"] : []]
         case "/api/settings":
             body = ["chattiness": "normal", "levels": ["quiet", "normal", "chatty"], "languages": ["en"]]
+        case let path where path.hasSuffix("/put-away"):
+            // As the daemon: what it was asked for, so an Undo is answered with a row that is back.
+            let on = asksOn
+            body = ["ok": true, "undo": ["on": !on, "turn": 5],
+                    "attention": ["group": "done", "unread": false, "pinned": false, "turn": 5, "seen": 5, "put_away": on]]
         default:
             body = ["ok": true]
         }

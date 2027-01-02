@@ -1,0 +1,32 @@
+{
+  "agent": {
+    "pane_id": "fake:2",
+    "alias": "docs",
+    "kind": "claude",
+    "workspace": "",
+    "state": "working",
+    "state_since": "0001-01-01T00:00:00Z",
+    "plan": {
+      "step": 3,
+      "total": 7,
+      "text": "Write the tests"
+    }
+  },
+  "plan": {
+    "state": "stopped",
+    "steps": [
+      {
+        "text": "Read the code",
+        "state": "done"
+      },
+      {
+        "text": "Write the tests",
+        "state": "now"
+      },
+      {
+        "text": "Open the pull request",
+        "state": "open"
+      }
+    ]
+  }
+}

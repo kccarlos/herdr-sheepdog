@@ -1,0 +1,65 @@
+[
+  {
+    "status": 409,
+    "body": {
+      "reason": "agree_first",
+      "error": "I need your OK on the screen first."
+    }
+  },
+  {
+    "status": 409,
+    "body": {
+      "reason": "no_line",
+      "error": "It was started before calls were on, or outside Sheepdog. Start a new agent to talk."
+    }
+  },
+  {
+    "status": 409,
+    "body": {
+      "reason": "other_computer",
+      "error": "Voice calls work only for agents on the computer you are connected to."
+    }
+  },
+  {
+    "status": 409,
+    "body": {
+      "reason": "in_call",
+      "error": "You are already on a call."
+    }
+  },
+  {
+    "status": 409,
+    "body": {
+      "reason": "question_open",
+      "error": "This agent is waiting for an answer. Answer it first, then talk to it."
+    }
+  },
+  {
+    "status": 409,
+    "body": {
+      "reason": "no_voice",
+      "error": "Connect the voice on this device first."
+    }
+  },
+  {
+    "status": 409,
+    "body": {
+      "reason": "not_supported",
+      "error": "This agent has no voice of its own."
+    }
+  },
+  {
+    "status": 409,
+    "body": {
+      "reason": "typing",
+      "error": "Words that were not sent stand in this agent's terminal. Send or delete them first, then talk to it."
+    }
+  },
+  {
+    "status": 409,
+    "body": {
+      "reason": "not_ready",
+      "error": "Sheepdog can't tell whether this agent is ready. Look at its terminal, then try again."
+    }
+  }
+]

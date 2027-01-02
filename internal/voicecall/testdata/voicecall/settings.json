@@ -1,0 +1,14 @@
+[
+  {
+    "voice_calls": {
+      "on": false
+    }
+  },
+  {
+    "voice_calls": {
+      "on": true,
+      "at": "2027-01-02T08:55:00Z",
+      "device": "d4k2"
+    }
+  }
+]

@@ -15,6 +15,10 @@ enum Presentation: Identifiable, Equatable {
     /// + ▸ New shell: where it opens.
     case newShell
     case newFactoryProject
+    case newProject
+    case archivedProjects
+    /// The agents put off, or put away.
+    case movedAgents(MovedPage)
     /// A plan an assistant proposed.
     case plan(String, computerID: String)
     /// The report of a pane's screen that Sheepdog read wrong.
@@ -31,6 +35,8 @@ enum Presentation: Identifiable, Equatable {
     /// Before the voice and typed lines go to AI services, once; and the
     /// way back after they were turned off.
     case consent
+    /// Before a voice call: the agreement, or why it cannot be.
+    case call(VoiceCallSheet)
 
     var id: String {
         switch self {
@@ -40,6 +46,9 @@ enum Presentation: Identifiable, Equatable {
         case .newAgent: "newAgent"
         case .newShell: "newShell"
         case .newFactoryProject: "newFactoryProject"
+        case .newProject: "newProject"
+        case .archivedProjects: "archivedProjects"
+        case let .movedAgents(page): "movedAgents.\(page.rawValue)"
         case let .plan(id, computerID): "plan.\(computerID).\(id)"
         case let .misread(pane, computerID): "misread.\(computerID).\(pane)"
         case let .wholeMessage(pane, _, computerID): "wholeMessage.\(computerID).\(pane)"
@@ -48,6 +57,7 @@ enum Presentation: Identifiable, Equatable {
         case let .primer(primer): "primer.\(primer.rawValue)"
         case .demo: "demo"
         case .consent: "consent"
+        case let .call(sheet): "call.\(sheet.id)"
         }
     }
 

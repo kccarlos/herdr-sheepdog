@@ -39,6 +39,7 @@ shard-2  SheepdogUITests/PrivacyLinksUITests            # 35
 shard-2  SheepdogUITests/RenderChurnUITests
 shard-2  SheepdogUITests/AgentAttentionUITests
 shard-2  SheepdogUITests/RemoteCardActionsUITests
+shard-2  SheepdogUITests/RowSwipeUITests
 shard-2  SheepdogUITests/TerminalHistoryUITests
 shard-2  SheepdogUITests/HitTestUITests                # 1
 
@@ -89,10 +90,13 @@ shard-6  SheepdogUITests/IPadFactoryUITests
 shard-6  SheepdogUITests/IPadPlanCardUITests
 shard-6  SheepdogUITests/IPadPortraitKeyboardUITests
 shard-6  SheepdogUITests/IPadFactoryGraphWindowUITests
+shard-7  SheepdogUITests/VoiceCallUITests
 shard-7  SheepdogUITests/FactoryGraphWindowUITests
 shard-7  SheepdogUITests/FactoryTaskAndGoalUITests
 shard-7  SheepdogUITests/FactorySettingsUITests
 shard-7  SheepdogUITests/FactorySettingsWordsUITests
+shard-7  SheepdogUITests/ProjectsUITests
+shard-7  SheepdogUITests/ProjectShotsUITests           # skips itself without its env
 # Show screen (Mac): the sign-in page and a closed port. The real-Mac,
 # full-flow and scene classes skip themselves without their env.
 shard-7  SheepdogUITests/ScreenSignInUITests
@@ -106,3 +110,5 @@ shard-7  SheepdogUITests/ScreenContextEntryUITests
 shard-7  SheepdogUITests/ScreenSoundUITests
 shard-7  SheepdogUITests/ScreenClipboardUITests
 shard-7  SheepdogUITests/ScreenStandardUITests
+shard-7  SheepdogUITests/EditCardUITests               # new: fixture daemon, about 60
+shard-7  SheepdogUITests/NextAgentUITests              # new: about 90

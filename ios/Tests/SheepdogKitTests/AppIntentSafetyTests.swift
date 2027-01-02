@@ -80,7 +80,7 @@ final class AppIntentSafetyTests: XCTestCase {
     /// says here whether it answers a request. None may.
     private func answersARequest(_ action: AppRoute.Action) -> Bool {
         switch action {
-        case .showConversation, .connect, .toggleMute, .toggleTalk, .stop, .disconnect, .openAgent, .openWindow:
+        case .showConversation, .connect, .toggleMute, .toggleTalk, .stop, .disconnect, .endCall, .openAgent, .openWindow:
             return false
         }
     }

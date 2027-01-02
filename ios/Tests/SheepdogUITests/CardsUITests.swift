@@ -60,7 +60,7 @@ final class CardsUITests: UITestCase {
         // (The list is lazy: an off-screen row is not there at all.) On an
         // SE the pinned approval card leaves the list no room: answer it.
         let approve = app.buttons["approval.option.1"]
-        if approve.waitForExistence(timeout: 3), approve.isTappable {
+        if approve.waitForExistence(timeout: 3), approve.waitUntilTappable(timeout: 2) {
             approve.tap()
             sleep(2)
         }

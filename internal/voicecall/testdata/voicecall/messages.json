@@ -1,0 +1,286 @@
+[
+  {
+    "name": "a client that knows calls",
+    "message": {
+      "type": "client-ready",
+      "protocol": 1,
+      "client": {
+        "name": "sheepdog-ios",
+        "version": "0.3.0 (20)",
+        "platform": "ios"
+      },
+      "features": [
+        "voice-call"
+      ]
+    }
+  },
+  {
+    "name": "no call before",
+    "message": {
+      "type": "call",
+      "call": {
+        "state": "desk",
+        "can_interrupt": false
+      }
+    }
+  },
+  {
+    "name": "ringing",
+    "message": {
+      "type": "call",
+      "call": {
+        "id": "c7f3a91b2",
+        "pane_id": "w3:p6",
+        "spoken": "blog",
+        "state": "ringing",
+        "since": "2027-01-02T09:02:00Z",
+        "can_interrupt": false
+      }
+    }
+  },
+  {
+    "name": "on",
+    "message": {
+      "type": "call",
+      "call": {
+        "id": "c7f3a91b2",
+        "pane_id": "w3:p6",
+        "spoken": "blog",
+        "state": "on",
+        "since": "2027-01-02T09:02:00Z",
+        "can_interrupt": false
+      }
+    }
+  },
+  {
+    "name": "on, can interrupt",
+    "message": {
+      "type": "call",
+      "call": {
+        "id": "c7f3a91b2",
+        "pane_id": "w3:p6",
+        "spoken": "blog",
+        "state": "on",
+        "since": "2027-01-02T09:02:00Z",
+        "can_interrupt": true
+      }
+    }
+  },
+  {
+    "name": "the client was away",
+    "message": {
+      "type": "call",
+      "call": {
+        "id": "c7f3a91b2",
+        "pane_id": "w3:p6",
+        "spoken": "blog",
+        "state": "waiting",
+        "since": "2027-01-02T09:02:00Z",
+        "can_interrupt": false
+      }
+    }
+  },
+  {
+    "name": "asked by voice before the agreement",
+    "message": {
+      "type": "call",
+      "call": {
+        "pane_id": "w3:p6",
+        "spoken": "blog",
+        "state": "agree",
+        "since": "2027-01-02T09:02:00Z",
+        "can_interrupt": false
+      }
+    }
+  },
+  {
+    "name": "ended: back",
+    "message": {
+      "type": "call",
+      "call": {
+        "id": "c7f3a91b2",
+        "pane_id": "w3:p6",
+        "spoken": "blog",
+        "state": "desk",
+        "since": "2027-01-02T09:06:00Z",
+        "can_interrupt": false,
+        "reason": "back"
+      }
+    }
+  },
+  {
+    "name": "ended: hung_up",
+    "message": {
+      "type": "call",
+      "call": {
+        "id": "c7f3a91b2",
+        "pane_id": "w3:p6",
+        "spoken": "blog",
+        "state": "desk",
+        "since": "2027-01-02T09:06:00Z",
+        "can_interrupt": false,
+        "reason": "hung_up",
+        "text": "The blog agent hung up."
+      }
+    }
+  },
+  {
+    "name": "ended: agent_ended",
+    "message": {
+      "type": "call",
+      "call": {
+        "id": "c7f3a91b2",
+        "pane_id": "w3:p6",
+        "spoken": "blog",
+        "state": "desk",
+        "since": "2027-01-02T09:06:00Z",
+        "can_interrupt": false,
+        "reason": "agent_ended",
+        "text": "The call ended. Antigravity says: You have reached the weekly limit of your plan."
+      }
+    }
+  },
+  {
+    "name": "ended: no_answer",
+    "message": {
+      "type": "call",
+      "call": {
+        "id": "c7f3a91b2",
+        "pane_id": "w3:p6",
+        "spoken": "blog",
+        "state": "desk",
+        "since": "2027-01-02T09:06:00Z",
+        "can_interrupt": false,
+        "reason": "no_answer",
+        "text": "Could not reach the blog agent. Antigravity says: Voice chat is not available."
+      }
+    }
+  },
+  {
+    "name": "ended: changed",
+    "message": {
+      "type": "call",
+      "call": {
+        "id": "c7f3a91b2",
+        "pane_id": "w3:p6",
+        "spoken": "blog",
+        "state": "desk",
+        "since": "2027-01-02T09:06:00Z",
+        "can_interrupt": false,
+        "reason": "changed",
+        "text": "Antigravity has changed how its voice connects. Update Sheepdog to talk to it."
+      }
+    }
+  },
+  {
+    "name": "ended: offline",
+    "message": {
+      "type": "call",
+      "call": {
+        "id": "c7f3a91b2",
+        "pane_id": "w3:p6",
+        "spoken": "blog",
+        "state": "desk",
+        "since": "2027-01-02T09:06:00Z",
+        "can_interrupt": false,
+        "reason": "offline",
+        "text": "The call ended while you were offline."
+      }
+    }
+  },
+  {
+    "name": "ended: replaced",
+    "message": {
+      "type": "call",
+      "call": {
+        "id": "c7f3a91b2",
+        "pane_id": "w3:p6",
+        "spoken": "blog",
+        "state": "desk",
+        "since": "2027-01-02T09:06:00Z",
+        "can_interrupt": false,
+        "reason": "replaced"
+      }
+    }
+  },
+  {
+    "name": "ended: idle",
+    "message": {
+      "type": "call",
+      "call": {
+        "id": "c7f3a91b2",
+        "pane_id": "w3:p6",
+        "spoken": "blog",
+        "state": "desk",
+        "since": "2027-01-02T09:06:00Z",
+        "can_interrupt": false,
+        "reason": "idle",
+        "text": "The call ended because nobody spoke for 10 minutes."
+      }
+    }
+  },
+  {
+    "name": "ended: switched_off",
+    "message": {
+      "type": "call",
+      "call": {
+        "id": "c7f3a91b2",
+        "pane_id": "w3:p6",
+        "spoken": "blog",
+        "state": "desk",
+        "since": "2027-01-02T09:06:00Z",
+        "can_interrupt": false,
+        "reason": "switched_off",
+        "text": "The call ended because voice calls were switched off."
+      }
+    }
+  },
+  {
+    "name": "ended: restarted",
+    "message": {
+      "type": "call",
+      "call": {
+        "id": "c7f3a91b2",
+        "pane_id": "w3:p6",
+        "spoken": "blog",
+        "state": "desk",
+        "since": "2027-01-02T09:06:00Z",
+        "can_interrupt": false,
+        "reason": "restarted",
+        "text": "The call ended because Sheepdog restarted."
+      }
+    }
+  },
+  {
+    "name": "ended: failed",
+    "message": {
+      "type": "call",
+      "call": {
+        "id": "c7f3a91b2",
+        "pane_id": "w3:p6",
+        "spoken": "blog",
+        "state": "desk",
+        "since": "2027-01-02T09:06:00Z",
+        "can_interrupt": false,
+        "reason": "failed",
+        "text": "The call ended because the sound no longer got through."
+      }
+    }
+  },
+  {
+    "name": "ended: no_answer without a line",
+    "message": {
+      "type": "call",
+      "call": {
+        "id": "c7f3a91b2",
+        "pane_id": "w3:p6",
+        "spoken": "blog",
+        "state": "desk",
+        "since": "2027-01-02T09:06:00Z",
+        "can_interrupt": false,
+        "reason": "no_answer",
+        "text": "Could not reach the blog agent."
+      }
+    }
+  }
+]

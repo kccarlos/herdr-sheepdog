@@ -21,6 +21,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
 	"github.com/kccarlos/herdr-sheepdog/internal/daemon"
 	"github.com/kccarlos/herdr-sheepdog/internal/projects"
+	"github.com/kccarlos/herdr-sheepdog/internal/style"
 )
 
 // `sheepdog project` is what the lead and the threads of a project say to the
@@ -49,7 +50,7 @@ Lead:
   tell t2 "text"                  answer a thread or give its next step
   accept t2 "what you checked"    after you looked at its result yourself
   stop t2, close t2               interrupt a thread, end a finished one
-  decide "question" --option "A" --option "B"     ask the user
+  decide "question" --option "A" --option "B" [--reason "why"]     ask the user
   state "where it stands"         for a lead that takes over
   note "fact" [--pin]             for every thread
 
@@ -70,7 +71,7 @@ approves permissions, spending, publishing, releasing and deleting data.`)
 // Which verb takes which is the daemon's to say.
 var projectFlags = map[string]bool{
 	"brief": false, "point": false, "file": false, "agent": false, "model": false,
-	"option": false, "step": false, "path": false, "link": false, "not-done": false, "question": false,
+	"option": false, "reason": false, "step": false, "path": false, "link": false, "not-done": false, "question": false,
 	"write": true, "pin": true,
 }
 
@@ -88,6 +89,9 @@ func runProject(ctx context.Context, args []string, stdout, stderr io.Writer) in
 	}
 	if c.Key == "" || c.Verb == "" {
 		printProjectUsage(stderr)
+		if o := style.For(stderr); len(args) == 0 && o.Styled {
+			showProjectsHint(o)
+		}
 		return 2
 	}
 	cfg, err := config.Load("")
@@ -96,6 +100,13 @@ func runProject(ctx context.Context, args []string, stdout, stderr io.Writer) in
 		return 1
 	}
 	return printProjectReply(sendProject(ctx, daemon.LocalURL(cfg.Web.Bind, cfg.Web.Port), cfg.DataDir, c), stdout, stderr)
+}
+
+// showProjectsHint is for the person who typed the agents' command by mistake.
+func showProjectsHint(o style.Out) {
+	o.Gap()
+	o.Say("Looking for your projects?")
+	o.Next("sheepdog projects")
 }
 
 func printProjectReply(r projects.Reply, stdout, stderr io.Writer) int {
@@ -265,5 +276,5 @@ func mailProject(ctx context.Context, box, id string, body []byte) projects.Repl
 	if r, ok := answer(); ok {
 		return r
 	}
-	return projects.Reply{Why: noAnswer}
+	return projects.Reply{Why: noAnswer, Fix: "It may still be done. Run status before you send it again."}
 }

@@ -29,7 +29,45 @@ struct FloatingDock: View {
 
     private var motion: Namespace.ID { motionNamespace ?? fallbackNamespace }
 
+    /// A voice call is on: Sheepdog is on hold, and this is the call's place.
+    private var inCall: Bool { model.calls.core.isActive && scenes.isOwner(sceneID) }
+
     var body: some View {
+        VStack(spacing: 8) {
+            // Also in a call: it has 5 seconds.
+            if !docked { ProjectUndoBar() }
+            if !docked { RowUndoBar() }
+            ZStack(alignment: .bottom) {
+                if inCall {
+                    // The sidebar's foot stays empty: the row is on the page.
+                    if !docked, model.calls.showsRow, !model.calls.hasAgentPage {
+                        SessionCallRow(showsOthers: showsQuestions).transition(.opacity)
+                    }
+                } else {
+                    VStack(spacing: 8) {
+                        if scenes.isOwner(sceneID), !model.calls.hasAgentPage { SessionCallEnd() }
+                        dock
+                    }
+                    .transition(.opacity)
+                }
+            }
+        }
+        .animation(Theme.ease(reduceMotion: reduceMotion), value: inCall)
+        .onChange(of: inCall) { if inCall { ui.typing = false } }
+        // The conversation is not in front any more: the line after an answer is over.
+        .onChange(of: showsQuestions) { if !showsQuestions { model.afterAnswer.left(.conversation) } }
+        .onDisappear { if showsQuestions { model.afterAnswer.left(.conversation) } }
+    }
+
+    /// "Later" in the ⋯ of a card, for the agent's own computer.
+    private func laterMenu(_ question: PendingAction) -> AnyView? {
+        let remote = model.remoteQuestion(question.id), computer = remote?.computerID
+        let agents = computer.map { id in model.agentsModel.agents(on: id, model.session(id)?.agents ?? []) } ?? model.agentsModel.agents
+        guard let agent = agents.first(where: { $0.paneID == question.paneID }), case .later? = model.rowMove(agent, computer: computer) else { return nil }
+        return AnyView(LaterCardMenu(name: agent.displayName) { model.putOff(agent, until: $0, computer: computer) })
+    }
+
+    private var dock: some View {
         VStack(spacing: 8) {
             // Every open question floats above the capsule.
             let cards = showsQuestions ? model.floatingQuestions : []
@@ -39,15 +77,26 @@ struct FloatingDock: View {
                     cards: cards,
                     voiceQuestionID: model.approval?.pending.id,
                     time: { question in
-                        model.flock.all.first { $0.paneID == question.paneID }?.timeInState(at: DemoClock.now())
+                        let agent = model.flock.all.first { $0.paneID == question.paneID }
+                        let back = agent?.attention?.backFromLater == true ? LaterWords.back : nil
+                        return [back, agent?.timeInState(at: DemoClock.now())].compactMap { $0 }.joined(separator: " · ").trimmedOrNil
                     },
                     area: questionArea,
                     remote: { model.remoteQuestion($0) },
-                    talkTo: { model.talk(to: $0) }
+                    talkTo: { model.talk(to: $0) },
+                    later: { laterMenu($0) }
                 ) { id, indexes in
+                    model.afterAnswer.answering(model.questionKey(id), at: .conversation)
                     model.answer(question: id, options: indexes, on: ownerID)
                 }
+                .modifier(OwnWordsAt(place: .conversation))
                 .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+            }
+            if showsQuestions, model.afterAnswer.lines[.conversation] != nil {
+                NextLine(place: .conversation, words: ui.typing ? "typing" : "")
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                    .background(RoundedRectangle(cornerRadius: Theme.Radius.large, style: .continuous).fill(Theme.surface))
             }
 
             // A window that does not hold the audio shows no coach mark and

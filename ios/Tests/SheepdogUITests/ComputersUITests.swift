@@ -92,7 +92,7 @@ final class ComputersUITests: UITestCase {
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogComputers", "Work Mac=\(workHost);Home Mac=\(homeHost);Studio=127.0.0.1:9"]
         app.launch()
 
-        // The conversation: Work Mac's question first, then Home Mac's,
+        // The conversation: Home Mac's question first, which is older, then Work Mac's,
         // labelled, with Talk to. Two cards may not fit above the capsule:
         // then the "2 questions" bar opens them in the sheet.
         let label = app.descendants(matching: .any).matching(identifier: "computerLabel.question.fixture-2").firstMatch
@@ -135,8 +135,7 @@ final class ComputersUITests: UITestCase {
 
         // Answer Home Mac's question by tap: it goes to Home Mac.
         let yes = app.buttons["question.writer.option.1"]
-        XCTAssertTrue(yes.waitForExistence(timeout: 5))
-        yes.tap()
+        tapWhenTappable(yes, "Yes on Home Mac's question")
         XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "question.writer.answered").firstMatch.waitForExistence(timeout: 10), "answered on Home Mac")
 
         // Settings ▸ Computers and one computer's page.

@@ -42,6 +42,18 @@ type AgentAttention struct {
 	Muted bool `json:"muted"`
 	// Shared is true when the marks are hc labels every Herdr client sees.
 	Shared bool `json:"shared"`
+	// PutAway, Later and BackFromLater are of the agent-later feature.
+	PutAway bool `json:"put_away,omitempty"`
+	// Later is the question that was put off, until when.
+	Later *LaterMark `json:"later,omitempty"`
+	// BackFromLater: its time came, and the question still waits.
+	BackFromLater bool `json:"back_from_later,omitempty"`
+}
+
+// LaterMark is a question the user put off. It always has an end.
+type LaterMark struct {
+	PendingID string    `json:"pending_id"`
+	Until     time.Time `json:"until"`
 }
 
 // AttentionCounts are the numbers the badges and the status line use.
@@ -49,6 +61,10 @@ type AttentionCounts struct {
 	NeedsYou   int `json:"needs_you"`
 	Working    int `json:"working"`
 	DoneUnread int `json:"done_unread"`
+	// Later and PutAway are of the agent-later feature; NeedsYou leaves out
+	// what was put off.
+	Later   int `json:"later,omitempty"`
+	PutAway int `json:"put_away,omitempty"`
 }
 
 // SpaceMuteInfo is one muted space in /api/state.
@@ -125,9 +141,13 @@ func (s *Supervisor) AttentionState(ctx context.Context, agents []state.Agent) A
 		idx = s.folders(ctx)
 	}
 	for _, row := range agents {
-		a := attentionOf(row, marksOf(all, row), s.rowMuted(idx, row))
+		a := s.attentionNow(row, marksOf(all, row), s.rowMuted(idx, row))
 		out.Agents[row.PaneID] = a
 		switch {
+		case a.Later != nil:
+			out.Counts.Later++
+		case a.PutAway:
+			out.Counts.PutAway++
 		case a.Group == attention.GroupNeedsYou:
 			out.Counts.NeedsYou++
 		case a.Group == attention.GroupWorking:
@@ -165,7 +185,9 @@ func (s *Supervisor) MarkSeen(ctx context.Context, paneID string, turn *uint64, 
 	var m herdr.Marks
 	switch {
 	case unread:
-		m, err = s.cfg.Marker.MarkUnread(ctx, paneID)
+		if m, err = s.cfg.Marker.MarkUnread(ctx, paneID); err == nil {
+			s.forgetPutAway(paneID) // it comes back
+		}
 	case turn != nil:
 		m, err = s.cfg.Marker.MarkSeen(ctx, paneID, *turn)
 	default:
@@ -208,7 +230,7 @@ func (s *Supervisor) afterMarkWrite(row state.Agent, m herdr.Marks, err error, v
 		s.log.Log(logSource, "supervisor.attention_error", row.PaneID, map[string]any{"stage": "write", "error": err.Error()})
 		return AgentAttention{}, fmt.Errorf("herdr did not take the mark: %w", err)
 	}
-	a := attentionOf(row, m, s.paneMutedCached(row.PaneID))
+	a := s.attentionNow(row, m, s.paneMutedCached(row.PaneID))
 	s.noteAttention(row.PaneID, a, via)
 	return a, nil
 }
@@ -230,7 +252,7 @@ func (s *Supervisor) seedAttention(ctx context.Context, row state.Agent) {
 	if !ok {
 		return
 	}
-	s.seedAttentionWith(row.PaneID, attentionOf(row, m, false))
+	s.seedAttentionWith(row.PaneID, s.attentionNow(row, m, false))
 }
 
 // noteAttention logs agent.attention unless a is what the last event for the
@@ -253,6 +275,7 @@ func (s *Supervisor) noteAttention(paneID string, a AgentAttention, via string) 
 	if a.Seen != nil {
 		f["seen"] = *a.Seen
 	}
+	a.rowFields(f) // later.go
 	s.log.Log(logSource, "agent.attention", paneID, f)
 }
 
@@ -264,7 +287,7 @@ func sameAttention(a, b AgentAttention) bool {
 	if !sameSeen(a.Seen, b.Seen) {
 		return false
 	}
-	return a.Group == b.Group && a.Unread == b.Unread && a.Pinned == b.Pinned && a.Turn == b.Turn
+	return a.Group == b.Group && a.Unread == b.Unread && a.Pinned == b.Pinned && a.Turn == b.Turn && sameRow(a, b)
 }
 
 // attentionChanged handles a mark that changed outside the routes (another
@@ -282,7 +305,8 @@ func (s *Supervisor) attentionChanged(ctx context.Context, paneID string) {
 	if !ok {
 		return
 	}
-	a := attentionOf(row, m, false)
+	s.endPutAway(row, m)
+	a := s.attentionNow(row, m, false)
 	// A pane looked at in the original herdr's own window moves seen and
 	// nothing else; any other change (a label, a turn that ended) came
 	// from herdr.
@@ -309,7 +333,9 @@ func (s *Supervisor) attentionAfterTransition(ctx context.Context, row state.Age
 	if err != nil {
 		return
 	}
-	a := attentionOf(row, marksOf(all, row), false)
+	m := marksOf(all, row)
+	s.endPutAway(row, m)
+	a := s.attentionNow(row, m, false)
 	s.attMu.Lock()
 	_, had := s.attLast[row.PaneID]
 	s.attMu.Unlock()
@@ -446,22 +472,27 @@ func viaPlace(via string) string {
 }
 
 // holdSpaceQuestions holds the open questions of the space at path, just
-// muted, as if they had been asked in it: the voice's pending question
-// leaves the slot, and each is held (listed for the phone, answerable by
-// tap) and no longer counts as told, so neither a bare yes nor the
-// orchestrator's send_keys answers it until it is announced again
-// (unmuting does that, announceHeld). The user muted the space; a
+// muted, as if they had been asked in it. The user muted the space; a
 // question there is the phone's now, heard or not.
 func (s *Supervisor) holdSpaceQuestions(idx *folderIndex, path string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.holdQuestionsLocked("space_muted", func(row state.Agent) bool { return s.folderOfPane(idx, row) == path })
+}
+
+// holdQuestionsLocked holds the open questions of the agents that match:
+// the voice's pending question leaves the slot, and each is held (listed for
+// the phone, answerable by tap) and no longer counts as told, so neither a
+// bare yes nor the orchestrator's send_keys answers it until it is announced
+// again (announceQuestions). Caller holds s.mu.
+func (s *Supervisor) holdQuestionsLocked(reason string, match func(state.Agent) bool) {
 	for pane := range s.told.asked {
-		if row, ok := s.store.Get(pane); ok && s.folderOfPane(idx, row) == path {
+		if row, ok := s.store.Get(pane); ok && match(row) {
 			delete(s.told.asked, pane)
 		}
 	}
 	for k := range s.told.stated {
-		if row, ok := s.store.Get(k.pane); ok && s.folderOfPane(idx, row) == path {
+		if row, ok := s.store.Get(k.pane); ok && match(row) {
 			delete(s.told.stated, k)
 		}
 	}
@@ -470,7 +501,7 @@ func (s *Supervisor) holdSpaceQuestions(idx *folderIndex, path string) {
 	changed := false
 	for k, q := range open {
 		row, ok := s.store.Get(q.PaneID)
-		if !ok || s.folderOfPane(idx, row) != path || (q.Held && s.heldQuestion(q.ID)) {
+		if !ok || !match(row) || (q.Held && s.heldQuestion(q.ID)) {
 			continue
 		}
 		if has && p.ID == q.ID {
@@ -486,7 +517,7 @@ func (s *Supervisor) holdSpaceQuestions(idx *folderIndex, path string) {
 		s.holdQuestion(q.ID)
 		s.untellLocked(k)
 		changed = true
-		s.log.Log(logSource, "pending.held", q.PaneID, map[string]any{"id": q.ID, "agent": s.aliasOf(q.PaneID), "reason": "space_muted"})
+		s.log.Log(logSource, "pending.held", q.PaneID, map[string]any{"id": q.ID, "agent": s.aliasOf(q.PaneID), "reason": reason})
 	}
 	if changed {
 		s.invalidateBriefingLocked()
@@ -726,6 +757,9 @@ func (s *Supervisor) holdsQuestionOf(paneID string) bool {
 // Caller holds s.mu (it reads the store only).
 func (s *Supervisor) heldQuestionsLine() string {
 	held := s.heldQuestions()
+	if line := s.putOffLine(held); line != "" {
+		return line
+	}
 	switch len(held) {
 	case 0:
 		return ""
@@ -780,14 +814,21 @@ func (s *Supervisor) promoteHeldLocked(q state.PendingAction) state.PendingActio
 }
 
 // announceHeld announces, once, the questions that were held in the space at
-// path now that it is not muted: each is spoken like a new block (and so
+// path now that it is not muted. What the user put off stays so.
+func (s *Supervisor) announceHeld(path string) {
+	s.announceQuestions(func(idx *folderIndex, row state.Agent, q state.PendingAction) bool {
+		return s.folderOfPane(idx, row) == path && !s.putOff(q.PaneID, q.ID)
+	})
+}
+
+// announceQuestions announces the held questions that match: each is spoken like a new block (and so
 // becomes answerable by voice when it is heard). A question whose agent has
 // moved on is dropped quietly. They are announced one after the other,
 // oldest first, on one tracked goroutine (shutdown ends and waits for it
 // before the orchestrator closes): the question the voice is on is the
 // last one spoken, and a later one does not cut the one before it off
 // (queued).
-func (s *Supervisor) announceHeld(path string) {
+func (s *Supervisor) announceQuestions(match func(*folderIndex, state.Agent, state.PendingAction) bool) {
 	if !s.track() {
 		return
 	}
@@ -800,7 +841,7 @@ func (s *Supervisor) announceHeld(path string) {
 				return
 			}
 			row, ok := s.store.Get(q.PaneID)
-			if !ok || s.folderOfPane(idx, row) != path || !s.heldQuestion(q.ID) {
+			if !ok || !match(idx, row, q) || !s.heldQuestion(q.ID) {
 				continue
 			}
 			if row.State != herdr.StateBlocked && row.State != herdr.StateDone && row.State != herdr.StateIdle {
@@ -811,7 +852,11 @@ func (s *Supervisor) announceHeld(path string) {
 				cancel()
 				continue
 			}
+			if s.cameBack(q) {
+				s.newEventID(q.PaneID) // the phones were told of the last one already
+			}
 			s.announce(ctx, announcement{row: row, kind: pushQuestion, event: brain.PromiseEventBlocked, sentence: q.SpokenSummary, pending: q.ID, queued: announced > 0, unmuted: true})
+			s.letGoAfterLater(q)
 			cancel()
 			announced++
 		}
@@ -832,5 +877,9 @@ func (s *Supervisor) logMutedQuiet(a announcement, level Chattiness) {
 	if a.kind == pushPromiseOnly {
 		return
 	}
-	s.log.Log(logSource, "supervisor.push_quiet", a.row.PaneID, map[string]any{"text": a.sentence, "chattiness": string(level), "reason": "space_muted"})
+	reason := "space_muted"
+	if s.putOff(a.row.PaneID, a.pending) {
+		reason = "put_off"
+	}
+	s.log.Log(logSource, "supervisor.push_quiet", a.row.PaneID, map[string]any{"text": a.sentence, "chattiness": string(level), "reason": reason})
 }

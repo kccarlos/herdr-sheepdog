@@ -28,6 +28,7 @@ struct AllAgentsView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var filter: AgentFilter = .all
     @State private var openDone: Set<String> = []
+    @AccessibilityFocusState private var voiceOver: String?
 
     private var search: AgentSearch { ui.search.search }
     private var everyAgent: FactoryAgentsList { model.agentsModel.factoryList }
@@ -207,9 +208,18 @@ struct AllAgentsView: View {
                             }
                         }
                     }
+                    if search.isEmpty, filter == .all { MovedFoot() }
                 }
                 .padding(.horizontal, 24)
                 .padding(.vertical, 14)
+                .closesOpenRow(model.rowMoves)
+                .environment(\.answersWait, model.rowMoves.hold.holds)
+            }
+            .closesOpenRowBelow(model.rowMoves)
+            .onChange(of: model.rowMoves.voiceOver) { _, key in
+                guard let key else { return }
+                voiceOver = key
+                model.rowMoves.voiceOver = nil
             }
             .scrollDismissesKeyboard(.interactively)
             .accessibilityIdentifier("allAgents.grid")
@@ -223,20 +233,26 @@ struct AllAgentsView: View {
     /// Computer sections open for it, and those with nothing are left out.
     @ViewBuilder
     private func found(_ sections: [ComputerSnapshot]) -> some View {
-        let others = sections.filter { !$0.isCurrent && $0.reachability.isOnline && !$0.factoryList.matching(search).shown(filter).isEmpty }
-        if !shown.isEmpty {
+        let others = sections.filter { !$0.isCurrent && $0.reachability.isOnline && !found(in: $0.factoryList.matching(search)).isEmpty }
+        let moved = factoryList.agents.moved.filter(filter.matches)
+        if !shown.isEmpty || !moved.isEmpty {
             if !sections.isEmpty { ComputerHeaderRow(id: model.currentComputerID) }
             sectioned(factoryList, computer: nil)
+            columns(moved.map(CardItem.agent), computer: nil, firstAskID: nil)
         }
         ForEach(others) { computer in
             ComputerHeaderRow(id: computer.id)
             sectioned(computer.factoryList.matching(search), computer: computer)
+            columns(computer.factoryList.matching(search).agents.moved.filter(filter.matches).map(CardItem.agent), computer: computer, firstAskID: nil)
         }
-        if shown.isEmpty, others.isEmpty { NoAgentFound() }
+        if shown.isEmpty, moved.isEmpty, others.isEmpty { NoAgentFound() }
         ChatHitsSection(search: ui.search) { hit in
             hit.agent(current: everyAgent, others: sections).flatMap { $0.group != .notRunning && filter.matches($0) ? $0 : nil }
         }
     }
+
+    /// What a search finds in a list: also what was put away or put off.
+    private func found(in list: FactoryAgentsList) -> [Agent] { list.shown(filter) + list.agents.moved.filter(filter.matches) }
 
     /// Agents and factory project heads under Needs you / Working / Stopped / Done.
     @ViewBuilder
@@ -321,7 +337,7 @@ struct AllAgentsView: View {
                     let question = computer.map { model.remoteCard(computer: $0.id, paneID: agent.paneID) }
                         ?? model.questionCard(for: agent.paneID)
                     let key = computer.map { "\($0.id)|\(agent.paneID)" } ?? agent.paneID
-                    AgentCard(
+                    SwipeRow(agent: agent, computer: computer?.id, next: { neighbour(of: key, on: computer) }) { touch in AgentCard(
                         agent: agent, question: question, primary: agent.paneID == first,
                         voiceQuestion: computer == nil && question?.pending.id == model.approval?.pending.id,
                         showsEarlier: true, computer: computer?.id,
@@ -332,13 +348,22 @@ struct AllAgentsView: View {
                                 else { model.agentsModel.expandedAgents.remove(key) }
                             }
                         ),
-                        answer: { model.answer(question: $0, options: $1, on: ownerID) }
-                    )
+                        answer: { if !touch.moved { model.answer(question: $0, options: $1, on: ownerID) } } // a touch that moved never answers
+                    ) }
+                    .accessibilityFocused($voiceOver, equals: key)
                     .id(key)
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .top)
+    }
+
+    /// The card after this one in its computer's list, else the one before.
+    private func neighbour(of key: String, on computer: ComputerSnapshot?) -> String? {
+        let list = computer?.factoryList.matching(search) ?? factoryList
+        let keys = list.shown(filter).map { RowMoves.key($0.paneID, computer?.id) }
+        guard let at = keys.firstIndex(of: key) else { return nil }
+        return at + 1 < keys.count ? keys[at + 1] : at > 0 ? keys[at - 1] : nil
     }
 
     private func ensureFocusedAgentVisible() {

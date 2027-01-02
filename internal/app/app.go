@@ -27,12 +27,14 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/observe"
 	"github.com/kccarlos/herdr-sheepdog/internal/onboard"
 	"github.com/kccarlos/herdr-sheepdog/internal/panelsync"
+	"github.com/kccarlos/herdr-sheepdog/internal/projects"
 	"github.com/kccarlos/herdr-sheepdog/internal/push"
 	"github.com/kccarlos/herdr-sheepdog/internal/redact"
 	"github.com/kccarlos/herdr-sheepdog/internal/state"
 	"github.com/kccarlos/herdr-sheepdog/internal/supervisor"
 	"github.com/kccarlos/herdr-sheepdog/internal/update"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice"
+	"github.com/kccarlos/herdr-sheepdog/internal/voicecall"
 	"github.com/kccarlos/herdr-sheepdog/internal/web"
 	"github.com/kccarlos/herdr-sheepdog/prompts"
 )
@@ -194,6 +196,7 @@ type App struct {
 	// mutes are the muted spaces (<data_dir>/space_mutes.json); mutedLog
 	// is the logger that marks a muted agent's notification events.
 	mutes    *attention.Mutes
+	rows     *attention.Rows // what the user put off or away
 	mutedLog *mutedLogger
 	// term backs /term (the live terminal); nil in mock mode.
 	term        *web.TermDeps
@@ -211,7 +214,9 @@ type App struct {
 	web            *web.Server
 	assistants     *gateway.Link // nil when off
 	factory        *factory.Engine
-	awake          *awake.Keeper // nil in mock mode
+	projects       *projects.Engine    // nil when its records cannot be read
+	calls          *voicecall.Exchange // nil without a voice or real agents
+	awake          *awake.Keeper       // nil in mock mode
 	prompts        *prompts.Loader
 
 	queryLazy *lazyQuerier // nil when --cli=off; filled in by Run after daemon.start

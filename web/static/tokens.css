@@ -18,6 +18,13 @@
   --fg:         var(--ink);
   --muted:      #6B6E75;
 
+  /* Projects: the list's column, your own words, the chosen row, and the outline
+     and fill of an answer on a card */
+  --side:       #F3F0E8;   --bubble: #ECE8DF;   --chosen: #E5DED0;
+  --outline:    #CFC8BA;   --answer: #FFFFFF;
+  --muted-deep: #5C5F66;   /* grey words on a tinted surface */
+  --act:        var(--orange-deep);  /* the fill of the one filled button */
+
   /* accent in use */
   --primary:        var(--orange);
   --primary-text:   #8A5700;         /* orange for WORDS on light (AA) */
@@ -54,9 +61,13 @@
     --working: #6AA8EB;  --done: #5CC792;  --idle: #9AA1AD;  --unknown: #8E95A0;
     --thinking: #B195F0;
     --danger: #F28B8B;  --danger-bg: #2A1C1C;  --danger-line: #5A2A2A;
+    --side: #1A1C21;  --bubble: #2C2F36;  --chosen: #2C2F36;  --outline: #4A4E57;  --answer: #26292F;
+    --muted-deep: #A3A7AF;  --act: var(--orange);
   }
 }
-:root[data-theme="dark"] {
+/* A voice call to an agent: the same ground in both looks, always with the dark tokens (web/voice/call.css). */
+:root { --call: #3A3227; --call-line: #6A604F; }
+.on-call, :root[data-theme="dark"] {
   --bg:     #16181C;   --card: #1F2126;   --code: #26292F;   --line: #2E3138;
   --fg:     var(--cream);  --muted: #A3A7AF;
   --primary-text: #F5B83D;  --primary-soft: #2A2416;
@@ -64,4 +75,6 @@
   --working: #6AA8EB;  --done: #5CC792;  --idle: #9AA1AD;  --unknown: #8E95A0;
   --thinking: #B195F0;
   --danger: #F28B8B;  --danger-bg: #2A1C1C;  --danger-line: #5A2A2A;
+  --side: #1A1C21;  --bubble: #2C2F36;  --chosen: #2C2F36;  --outline: #4A4E57;  --answer: #26292F;
+  --muted-deep: #A3A7AF;  --act: var(--orange);
 }

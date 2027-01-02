@@ -9,10 +9,12 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/edit"
 	"github.com/kccarlos/herdr-sheepdog/internal/hc"
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
 	"github.com/kccarlos/herdr-sheepdog/internal/state"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice"
+	"github.com/kccarlos/herdr-sheepdog/internal/voicecall"
 )
 
 // The one rail reads the user's real input (dev/reference/roles.md "The one
@@ -483,6 +485,8 @@ func (s *Supervisor) railInputLocked(p state.PendingAction, keys []string) (*she
 		return nil, fmt.Sprintf("the user's last words were %d s ago, past supervisor.authorise_window_s (%d s)", int(now.Sub(in.at).Seconds()), int(s.cfg.AuthoriseWindow.Seconds()))
 	case strings.TrimSpace(in.text) == "":
 		return nil, "the user's last words were empty"
+	case p.Edit != nil && p.Edit.View.State == edit.Reading:
+		return nil, fmt.Sprintf("the change %s asks for is still being read", alias)
 	case negativeInput(in.text) && approves(p, keys):
 		return nil, fmt.Sprintf("the user said %q, which cannot approve %s's prompt", strings.TrimSpace(in.text), alias)
 	case s.unreadYes(p, in, keys) != "":
@@ -495,8 +499,11 @@ func (s *Supervisor) railInputLocked(p state.PendingAction, keys []string) (*she
 // read of what it approves, so the user was not told. "" when they may: they
 // name the option ("option one"), or are a tap on the card, which says so.
 func (s *Supervisor) unreadYes(p state.PendingAction, in *shepherdInput, keys []string) string {
-	if !p.Unread || in.kind == InputTap || !approves(p, keys) {
+	if in.kind == InputTap || !approves(p, keys) {
 		return ""
+	}
+	if why := s.unseenEdit(p); why != "" || !p.Unread {
+		return why
 	}
 	if n := optionNumber(normalizeAnswer(in.text), s.aliasOf(p.PaneID)); n > 0 {
 		if i := p.At(n); i >= 0 && slices.Equal(p.Options[i].Keys, keys) {
@@ -656,9 +663,11 @@ func (s *Supervisor) answerTap(ctx context.Context, id string, options []int, se
 	// The voice's own question on a pane the table no longer lists is
 	// answered as it is (the keys report any failure); every other is
 	// checked against the screen.
-	asking, known := true, true
-	if !slot || exists {
-		asking, known = s.stillAsking(ctx, p)
+	asking, known, looked := true, true, !slot || exists
+	var there herdr.Prompt
+	was := p.Edit
+	if looked {
+		there, asking, known = s.askingNow(ctx, p)
 	}
 	s.mu.Lock()
 	cur, slot, has := s.questionByID(id)
@@ -676,9 +685,24 @@ func (s *Supervisor) answerTap(ctx context.Context, id string, options []int, se
 		return res, fmt.Errorf("%w: the screen could not be read to check the question", ErrNotSent)
 	}
 	if !asking {
+		gone := ErrPendingGone
 		s.promptGoneLocked(p, slot)
+		if row, ok := s.store.Get(p.PaneID); ok && there.Edit != nil && (p.Edit != nil || pendingSignature(p) == s.promptSignature(there)) {
+			s.raiseAnotherLocked(row, there) // its card comes at once
+			if ctx.Value(editSeenKey{}) != nil {
+				gone = ErrEditChanged
+			}
+		}
 		s.mu.Unlock()
-		return voice.ToolResult{}, ErrPendingGone
+		return voice.ToolResult{}, gone
+	}
+	if looked {
+		// The change was read again just now, under the lock of the pane's keys.
+		if err := editAnswer(ctx, p, was, there.Change); err != nil {
+			s.railBlockedLocked(p, nil, "tap", err.Error())
+			s.mu.Unlock()
+			return voice.ToolResult{}, err
+		}
 	}
 
 	if several != (p.Button != "") {
@@ -735,6 +759,7 @@ func (s *Supervisor) answerTap(ctx context.Context, id string, options []int, se
 	if !sent {
 		return res, ErrNotSent
 	}
+	s.logAnswered(p.PaneID, p.ID, voicecall.AnsweredTap)
 	told := strings.TrimRight(label, ".")
 	if words != "" {
 		told = "an answer of their own" // the voice needs no more

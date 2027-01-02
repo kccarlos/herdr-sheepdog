@@ -995,3 +995,23 @@ func TestCodexWrappedEditQuestion(t *testing.T) {
 		t.Errorf("prompt = %+v (ok %v)", p, ok)
 	}
 }
+
+// Catches a shortened command that reads as the whole one: the words left out
+// can be the harmful ones.
+func TestShownSummaryMarksACutCommand(t *testing.T) {
+	for _, tc := range []struct{ command, en, zh string }{
+		{"echo a b > notes.txt && rm -f notes.txt", "blog asks to run echo a b…", "blog 请求运行 echo a b…"},
+		{"echo one two three four five", "blog asks to run echo one two three…", "blog 请求运行 echo one two three…"},
+		{"go test\nrm -rf /tmp/x", "blog asks to run go test rm…", "blog 请求运行 go test rm…"},
+		{"  npm run build ", "blog asks to run npm run build.", "blog 请求运行 npm run build。"},
+		{"./clean.sh", "blog asks to run a command.", "blog 请求运行一个命令。"},
+	} {
+		p := herdr.Prompt{Question: "Run it?", Command: tc.command}
+		if got := herdr.ShownSummary(p.SummaryIn("blog", false), tc.command); got != tc.en {
+			t.Errorf("%q: %q, want %q", tc.command, got, tc.en)
+		}
+		if got := herdr.ShownSummary(p.SummaryIn("blog", true), tc.command); got != tc.zh {
+			t.Errorf("%q: %q, want %q", tc.command, got, tc.zh)
+		}
+	}
+}

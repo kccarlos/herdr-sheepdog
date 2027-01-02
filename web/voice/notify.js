@@ -2,7 +2,7 @@
 // what is worth one, as for the phone: each is a push.notice event.
 
 import { isMobile } from './aec.js';
-import { openQuestions } from './approvals.js';
+import { waitingQuestions } from './approvals.js';
 import { isAppleMobile } from './pairing.js';
 
 const KEY = 'sheepdog.notify';
@@ -60,7 +60,7 @@ export function createNotify({ state, refresh, go }) {
     asking = false;
   }
 
-  const open = (id) => openQuestions(state.appState).some((q) => q.id === id);
+  const open = (id) => waitingQuestions(state.appState).some((q) => q.id === id);
 
   /** An event of the daemon. The state is read first: after a sleep a notice comes
    * late, and its question may be answered. What was answered elsewhere goes away. */

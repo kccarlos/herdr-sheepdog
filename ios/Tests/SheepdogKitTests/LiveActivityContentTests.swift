@@ -119,6 +119,17 @@ final class LiveActivityContentTests: XCTestCase {
         XCTAssertEqual(c?.rows.first?.url.absoluteString, "sheepdog://window/p-asked")
     }
 
+    /// The banner had the current computer's first; the cards and the next agent go by age.
+    func testTheOldestQuestionComesFirstOverAllComputers() {
+        var here = question("p-here", "Here?"), there = question("p-there", "There?")
+        here.createdAt = t0.addingTimeInterval(60)
+        there.createdAt = t0
+        let home = ComputerSnapshot(id: "home", name: "Home Mac", isCurrent: false, reachability: .online, agents: [agent("there", .blocked)], questions: [there])
+        let c = LiveActivityContent.make(state: .listening, muted: false, agents: [agent("here", .blocked)], questions: [here], computer: "Work Mac", others: [home])
+        XCTAssertEqual(c?.rows.map(\.agent), ["there", "here"])
+        XCTAssertEqual(c?.rows.map(\.computer), ["Home Mac", nil])
+    }
+
     func testAtMostThreeRowsButEveryWaitingAgentIsCounted() {
         let agents = (1...5).map { agent("a\($0)", .blocked, since: Double($0)) }
         let c = make(agents: agents)

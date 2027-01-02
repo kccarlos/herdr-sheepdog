@@ -5,9 +5,9 @@ import (
 	"errors"
 	"io"
 	"io/fs"
-	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // quickTail is the end of a transcript that is read first: the last message
@@ -46,8 +46,23 @@ func (r *Reader) PendingCommand(sess Session, may func(text string) bool) (strin
 		return "", nil
 	}
 	alike := false
-	dir := filepath.Join(strings.TrimSuffix(res.Path, ".jsonl"), "subagents")
-	err = filepath.WalkDir(dir, func(path string, e fs.DirEntry, err error) error {
+	err = r.eachSubagent(res.Path, func(calls []call) {
+		for _, c := range calls {
+			alike = alike || c.any(may)
+		}
+	})
+	if err != nil || alike {
+		return "", err
+	}
+	return found.command, nil
+}
+
+// eachSubagent gives f the waiting calls of each sub-agent of the session whose
+// transcript is at path. A file that did not change is not read again: an edit that
+// is not found yet is looked for many times in a second.
+func (r *Reader) eachSubagent(path string, f func([]call)) error {
+	dir := filepath.Join(strings.TrimSuffix(path, ".jsonl"), "subagents")
+	return filepath.WalkDir(dir, func(path string, e fs.DirEntry, err error) error {
 		if err != nil {
 			if path == dir && errors.Is(err, fs.ErrNotExist) {
 				return nil
@@ -57,22 +72,46 @@ func (r *Reader) PendingCommand(sess Session, may func(text string) bool) (strin
 		if e.IsDir() || filepath.Ext(path) != ".jsonl" {
 			return nil
 		}
-		calls, err := waitingCalls(path, false)
-		for _, c := range calls {
-			alike = alike || c.any(may)
+		info, err := e.Info()
+		if err != nil {
+			return missing(ReasonUnreadable, err)
 		}
-		return err
+		r.mu.Lock()
+		was, known := r.agents[path]
+		r.mu.Unlock()
+		if known && info.Mode().IsRegular() && was.size == info.Size() && was.at.Equal(info.ModTime()) {
+			f(was.calls)
+			return nil
+		}
+		calls, err := waitingCalls(path, false)
+		f(calls)
+		if err != nil {
+			return err
+		}
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		if r.agents == nil || len(r.agents) >= agentsMax {
+			r.agents = map[string]agentCalls{}
+		}
+		r.agents[path] = agentCalls{size: info.Size(), at: info.ModTime(), calls: calls}
+		return nil
 	})
-	if err != nil || alike {
-		return "", err
-	}
-	return found.command, nil
 }
+
+// agentCalls are the waiting calls of a sub-agent's transcript, as it was.
+type agentCalls struct {
+	size  int64
+	at    time.Time
+	calls []call
+}
+
+// agentsMax caps how many of them are kept.
+const agentsMax = 1000
 
 // waitingCalls are the calls without a result in the last message of the Claude
 // Code transcript at path. own is false for a sub-agent's.
 func waitingCalls(path string, own bool) ([]call, error) {
-	fh, err := os.Open(path)
+	fh, err := openRegular(path)
 	if err != nil {
 		return nil, missing(ReasonUnreadable, err)
 	}
@@ -102,6 +141,8 @@ func waitingCalls(path string, own bool) ([]call, error) {
 type call struct {
 	id, name, command string
 	texts             []string
+	input             json.RawMessage
+	at                time.Time // when it was written, zero when the record does not say
 }
 
 func (c call) any(may func(string) bool) bool {
@@ -131,6 +172,7 @@ func (w *waiting) line(b []byte) {
 		Type        string `json:"type"`
 		IsMeta      bool   `json:"isMeta"`
 		IsSidechain bool   `json:"isSidechain"`
+		Timestamp   string `json:"timestamp"`
 		Message     struct {
 			ID      string          `json:"id"`
 			Content json.RawMessage `json:"content"`
@@ -164,7 +206,9 @@ func (w *waiting) line(b []byte) {
 		switch bl.Type {
 		case "tool_use":
 			if l.Type == "assistant" {
-				w.calls = append(w.calls, newCall(bl.ID, bl.Name, bl.Input))
+				c := newCall(bl.ID, bl.Name, bl.Input)
+				c.at, _ = time.Parse(time.RFC3339, l.Timestamp)
+				w.calls = append(w.calls, c)
 			}
 		case "tool_result":
 			results = true
@@ -185,7 +229,7 @@ func (w *waiting) line(b []byte) {
 }
 
 func newCall(id, name string, input json.RawMessage) call {
-	c := call{id: id, name: name}
+	c := call{id: id, name: name, input: input}
 	var in any
 	_ = json.Unmarshal(input, &in) // part of a line that was read
 	if m, ok := in.(map[string]any); ok {

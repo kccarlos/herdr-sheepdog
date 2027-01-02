@@ -25,6 +25,8 @@ struct FloatingQuestions: View {
     var remote: (String) -> RemoteQuestion? = { _ in nil }
     /// Talk to a computer (by id).
     var talkTo: (String) -> Void = { _ in }
+    /// The ⋯ of a card, where its question can be put off.
+    var later: (PendingAction) -> AnyView? = { _ in nil }
     /// The computer of the cards that `remote` does not name; nil for the current one.
     var computer: String?
     let answer: (String, [Int]) -> Void
@@ -42,6 +44,7 @@ struct FloatingQuestions: View {
     @State private var afterSheet: (() -> Void)?
     @Environment(\.reportMisread) private var reportMisread
     @Environment(\.ownWords) private var ownWords
+    @Environment(\.editActions) private var editActions
     /// One pulse of the border when a pointer in the conversation is tapped.
     @State private var pulsing = false
     /// Questions already announced to VoiceOver: a change of presentation
@@ -57,8 +60,17 @@ struct FloatingQuestions: View {
             area: Double(area),
             largestText: dynamicTypeSize >= .accessibility3,
             // The keyboard makes the area small: the field must not go from under it.
-            held: showSheet || ownWords?.drafts.typing == true || cards.contains { !$0.acceptsTaps }
+            held: showSheet || ownWords?.drafts.typing == true || cards.contains { !$0.acceptsTaps },
+            showsEdit: showsEdit
         )
+    }
+
+    private var showsEdit: Bool { cards.contains { $0.pending.edit?.head != nil } }
+
+    /// Which cards stand here and in which state: when one is answered or closes, another can come
+    /// under the finger that is still tapping, so all of them settle again.
+    private var standing: SettleMark {
+        SettleMark(id: cards.map { $0.pending.id + ($0.isSettled ? " settled" : "") }.joined(separator: "|"))
     }
 
     private var compact: Bool { (presentation ?? .inline) == .compact }
@@ -67,7 +79,7 @@ struct FloatingQuestions: View {
     /// scrolls; "More" or an opened command may outgrow it, and then the
     /// stack scrolls from the top.
     private var cap: CGFloat {
-        max(CGFloat(QuestionPresentation.budget(area: Double(area))), 120)
+        max(CGFloat(QuestionPresentation.budget(area: Double(area), showsEdit: showsEdit)), 120)
     }
 
     var body: some View {
@@ -84,17 +96,22 @@ struct FloatingQuestions: View {
                     }
             }
         }
+        .modifier(StandsStill(mark: standing))
         .frame(maxWidth: .infinity)
         .background(alignment: .top) { measuring }
         // On the container, not the bar: a change of presentation never
         // pulls the sheet out from under the user (and none happens while
         // it is open: `held`).
         .sheet(isPresented: $showSheet, onDismiss: { afterSheet?(); afterSheet = nil }) {
-            sheet.environment(\.reportMisread, reportMisread.map { report in
+            sheet.modifier(StandsStill(mark: standing)).environment(\.reportMisread, reportMisread.map { report in
                 { pane, computer in
                     afterSheet = { report(pane, computer) }
                     showSheet = false
                 }
+            })
+            .environment(\.editActions, editActions?.opening { terminal in
+                afterSheet = terminal
+                showSheet = false
             })
         }
         .onChange(of: input, initial: true) { _, input in
@@ -246,6 +263,7 @@ struct FloatingQuestions: View {
             talkTo: remote(card.pending.id).map { r in { talkTo(r.computerID) } },
             questionLines: questionLines,
             computer: computer,
+            accessory: card.isSettled ? nil : later(card.pending),
             answer: { answer(card.pending.id, $0) }
         )
     }

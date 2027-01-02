@@ -88,7 +88,9 @@ narrow for that, the conversation makes room until you go back or press
 **Latest** or **Chat**.
 
 - **Answer a question:** press one of its buttons, or say it. Several questions
-  wait one behind the other. A [factory](factory.md#when-it-needs-you) question
+  wait one behind the other, the oldest first. After an answer on an agent's page or in the
+  conversation, one line names [the next agent that needs you](app-screens.md#approvals);
+  press it, or N. A [factory](factory.md#when-it-needs-you) question
   needs a paired browser, also on this computer. An agent under **Needs you**
   waits for something only its terminal can answer: tap it and use the keys.
   When Claude Code takes several answers, tick them on the card and press **Next**
@@ -170,11 +172,15 @@ narrow for that, the conversation makes room until you go back or press
 - **Talk:** press **Talk** and allow the microphone. Then ask: "what's going
   on?" The call goes on while you look at other screens. Its strip at the
   bottom has mute and end; tap the circle to stop the voice talking.
+- **Talk to an agent itself:** Antigravity (agy) has a voice of its own.
+  [Talk to it](#talk-to-an-agent-itself) says how.
 - **Type:** write in the field at the bottom and press Enter. It works with or
   without a call.
 - **Hold to talk**, in the menu of the conversation: the microphone is open only
   while you hold the circle, or its button with Space. With a screen reader or
   voice control, press it once to talk and again to send.
+- **Projects:** give a goal to one agent, which splits the work, on a
+  [page of its own](#projects). One that needs you stands under **Needs you**.
 - **Factory projects:** press a project to see what it works on, answer its
   question, tell its coordinator something, give it a new goal, stop or resume
   it. **All projects** has the finished ones and **New project**. Its graph, log
@@ -207,6 +213,78 @@ you are back. One device talks at a time: when another one takes the call, press
 When Sheepdog is updated, the page reloads itself once no call is on, and keeps
 anything you were typing.
 
+### Projects
+
+At `/projects` you give a goal to one agent, the **lead**. It splits the work, starts up
+to three other agents, its **threads**, reads what they bring back and tells you what
+matters. All of them run on your own Claude Code or Codex subscription. It is a
+conversation with one agent; the [factory](factory.md) plans, reviews and merges
+without one.
+
+- **Open it** from the **Projects** part of the list, or from the menu of the
+  conversation. The address names the project, so you can keep several open in tabs.
+- **Start one:** write what should be done, choose the folder and press **Start**. You
+  can close the page: the work goes on. **Change agent or name** has the rest.
+- **The line** under the name says the most important thing: who needs you, what stopped,
+  how much works, or **Ready**. Press it in a narrow window to see every thread with its
+  step; a wide window has them beside the conversation.
+- **Answer:** a question stands above the field. Its answers can be pressed half a second
+  after it came, so that no tap meant for something else answers it. **Say something
+  else** takes your own words. A permission that an agent asks for is the same card as
+  everywhere in Sheepdog.
+- **Results:** a thread's result is a card. **Not checked yet** changes to **Checked by the
+  lead** when the lead has looked at it. Press it for what was left out, the files it
+  named and whether they are there. **Results and notes** in the menu has them all, and the
+  facts that every thread gets.
+- **Write to the lead** at any time. While it works, your message waits until it is done;
+  **Change** or **Take back** until then.
+- **Stop all**, in the menu, asks nothing and says what has really stopped. Nothing starts
+  again until you press **Continue**, also after a restart of the computer.
+- **Archive** puts a project away; **Undo** or **Archived** brings it back.
+
+A browser on the computer itself can look at once. To start, write or answer it must be
+paired once: the page says where you get the code.
+
+### Later and Put away
+
+The round button at the end of a row moves it out of the way; on a touch screen it is
+**⋯**. **Put away** is for an agent that is done, **Later** for one that asks you
+something: pick when it comes back. Nothing is answered and no agent is closed.
+**Undo** stands at the bottom for 5 seconds. **Later (2)** and **Put away (5)** under the
+list open the agents that are not in it, each with **Bring back**. The same is in the
+**⋯** of an agent's page and of a question.
+[In the app](app-screens.md#later-and-put-away) says when an agent comes back by itself.
+
+### Talk to an agent itself
+
+With Antigravity (agy) you can talk to the agent's own program instead of Sheepdog. The browser must be
+paired, also on this computer.
+
+1. Open the agent and press **Talk to it** in its message field, or press the wave beside it in
+   the list.
+2. The first time, the page says where your microphone goes and who takes your approvals. Press
+   **Agree**. Only agents you start after that can take calls, so it may offer **New agent**.
+3. It says **Putting you through to**, then you hear a short sound and the agent listens.
+
+**Who hears you** is always on the screen: a square with the agent's letter on brown is the agent, the
+round orange circle is Sheepdog. During a call Sheepdog is on hold and hears nothing. You can still write to it.
+
+- **Back to Sheepdog** ends the call at once. The agent goes on working.
+- In a narrow window the call fills the page. The arrow at the top, Esc or a swipe down makes it a row above the
+  message field; press the agent's name to make it large again. None of them ends the call.
+- **The agent asks something:** say your answer, or press it on the card.
+- **Another agent or a project asks something:** a line, or the list, says so. While you have its
+  question open, the microphone is paused, so that your words do not reach the wrong agent. Press the
+  answer. Afterwards the call is as it was before: if you had muted it, it stays muted.
+- **A project** opens in a tab of its own, and the call goes on in the first one. The project's page shows
+  the call above its message field, with **Mute** and **Back**. Press the agent's name there to go to the tab
+  that has the call. On a phone, a browser may stop the microphone of a tab that is not in front.
+- **The connection is lost:** the call waits 30 seconds for you. On a phone it waits as long when you lock it.
+- It ends after 10 minutes in which nobody speaks. A line says why a call ended.
+
+To switch calls off, open **Settings** and turn off **Voice calls**.
+[What is sent where](privacy.md#voice-calls).
+
 ### Keyboard shortcuts
 
 In an agent's terminal every key goes to the agent, except Ctrl+Shift+Enter,
@@ -218,9 +296,13 @@ which moves to the keys under it.
 | T | Start a call (not on an agent's Terminal tab) |
 | Up or Down arrow | Previous or next agent in the list, one that asks included (wide window; with the keyboard in the list or on a heading) |
 | 1 to 9 | Pick an option of the open question |
+| N | After an answer: go to the next agent that needs you |
 | M | Mute or unmute the microphone |
 | Space or Esc | Stop the voice and cancel the current turn |
+| Esc, in a call with an agent | Make the large call small; the call goes on |
 | Enter | Send what you typed (in the text box) |
+| L, P | Later, or Put away, for the row with the keyboard |
+| U or ⌘Z | Undo that, for 5 seconds |
 | ? | Show or hide the shortcuts |
 
 ### A quiet microphone
@@ -239,6 +321,8 @@ quiet microphone, open `/voice?gate=off` to turn it off, or
 | "Another device is using this terminal" | Press **Use it here** to take it over. |
 | No notifications | **Settings** says what this browser needs. If the browser blocks them, allow them under the icon beside the address, or in Safari under **Safari**, **Settings**, **Websites**, **Notifications**. If it says **On**, allow the browser in your computer's own notification settings. |
 | "Not sent" under your words | Press **Try again** beside them. The reason is there too. |
+| **Talk to it** is crossed out | Press it: it says why. An agent takes calls only if Sheepdog started it after you agreed to voice calls, and on the computer you are connected to. |
+| "Only a paired device can do this" | Voice calls need a paired browser, also on this computer. Run `sheepdog pair --browser here` on this computer and open the link it shows. |
 | "… does not answer" | Wake the computer. From another network, turn on Tailscale. The page keeps trying. |
 | "Pair this browser" | Show the pairing code on your computer and press **Scan the code**. |
 | "Scan the pairing code again" | This browser was removed on your computer. Press **Scan the code** and scan a new one. |

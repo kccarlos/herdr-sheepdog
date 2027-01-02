@@ -184,6 +184,12 @@ struct FactoryProjectRoute: Hashable {
     let computerID: String
 }
 
+/// A project's page (feature `projects`; a factory project is something else).
+struct ProjectRoute: Hashable {
+    let computerID: String
+    let id: String
+}
+
 /// A page pushed from a project's board, in the stack's path, so that clearing the path closes it.
 enum FactoryProjectPage: Hashable {
     case board, settings, task(FactoryTask)
@@ -197,6 +203,10 @@ enum WindowRequest: Hashable {
     case newAgent(String)
     case shell(cwd: String?)
     case factoryProject(FactoryProjectHead, computerID: String)
+    case project(ProjectRoute)
+    /// The next agent that needs the user, in the place of the one just answered: Back does not go
+    /// through the agents before.
+    case next(AgentWindowRoute)
 }
 
 /// Opens a window the way this layout does: a push on iPhone, the detail

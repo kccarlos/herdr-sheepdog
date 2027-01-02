@@ -64,6 +64,9 @@ public final class ComputerModel {
     public var attachedChannels: Set<LinkChannel> { Set(clients.keys) }
     /// A tap's feedback, for haptics.
     @ObservationIgnored public var onAnswerFeedback: ((AnswerFeedback) -> Void)?
+    /// An answer from a card was taken (never one that was refused, came too
+    /// late or did not arrive): the question's id and what was chosen.
+    @ObservationIgnored public var onAnswerTaken: ((String, PendingOption) -> Void)?
     /// A verified computer wants a fresh ticket.
     @ObservationIgnored public var onRenewTicket: (() -> Void)?
     /// The computer the voice's card names in an error ("Couldn't reach
@@ -119,6 +122,8 @@ public final class ComputerModel {
     /// (`ActionRunner`): dedup keys, the epoch at tap time, a timeout, a
     /// safe retry, the background task.
     @ObservationIgnored public private(set) var actions: ActionRunner!
+    /// Its projects (feature `projects`).
+    @ObservationIgnored public private(set) var projects: ProjectStore!
     @ObservationIgnored private var refreshing = false
     @ObservationIgnored private var refreshAgain = false
     @ObservationIgnored private var refreshWaiters: [CheckedContinuation<Void, Never>] = []
@@ -181,6 +186,7 @@ public final class ComputerModel {
             }
         }
         runtime.onRenewTicket = { [weak self] in self?.onRenewTicket?() }
+        projects = ProjectStore(model: self, scheduler: scheduler)
         actions = ActionRunner(model: self)
         actions.onActiveChange = { [weak self] _ in
             // An action in flight keeps the link up until it finishes.
@@ -405,6 +411,7 @@ public final class ComputerModel {
         runtime.send(.credentialsChanged(.newPairing(certExpires: certExpires)))
         set(\.agents, [])
         set(\.factoryHeads, [])
+        projects.reset()
         set(\.endedAgents, [])
         set(\.questions, [])
         set(\.pendingAction, nil)
@@ -493,6 +500,7 @@ public final class ComputerModel {
             if case let .event(event) = output, event.type == "factory.changed", let project = event.string("project") {
                 factoryChanges[project, default: 0] += 1
             }
+            if case let .event(event) = output, event.type == "project.changed", let project = event.string("project") { projects.changed(project) }
             if let onStreamOutput {
                 onStreamOutput(output)
             } else if case .event = output {
@@ -560,6 +568,7 @@ public final class ComputerModel {
         lastState = state
         set(\.agents, state.agents)
         set(\.factoryHeads, state.factory ?? [])
+        projects.apply(state.projects)
         set(\.endedAgents, state.endedAgents ?? [])
         set(\.questions, state.questions ?? state.pendingAction.map { [$0] } ?? [])
         set(\.pendingAction, state.pendingAction)
@@ -693,12 +702,18 @@ public final class ComputerModel {
         onAnswerFeedback?(.tapped)
         return Task { [weak self] in
             guard let self else { return }
+            var refused: DaemonError?
             do {
-                _ = try await self.send(id, option: option, ticks: ticks, words: words, feedback: true)
+                _ = try await self.send(id, option: option, ticks: ticks, words: words, seen: question.edit.map(EditSeen.init), feedback: true)
             } catch is Stale {
                 return
-            } catch {}
+            } catch {
+                refused = error as? DaemonError
+            }
             await self.refresh()
+            if refused == .editChanged || refused == .pendingGone {
+                self.updateFlow { $0.notSent(question, open: self.questions, changed: refused == .editChanged) }
+            }
         }
     }
 
@@ -720,18 +735,23 @@ public final class ComputerModel {
 
     /// Sends one answer under its question's key (joining one in flight)
     /// and settles the question's phase with the outcome.
-    private func send(_ id: String, option: PendingOption, ticks: [Int]? = nil, words: String? = nil, feedback: Bool) async throws -> String {
+    private func send(_ id: String, option: PendingOption, ticks: [Int]? = nil, words: String? = nil, seen: EditSeen? = nil, feedback: Bool) async throws -> String {
         let key = ActionRunner.Key.answer(self.id, id)
         let pinned = flow.pinned?.id == id
         do {
             let spoken: String = try await actions.run(key, .answer, as: ComputerRequests.self) { client in
+                if let seen, let words { return try await client.answerPending(id: id, text: words, seen: seen) }
+                if let seen, ticks == nil { return try await client.answerPending(id: id, option: option.index, seen: seen) }
                 if let words { return try await client.answerPending(id: id, text: words) }
                 if let ticks { return try await client.answerPending(id: id, options: ticks) }
                 return try await client.answerPending(id: id, option: option.index)
             }
             updateFlow { $0.succeeded(pendingID: id, spoken: spoken) }
             onQuestionsChanged?(id)
-            if feedback { onAnswerFeedback?(.answered) }
+            if feedback {
+                onAnswerFeedback?(.answered)
+                onAnswerTaken?(id, option)
+            }
             return spoken
         } catch let error as Stale {
             throw error

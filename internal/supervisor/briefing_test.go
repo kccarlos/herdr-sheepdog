@@ -1,6 +1,7 @@
 package supervisor
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -81,12 +82,27 @@ func TestComposeBriefingShapes(t *testing.T) {
 	many := []state.Agent{askingQ}
 	for i := 0; i < 4; i++ {
 		b := agent("w1"+string(rune('a'+i))+":p1", "b"+string(rune('a'+i)), herdr.StateBlocked)
-		b.LastBlock = &state.Block{Question: "whether to overwrite the file"}
+		b.LastBlock = &state.Block{Question: "whether to overwrite the file", SeenAt: now.Add(-time.Hour)} // before docs asked: that one is in the tally
 		many = append(many, b)
 	}
 	got, _ := composeBriefing(many, pending, now)
 	if !strings.HasSuffix(got, "Docs is waiting for your answer on whether it can create claude.txt.") {
 		t.Errorf("hidden question not repeated: %q", got)
+	}
+}
+
+// The voice named waiting agents by name, and the cards by age: the same words
+// ("the first one") meant two agents.
+func TestBriefingNamesTheOldestQuestionFirst(t *testing.T) {
+	asks := func(pane, name string, at time.Time) state.Agent {
+		a := agent(pane, name, herdr.StateBlocked)
+		a.LastBlock = &state.Block{Question: "whether to go on", SeenAt: at}
+		return a
+	}
+	held := agent("w1:p1", "api", herdr.StateBlocked) // a muted space: told last
+	_, panes := composeBriefing([]state.Agent{held, asks("w2:p1", "blog", t0.Add(time.Minute)), asks("w3:p1", "shop", t0)}, state.PendingAction{}, t0.Add(time.Hour))
+	if want := []string{"w3:p1", "w2:p1", "w1:p1"}; !slices.Equal(panes, want) {
+		t.Errorf("named %v, want the oldest question first: %v", panes, want)
 	}
 }
 

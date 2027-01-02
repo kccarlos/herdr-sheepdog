@@ -16,12 +16,13 @@ extension XCUIElement {
         return UITestCase.hitTest { isHittable }
     }
 
-    /// Waits until the element can be tapped. One look decides: a second one can
+    /// Waits until the element can be tapped. The answers of a card that just came are
+    /// disabled for half a second. One look decides: a second one can
     /// find a menu item that still moves without its hit point again.
     func waitUntilTappable(timeout: TimeInterval) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
         while true {
-            if isTappable { return true }
+            if isTappable, (try? snapshot().isEnabled) == true { return true }
             guard Date() < deadline else { return false }
             usleep(150_000)
         }

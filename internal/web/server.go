@@ -33,6 +33,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/update"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice/wsproto"
+	"github.com/kccarlos/herdr-sheepdog/internal/voicecall"
 	"github.com/kccarlos/herdr-sheepdog/internal/workerlog"
 	"github.com/kccarlos/herdr-sheepdog/prompts"
 	static "github.com/kccarlos/herdr-sheepdog/web"
@@ -148,6 +149,9 @@ type Deps struct {
 	// in Store's session.voice_provider); nil (--voice=off) answers the
 	// GET with provider "off" and the PUT with 503.
 	VoiceSwitch VoiceSwitcher
+	// Calls puts a voice call through to an agent (call.go); nil without the
+	// feature voice-call. It needs Voice.
+	Calls voicecall.Calls
 	// VoiceModels, when set, fetches a voice provider's live model list
 	// for GET /api/voice/providers (voicemodels.go); nil: built-in lists
 	// only.
@@ -464,6 +468,9 @@ func New(deps Deps) (*Server, error) {
 	}
 	s := &Server{deps: deps, log: deps.Logger, mux: http.NewServeMux(), closing: make(chan struct{}), audio: feedback.NewAudioLog(), limits: newRateLimiter(), planUpload: planUploadTime, code: newCodeStates(deps.Now), searchTime: searchTime}
 	s.hub = newHub(s)
+	if deps.Calls != nil {
+		deps.Calls.SetPhone(callPhone{s.hub})
+	}
 	s.idem = newIdemStore(deps.Now)
 	if ch, ok := s.cardHost(); ok {
 		ch.SetCardSink(cardSink{s.hub})
@@ -583,7 +590,7 @@ func (s *Server) routeTable() ([]route, error) {
 	for _, p := range []struct {
 		name string
 		a    access
-	}{{"voice", accessPublic}, {"static", accessPublic}, {"factory", accessPublic}, {"debug", accessLoopback}} {
+	}{{"voice", accessPublic}, {"static", accessPublic}, {"factory", accessPublic}, {"projects", accessPublic}, {"debug", accessLoopback}} {
 		pages, err := s.staticRoutes(p.name, p.a)
 		if err != nil {
 			return nil, err
@@ -635,6 +642,8 @@ func (s *Server) routeTable() ([]route, error) {
 		route{"POST /api/agents/{pane_id}/held", accessDevice, s.handleHold},
 		route{"POST /api/agents/{pane_id}/held/take", accessDevice, s.handleHeldTake},
 		route{"POST /api/agents/{pane_id}/held/send", accessDevice, s.handleHeldSend},
+		route{"POST /api/agents/{pane_id}/call", accessDevice, s.handleCall},
+		route{"POST /api/call/end", accessDevice, s.handleCallEnd},
 		route{"GET /api/spaces", accessDevice, s.handleSpaces},
 		route{"GET /api/folders", accessDevice, s.handleFolders},
 		route{"POST /api/folders", accessDevice, s.handleFolderCreate},
@@ -657,12 +666,15 @@ func (s *Server) routeTable() ([]route, error) {
 		route{"POST /api/usage/{kind}", accessDevice, s.handleUsage},
 		route{"POST /api/agents/{pane_id}/seen", accessDevice, s.handleAgentSeen},
 		route{"POST /api/agents/{pane_id}/pin", accessDevice, s.handleAgentPin},
+		route{"POST /api/agents/{pane_id}/put-away", accessDevice, s.handlePutAway},
+		route{"POST /api/agents/{pane_id}/later", accessDevice, s.handleLater},
 		route{"POST /api/spaces/{id}/mute", accessDevice, s.handleSpaceMute},
 		route{"POST /api/agents/{pane_id}/rename", accessDevice, s.handleAgentRename},
 		route{"POST /api/agents/{pane_id}/interrupt", accessDevice, s.handleAgentInterrupt},
 		route{"POST /api/agents/{pane_id}/close", accessDevice, s.handleAgentClose},
 		route{"POST /api/agents/{pane_id}/attachments", accessDevice, s.handleAttachment},
 		route{"POST /api/attachments", accessDevice, s.handleAttachment},
+		route{"GET /api/agents/{pane_id}/plan", accessDevice, s.handleAgentPlan},
 		route{"GET /api/agents/{pane_id}/changes", accessDevice, s.handleChanges},
 		route{"POST /api/agents/{pane_id}/code-state", accessDevice, s.handleCodeState},
 		route{"GET /api/agents/{pane_id}/changes/{path...}", accessDevice, s.handleChangeDiff},
@@ -684,6 +696,7 @@ func (s *Server) routeTable() ([]route, error) {
 		route{"PUT /api/settings", accessDevice, s.handlePutSettings},
 		route{"POST /api/pending/cancel", accessDevice, s.handleCancel},
 		route{"POST /api/pending/answer", accessDevice, s.handlePendingAnswer},
+		route{"GET /api/pending/{id}/edit", accessDevice, s.handlePendingEdit},
 		route{"POST /api/push/register", accessDevice, s.handlePushRegister},
 		route{"DELETE /api/push/register", accessDevice, s.handlePushUnregister},
 		route{"POST /api/push/activity", accessDevice, s.handlePushActivity},
@@ -955,6 +968,9 @@ func (s *Server) Serve(ctx context.Context, drain time.Duration) error {
 	case <-ctx.Done():
 	}
 	close(s.closing)
+	if s.deps.Calls != nil {
+		s.deps.Calls.Close() // first, so that the client is told why the call ends
+	}
 	s.hub.shutdown("shutdown")
 	shutCtx, cancel := context.WithTimeout(context.Background(), drain)
 	defer cancel()

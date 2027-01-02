@@ -423,9 +423,13 @@ public enum DiffParser {
             added.removeAll()
         }
 
-        for raw in diff.split(separator: "\n", omittingEmptySubsequences: false) {
+        // By scalars: a joiner or an accent at the start of a line makes one letter with
+        // its sign, and "\r\n" is one too, so that a line would be lost.
+        for raw in diff.unicodeScalars.split(separator: "\n", omittingEmptySubsequences: false) {
             var line = String(raw)
-            if line.hasSuffix("\r") { line.removeLast() }
+            if line.unicodeScalars.last == "\r" { line.unicodeScalars.removeLast() }
+            var text = line
+            if !text.isEmpty { text.unicodeScalars.removeFirst() }
             if line.hasPrefix("@@") {
                 flushPairs()
                 inHunk = true
@@ -434,19 +438,19 @@ public enum DiffParser {
                 continue
             }
             guard inHunk else { continue }
-            switch line.first {
+            switch line.unicodeScalars.first {
             case "+":
-                lines.append(DiffLine(id: lines.count, kind: .added, newNumber: newNo, segments: [.init(String(line.dropFirst()))]))
+                lines.append(DiffLine(id: lines.count, kind: .added, newNumber: newNo, segments: [.init(text)]))
                 added.append(lines.count - 1)
                 newNo += 1
             case "-":
                 if !added.isEmpty { flushPairs() }
-                lines.append(DiffLine(id: lines.count, kind: .removed, oldNumber: oldNo, before: newNo, segments: [.init(String(line.dropFirst()))]))
+                lines.append(DiffLine(id: lines.count, kind: .removed, oldNumber: oldNo, before: newNo, segments: [.init(text)]))
                 removed.append(lines.count - 1)
                 oldNo += 1
             case " ":
                 flushPairs()
-                lines.append(DiffLine(id: lines.count, kind: .context, oldNumber: oldNo, newNumber: newNo, segments: [.init(String(line.dropFirst()))]))
+                lines.append(DiffLine(id: lines.count, kind: .context, oldNumber: oldNo, newNumber: newNo, segments: [.init(text)]))
                 oldNo += 1
                 newNo += 1
             case "\\":
@@ -470,6 +474,12 @@ public enum DiffParser {
             if part.hasPrefix("+"), let n = Int(part.dropFirst().split(separator: ",").first ?? "") { new = n }
         }
         return (old, new)
+    }
+
+    /// The line that a hunk header's part begins at, in the new file when it has one.
+    public static func firstLine(_ header: String) -> Int {
+        let (old, new) = hunkStarts(header)
+        return new > 0 ? new : old
     }
 
     /// Splits into words and the runs between them.

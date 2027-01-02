@@ -58,6 +58,9 @@ type Notification struct {
 	// Finish marks a plain finish, which only the phones that asked for
 	// every finish get (Registration.Finishes).
 	Finish bool
+	// Replaces is the pending id of a notification whose place this one takes:
+	// its question is gone, and an old app would still show its buttons.
+	Replaces string
 	// ExceptDevice skips the registrations of this paired device (the new
 	// one, for KindDevicePaired).
 	ExceptDevice string
@@ -77,10 +80,10 @@ func (n Notification) Key() string {
 	return ""
 }
 
-// CollapseID is the apns-collapse-id: the pending id, else the event id
+// CollapseID is the apns-collapse-id: the one it replaces, the pending id, else the event id
 // (at most 64 bytes, APNs' limit).
 func (n Notification) CollapseID() string {
-	id := n.PendingID
+	id := cmp.Or(n.Replaces, n.PendingID)
 	if id == "" {
 		id = n.EventID
 	}

@@ -410,7 +410,8 @@ never empty, and a "no" never approves. Nor can words the user began
 before a question was told to them answer it while another question
 they had heard was still open or had just closed (the displacement rail;
 the daemon then tells them why and asks again, and the exact rule is in
-`internal/supervisor/displaced.go`). A question is told by a line sent for
+`internal/supervisor/displaced.go`). A question that came during a voice
+call to an agent is answered by no words at all until it was told. A question is told by a line sent for
 it (its announcement, a reminder, a re-ask), or by a reply that reads the
 daemon's own sentence for it out in the agent's own clauses, or has one
 option that names the agent and holds the whole command (so a prompt

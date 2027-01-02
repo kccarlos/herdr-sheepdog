@@ -578,7 +578,8 @@ final class PushCoordinator: NSObject, UNUserNotificationCenterDelegate {
         Task { @MainActor in
             // Suppress only when the target computer's live stream / screen
             // or voice already shows this update in the foreground.
-            completionHandler((model?.shouldSuppressForegroundPush(payload) ?? false) ? [] : [.banner, .list, .sound])
+            let isShown = model?.showsProject(of: payload) ?? model?.shouldSuppressForegroundPush(payload) ?? false
+            completionHandler(isShown ? [] : [.banner, .list, .sound])
         }
     }
 
@@ -602,6 +603,9 @@ final class PushCoordinator: NSObject, UNUserNotificationCenterDelegate {
             } else if action != UNNotificationDismissActionIdentifier {
                 if let plan = payload.planID {
                     pendingTap = { $0.openPlan(plan, computerID: payload.computer) }
+                    applyPendingTap()
+                } else if let project = payload.projectID {
+                    pendingTap = { $0.openProject(project, computerID: payload.computer) }
                     applyPendingTap()
                 } else {
                     focus(AgentFocus(computerID: payload.computer, paneID: payload.paneID))

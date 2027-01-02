@@ -165,6 +165,13 @@ func (s *Supervisor) announce(ctx context.Context, a announcement) {
 		s.log.Log(logSource, "supervisor.push_quiet", a.row.PaneID, map[string]any{"text": a.sentence, "reason": "project"})
 		return
 	}
+	called, onHold := s.onHold()
+	if onHold && a.row.PaneID == called {
+		// The user talks with this very agent (call.go).
+		s.recordFinish(a, "")
+		s.log.Log(logSource, "supervisor.push_quiet", a.row.PaneID, map[string]any{"reason": "call"})
+		return
+	}
 	if a.failed {
 		// Whatever the voice makes of an error, the phone hears of it.
 		s.notify(a, kept, a.sentence)
@@ -172,6 +179,11 @@ func (s *Supervisor) announce(ctx context.Context, a announcement) {
 	}
 	if s.brain == nil {
 		s.codePath(a, kept, level, "no_brain")
+		return
+	}
+	if onHold {
+		// Nobody hears it: the phone shows it, and no model is asked.
+		s.codePath(a, kept, level, "call")
 		return
 	}
 	if ceilingForbidsAll(level, a, kept) {
@@ -245,7 +257,7 @@ func noFindingSentence(a announcement) string {
 // applyResult turns the orchestrator's answer (or failure) into the event's one
 // push and its logs.
 func (s *Supervisor) applyResult(a announcement, kept []state.Promise, level Chattiness, r turnResult) {
-	if len(kept) == 0 && !a.owed && s.paneMutedCached(a.row.PaneID) {
+	if s.putOff(a.row.PaneID, a.pending) || len(kept) == 0 && !a.owed && s.paneMutedCached(a.row.PaneID) {
 		s.logMutedQuiet(a, level)
 		return
 	}
@@ -380,7 +392,7 @@ func promiseIDs(ps []state.Promise) []string {
 //     the line relates the finish to a request of theirs (relates_to),
 //     which the code could not know.
 func (s *Supervisor) dropLate(a announcement, kept []state.Promise, level Chattiness, r turnResult, start time.Time) {
-	if len(kept) == 0 && !a.owed && s.paneMutedCached(a.row.PaneID) {
+	if s.putOff(a.row.PaneID, a.pending) || len(kept) == 0 && !a.owed && s.paneMutedCached(a.row.PaneID) {
 		s.logMutedQuiet(a, level)
 		return
 	}
@@ -480,7 +492,7 @@ func (s *Supervisor) pendingStillOpen(a announcement) bool {
 // newer turn about the same agent is about to speak; nor after a model
 // error, which is no matter of time).
 func (s *Supervisor) codePath(a announcement, kept []state.Promise, level Chattiness, reason string) {
-	if len(kept) == 0 && !a.owed && s.paneMutedCached(a.row.PaneID) {
+	if s.putOff(a.row.PaneID, a.pending) || len(kept) == 0 && !a.owed && s.paneMutedCached(a.row.PaneID) {
 		s.logMutedQuiet(a, level)
 		return
 	}

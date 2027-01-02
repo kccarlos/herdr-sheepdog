@@ -123,7 +123,7 @@ extension DaemonClient {
 public struct AttentionOverlay: Equatable, Sendable {
     public static let lifetime: TimeInterval = 5
 
-    public enum Field: Sendable { case pinned, seen, unread, muted }
+    public enum Field: Sendable { case pinned, seen, unread, muted, moved }
 
     private struct Entry: Equatable, Sendable {
         var pinned: Bool?
@@ -133,8 +133,11 @@ public struct AttentionOverlay: Equatable, Sendable {
         var unreadAt: Date?
         var muted: Bool?
         var mutedAt = Date.distantPast
+        /// Put away, put off or brought back (`RowRequest`).
+        var moved: AgentAttention?
+        var movedAt = Date.distantPast
 
-        var isEmpty: Bool { pinned == nil && seen == nil && unreadAt == nil && muted == nil }
+        var isEmpty: Bool { pinned == nil && seen == nil && unreadAt == nil && muted == nil && moved == nil }
     }
 
     private var entries: [String: Entry] = [:]
@@ -166,6 +169,12 @@ public struct AttentionOverlay: Equatable, Sendable {
         }
     }
 
+    /// The row was moved: its attention is this one's, but for the pin and the mute.
+    public mutating func move(_ paneID: String, to attention: AgentAttention, at now: Date) {
+        entries[paneID, default: Entry()].moved = attention
+        entries[paneID]?.movedAt = now
+    }
+
     /// The write failed: forget the change so the row goes back.
     public mutating func rollback(_ paneID: String, _ field: Field) {
         switch field {
@@ -173,6 +182,7 @@ public struct AttentionOverlay: Equatable, Sendable {
         case .seen: entries[paneID]?.seen = nil
         case .unread: entries[paneID]?.unreadAt = nil
         case .muted: entries[paneID]?.muted = nil
+        case .moved: entries[paneID]?.moved = nil
         }
         if entries[paneID]?.isEmpty == true { entries[paneID] = nil }
     }
@@ -185,6 +195,14 @@ public struct AttentionOverlay: Equatable, Sendable {
         guard !entries.isEmpty else { return agents }
         return agents.map { agent in
             guard var attention = agent.attention, let entry = entries[agent.paneID] else { return agent }
+            // Not once the agent has gone on: then the daemon's word is newer.
+            if let moved = entry.moved, live(entry.movedAt, now), moved.group == attention.group, moved.turn == attention.turn {
+                attention.putAway = moved.putAway
+                attention.later = moved.later
+                attention.backFromLater = moved.backFromLater
+                attention.unread = moved.unread
+                attention.seen = moved.seen
+            }
             if let pinned = entry.pinned, live(entry.pinnedAt, now) { attention.pinned = pinned }
             if let muted = entry.muted, live(entry.mutedAt, now) { attention.muted = muted }
             if let turn = entry.seen, live(entry.seenAt, now) {
@@ -211,8 +229,16 @@ public struct AttentionOverlay: Equatable, Sendable {
             if let muted = entry.muted, muted == attention.muted || !live(entry.mutedAt, now) { entry.muted = nil }
             if let seen = entry.seen, (attention.seen ?? -1) >= seen || !live(entry.seenAt, now) { entry.seen = nil }
             if let at = entry.unreadAt, attention.unread || !live(at, now) { entry.unreadAt = nil }
+            if let moved = entry.moved, !live(entry.movedAt, now) || attention.shows(moved) { entry.moved = nil }
             entries[paneID] = entry.isEmpty ? nil : entry
         }
+    }
+}
+
+extension AgentAttention {
+    /// The daemon's state has the move.
+    fileprivate func shows(_ moved: AgentAttention) -> Bool {
+        putAway == moved.putAway && later?.pendingID == moved.later?.pendingID && backFromLater == moved.backFromLater && unread == moved.unread
     }
 }
 
@@ -257,11 +283,11 @@ public struct SeenTracker: Equatable, Sendable {
 
 /// How the live events concern attention.
 public enum AttentionEvents {
-    /// `agent.attention`, `agent.code_state`, `agent.ended`, `agent.held`, `space.muted`, `factory.changed` and `web.plan` mean the state
+    /// `agent.attention`, `agent.code_state`, `agent.ended`, `agent.held`, `space.muted`, `factory.changed`, `project.changed` and `web.plan` mean the state
     /// moved: clients re-read `/api/state` (debounced, as for
     /// `herdr.transition`).
     public static func refreshesState(_ type: String) -> Bool {
-        type == "agent.attention" || type == "agent.code_state" || type == "agent.ended" || type == "agent.held" || type == "space.muted" || type == "factory.changed" || type == "web.plan"
+        type == "agent.attention" || type == "agent.code_state" || type == "agent.ended" || type == "agent.held" || type == "space.muted" || type == "factory.changed" || type == "project.changed" || type == "web.plan"
     }
 
     /// A question or finish in a muted space does not buzz the phone

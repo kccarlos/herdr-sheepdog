@@ -548,3 +548,12 @@ test("the page that the daemon really sends reads as a chat", async () => {
   all(chatRows({ items: chat.items }, { src: '/p?ref=' }));
   for (const part of [/Fix the total\./, /src="\/p\?ref=file\.0\.0"/, /<strong>Looking<\/strong>/, /\/w\/shop\/total\.go/, /go test/, /FAIL/, /Running/, /Usage limit reached/]) assert.match(html.join('\n'), part);
 });
+
+test('a page can put rows of its own between the words, and then only another day is said', () => {
+  const now = new Date(2027, 0, 2, 12).getTime(), at = (day, hour) => new Date(2027, 0, day, hour).toISOString();
+  const own = { id: 'x', cls: 'mine', html: '<p>between</p>', at: at(2, 9) };
+  const shape = (items) => chatRows({ items, sent: [], working: true }, { now, calm: true }).map((r) => [r.key, r.cls]);
+  // Steps before and after it do not fold over it, and three hours of silence are not said.
+  assert.deepEqual(shape([tool(1), own, tool(2, 'done', {}), item(3, 'assistant', { at: at(2, 12) })]), [['i1.0', 'tool'], ['ix', 'mine'], ['i2.0', 'tool'], ['i3.0', 'assistant'], ['work', '']]);
+  assert.equal(chatRows({ items: [item(1, 'user', { at: at(1, 9) }), own], sent: [], working: true }, { now, calm: true }).filter((r) => r.cls === 'mid').length, 2);
+});

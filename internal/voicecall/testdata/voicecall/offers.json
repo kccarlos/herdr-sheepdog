@@ -1,0 +1,43 @@
+[
+  {
+    "name": "agy with a line",
+    "call": {
+      "can": true,
+      "voice": "own"
+    }
+  },
+  {
+    "name": "agy without a line",
+    "call": {
+      "can": false,
+      "reason": "no_line",
+      "why": "It was started before calls were on, or outside Sheepdog. Start a new agent to talk."
+    }
+  },
+  {
+    "name": "agy on another computer",
+    "call": {
+      "can": false,
+      "reason": "other_computer",
+      "why": "Voice calls work only for agents on the computer you are connected to."
+    }
+  },
+  {
+    "name": "agy at a question",
+    "call": {
+      "can": false,
+      "reason": "question_open",
+      "why": "This agent is waiting for an answer. Answer it first, then talk to it."
+    }
+  },
+  {
+    "name": "a voice by Sheepdog, later",
+    "call": {
+      "can": true,
+      "voice": "sheepdog"
+    }
+  },
+  {
+    "name": "a kind without a voice, or a factory agent: no call at all"
+  }
+]

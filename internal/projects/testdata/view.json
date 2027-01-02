@@ -11,14 +11,41 @@
     "number": 2
   },
   "hold": "",
-  "line": "2 need you",
+  "line": "2 things need you · 1 working",
+  "line_kind": "needs_you",
   "needs_you": 2,
+  "question_ids": [
+    "act-12"
+  ],
+  "asks": {
+    "run": "t3",
+    "title": "New header",
+    "role": "thread",
+    "question_id": "act-12"
+  },
   "threads": {
     "working": 1,
     "waiting": 2,
     "returned": 2
   },
+  "steps": {
+    "done": 1,
+    "of": 2
+  },
+  "results": 2,
+  "left_out": 2,
   "last_at": "2027-01-02T10:44:00Z",
+  "open_decision": {
+    "n": 1,
+    "at": "2027-01-02T10:07:00Z",
+    "text": "Keep the blog?",
+    "options": [
+      "Keep",
+      "Drop"
+    ],
+    "reason": "The blog has no new posts since 2024. Keep means two more templates to move."
+  },
+  "say": "Theme is in.",
   "goal": "Move the garden site to the new theme and check every page.",
   "at_once": 3,
   "limits": {
@@ -240,9 +267,6 @@
       "checked": null
     }
   ],
-  "question_ids": [
-    "act-12"
-  ],
   "decisions": [
     {
       "n": 1,
@@ -251,7 +275,8 @@
       "options": [
         "Keep",
         "Drop"
-      ]
+      ],
+      "reason": "The blog has no new posts since 2024. Keep means two more templates to move."
     }
   ],
   "notes": [
@@ -332,7 +357,8 @@
       "at": "2027-01-02T10:21:00Z",
       "kind": "included",
       "run": "l1",
-      "say": "1 report included."
+      "say": "1 result included.",
+      "count": 1
     },
     {
       "n": 10,

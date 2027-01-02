@@ -31,9 +31,10 @@ or a name; the setup page does that only for a gateway of your own.
 | Data | Goes to | Why |
 |---|---|---|
 | Your microphone audio | The **voice provider** you chose (Google Gemini Live or OpenAI GPT-Live), through the daemon with your own API key | So the voice can hear you |
+| Your microphone audio in a [voice call](#voice-calls) to an agent, only after you agreed to voice calls | The maker of that agent's program (Google, for Antigravity), through the program on your computer and your own account with it. Not the voice provider | So you can talk to the agent itself |
 | What you said (text), agent screens, session records, command output | The **orchestrator provider** you chose (Google Gemini, DeepSeek, Anthropic, or your OpenAI-compatible endpoint) | So it can answer and act |
 | The daemon's briefings to the voice (short summaries of agent events, with the name of another computer when the agent runs there) | The voice provider | So the voice can tell you the news |
-| A phone notification: which agent needs you and what it asks, which one failed and why, or which one finished and with what result; or who sent a plan and for which folder's name, never the plan's words | Encrypted, through sheepdog's push relay to Apple's push service (APNs); or straight to APNs with your own key (`push.mode = "apns"`) | The lock-screen notification |
+| A phone notification: which agent needs you and what it asks (of a change to a file its name and how many lines, never the lines), which one failed and why, or which one finished and with what result; or who sent a plan and for which folder's name, never the plan's words; or what a project needs, or that it is ready | Encrypted, through sheepdog's push relay to Apple's push service (APNs); or straight to APNs with your own key (`push.mode = "apns"`) | The lock-screen notification |
 | This computer's name (on a Mac often your first name); each agent's name (its folder and kind, or your name for it from `[aliases]`), its state and since when; the folder names of every open space and every factory project, also those without an agent, whether a factory project runs there, and an id made from the folder's path (it does not show the path, but someone who guesses the path can check the guess); and what kind of thing waits for you (an agent's question or approval, a factory decision or a factory approval), in which folder, and where to answer it. Only if you [add Sheepdog to Claude Code](commands.md#ask-from-claude-code) or a program like it, and only when it asks. Any user of this computer can ask | That program, and its AI provider under your own account | So it can tell you what your agents are doing |
 | The same as in the row above, for an AI personal assistant that you connected. Only after you connect it yourself, through the gateway in [`assistants.gateway_url`](config.md#assistants) | The gateway at that address, which reads what passes through it in passing and stores no questions, answers, plans or files, and then the company of the AI personal assistant under your own account | So it can tell you what your agents are doing |
 | How a plan is going that such a program [handed over](commands.md#hand-over-a-plan): whether it waits, was declined, started, is done or ended; for a factory project the number of tasks at each step, each task's title and step, and its pull request link; for a single agent its state. Only when it asks. An AI personal assistant that you connected gets the same for its own plans | The same program, and its AI provider; for an AI personal assistant the gateway, which also reads the plan itself in passing on its way to you, and the company of the AI personal assistant | So it can tell you how far the plan is |
@@ -94,6 +95,23 @@ whose terms you accept; a local model keeps the text on your machine. Each
 provider is expected to give the data the protection its own policy
 promises: read it, especially for free-tier keys.
 
+## Voice calls
+
+You can talk to an agent whose program has a voice of its own, such as Antigravity. The app and
+the web page ask you before the first call, and nobody is called before you press **Agree**.
+Your daemon keeps that you agreed, when, and the id of the device. During a call:
+
+- Your microphone goes to your computer as always, from there to the agent's own program instead of
+  the voice service, and through your own Antigravity account to Google, under that account's terms
+  and limits. Your voice provider gets nothing of it.
+- Antigravity takes your approvals by voice. If you say yes, it may run a command, and Sheepdog does not
+  check it.
+- Sheepdog stores no sound and no words of the call. Its event log notes when a call began and ended and
+  why, how much sound passed, and which device asked. Antigravity keeps the conversation in its own chat
+  on your computer, which Sheepdog shows you, and which your orchestrator reads when you ask about that agent.
+
+Turning off **Voice calls** in Settings ends a call that is on and allows no new one.
+
 ## Withdraw your consent
 
 - **Stop the AI sharing:** disconnect the app (Settings, remove the computer)
@@ -134,8 +152,10 @@ Everything is in two directories you own; `data_dir` moves the second.
 | `~/.local/share/sheepdog/cards.jsonl` | Cards the orchestrator showed on your screen (`show` tool): markdown notes, agent cards, terminal excerpts and approval prompt snapshots. | `events.retention_days`, deleted with the event log. |
 | `~/.local/share/sheepdog/notes.jsonl` | Notes the orchestrator wrote about your agents. | Until you delete it. |
 | `~/.local/share/sheepdog/state.json` | The agent table, aliases, pending questions, your runtime settings, and the messages that wait for an agent with **Send when done**, word for word (mode 0600). | Overwritten as it changes; a message that waits goes when it is sent or deleted, or its agent ends. |
+| `~/.local/share/sheepdog/edit.key` | 32 random bytes that key the names of the changes agents ask about, so that an open question is known again after a restart (mode 0600). | Until you delete it: the daemon then makes a new one, and open questions about a change ask again. |
 | `~/.local/share/sheepdog/agent_marks.json` | With the original herdr: per terminal, how many turns it finished, the last one you looked at, and whether you pinned it. No text from your sessions. | Each terminal's entry goes when the terminal closes. |
 | `~/.local/share/sheepdog/space_mutes.json` | The spaces you muted notifications for: the folder path, when, until when, and from which of your devices. No text from your sessions. | Until the mute ends, you turn it off, or the folder is gone. |
+| `~/.local/share/sheepdog/agent_rows.json` | The agents you put away or put off: the terminal, the turn or question it was about, and when it comes back. No text from your sessions. | Until the agent is back in its list, or its terminal closes. |
 | `~/.local/share/sheepdog/ended_agents.json` | The Claude Code and Codex agents that ended, so that you can open them again: the program's session id, which program, the agent's name (which can come from the title the program gave its session), its folder, when it ended and whether it ran in a phone shell (mode 0600). Nothing of the conversation. It goes to your paired devices only. | The last 20, for 14 days; one goes when you open it again. |
 | `~/.local/share/sheepdog/wrapups.json` | Wrap-up commands you saved per project folder from the iPhone app: label, shell command and folder path. | Until you delete a command in the app or run `sheepdog data clear --all`. |
 | `~/.local/share/sheepdog/attachments/` | Photos and files you attach in the iPhone app. They are stored on your computer; the agent gets their path in your prompt and reads the file. | 7 days. |
@@ -181,7 +201,7 @@ connection to your daemon. The phone decrypts it.
 
 | The relay sees | The relay never sees |
 |---|---|
-| Your phone's push token (sealed into a relay token the daemon keeps), your daemon's IP address, when a notification is sent, its size, and its kind (approval, blocked, failed, done, idle, a paired device, a connected assistant, a plan, with the plan's random id). For the lock-screen Live Activity while the app is away: its push token, the token that lets your daemon start it, that the voice is not listening, whether a voice session stands behind it, and how many agents are waiting, working and done | The title, the agent's name, the text, the options, a waiting agent's question, your screens or anything you said |
+| Your phone's push token (sealed into a relay token the daemon keeps), your daemon's IP address, when a notification is sent, its size, and its kind (approval, blocked, failed, done, idle, a paired device, a connected assistant, a plan, with the plan's random id, a project). For the lock-screen Live Activity while the app is away: its push token, the token that lets your daemon start it, that the voice is not listening, whether a voice session stands behind it, and how many agents are waiting, working and done | The title, the agent's name, the text, the options, a waiting agent's question, your screens or anything you said |
 
 The relay keeps no database and logs only how many requests it answered
 and with which status. Apple sees what any push service sees: the token,
@@ -279,7 +299,7 @@ relies on that pin.
 
 | Permission | Why | When asked |
 |---|---|---|
-| Microphone | Your voice goes to your daemon, which passes it to the voice service you chose ("AI services"). | When a voice session starts |
+| Microphone | Your voice goes to your daemon, which passes it to the voice service you chose ("AI services"), or in a call to the agent's own program ("Voice calls"). | When a voice session starts |
 | Speech recognition | Demo only: your spoken questions are recognised on the phone, on-device; nothing is sent anywhere. | When the demo starts, on devices that support it |
 | Camera | To scan the pairing QR code, and to take a photo you attach for an agent. A photo goes to the sheepdog daemon on your own computer, and the coding agent you send it to passes it to its own AI service. Nothing is recorded in the background. | When you tap Scan pairing code or the camera in the attach menu |
 | Photos and files | You pick photos or a file to attach, or to add to a plan, through the system picker; the app sees only what you pick, and has no access to your library. It goes to your computer (for an agent on another paired computer, to that one), and the coding agent you send it to passes it to its own AI service. A picked photo is made into a new JPEG first, without the time and place it was taken. One exception: when a plan's list names the exact file by its checksum, a JPEG, PNG, GIF or WebP photo goes unchanged, with its time and place; the plan's page says so next to **Add**. What you pick with **File** goes unchanged. The web page cannot tell a photo from a file, so on a plan it makes every JPEG new, with the same exception, and sends every other file, other pictures too, unchanged. | When you tap attach, or **Add** on a plan |
@@ -354,11 +374,16 @@ project, and sends them only to your paired device; nothing of it is kept or log
 an agent's or space's working directory and git diffs, also the diff of everything its branch changed; secret filenames
 (`.env`, `.ssh`, `.aws`, `.gnupg`, `.netrc`, private keys and certificates) are
 hidden in code (`403 hidden for safety`), and the event log records only the
-path, size and line count read (`files.read`), never file contents. Comments you write on a diff stay in the app's
+path, size and line count read (`files.read`), never file contents. The change that an agent asks you to
+approve comes from its own record and the file, and goes only to your paired devices: for a secret filename just
+the name and how many lines, and in any other file without what looks like a key. The log has only how many lines
+and files (`pending.edit`). Comments you write on a diff stay in the app's
 or the browser page's memory until you send them. They then go to the agent like any prompt you type, each with the
 line of code it is on, and the start of the message is noted for the orchestrator as with any prompt. A message
 you hold with **Send when done** stays on the computer, in `state.json`, and shows on your paired devices. While it waits
-it is in no log and goes to no AI service; the event log records only its length. Once sent, it is like any prompt you type. The line on where a stopped
+it is in no log and goes to no AI service; the event log records only its length. Once sent, it is like any prompt you type. The steps
+an agent lists for itself ("3 of 7 · Write the tests") are read from its own session record, masked for secrets, and
+go only to your paired devices; they are not stored, not logged and go to no AI service. The line on where a stopped
 agent's code stands ("3 files not committed") is worked out by git on your computer, without
 the network, when the agent stops and when you open it. It is a count and the name of
 the main branch, goes only to your paired devices, and is not stored or logged.

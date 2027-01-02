@@ -316,9 +316,13 @@ final class EarbudRemote {
             return
         }
         if targets.isEmpty { activate() }
+        // In a voice call the agent is heard, not Sheepdog.
+        let line: String = state.call == nil
+            ? LiveActivityContent.waitingText(state.waiting).map { "\(state.title) · \($0)" } ?? state.title
+            : VoiceCallWords.onACall
         var next: [String: Any] = [
-            MPMediaItemPropertyTitle: voiceName,
-            MPMediaItemPropertyArtist: LiveActivityContent.waitingText(state.waiting).map { "\(state.title) · \($0)" } ?? state.title,
+            MPMediaItemPropertyTitle: state.call?.name ?? voiceName,
+            MPMediaItemPropertyArtist: line,
             MPNowPlayingInfoPropertyIsLiveStream: true,
             MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
             MPNowPlayingInfoPropertyPlaybackRate: RemoteCommand.playbackRate(muted: state.muted),

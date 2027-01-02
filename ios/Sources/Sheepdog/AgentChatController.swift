@@ -56,11 +56,25 @@ final class AgentChatController {
     var quoted: String?
     /// There is a field to quote into.
     var canQuote = false
+    /// A project's conversation with its lead. Without its `story` it has no rows.
+    @ObservationIgnored var isProject = false
+    /// What happened to a project's threads stands between its lead's messages.
+    var story: ProjectStory? {
+        didSet { if story != oldValue { redraw() } }
+    }
+    /// What the rows of a project do (`ProjectRowView`).
+    @ObservationIgnored var projectActions: ProjectRowActions?
+    /// A project that is ready opens at the lead's last message, at the top of the screen.
+    @ObservationIgnored var opensAtLastMessage = false
+    /// That message's first row, once it is known.
+    @ObservationIgnored private(set) var topRow: String?
 
     @ObservationIgnored let pictures = AgentChatPictures()
     @ObservationIgnored weak var list: AgentChatListController?
 
     @ObservationIgnored private var log = AgentChatLog()
+    /// The rows of a project, with what folds and the space between them.
+    @ObservationIgnored private var page = ProjectStory.Page()
     @ObservationIgnored private var words: [String: AgentChatWords] = [:]
     /// The rows the reader opened, kept here: a list's cells come and go.
     @ObservationIgnored private var open: Set<String> = []
@@ -205,7 +219,9 @@ final class AgentChatController {
     }
 
     private func redraw() {
-        let next = AgentChatRow.rows(log, words: words, open: open, working: isWorking)
+        if isProject { page = story?.page(log, words: words, open: open) ?? .init() }
+        if opensAtLastMessage, log.isLoaded, topRow == nil { topRow = story?.hasAllInText == true ? "project.line" : page.lastMessage }
+        let next = !isProject ? AgentChatRow.rows(log, words: words, open: open, working: isWorking) : page.rows
         if next != rows {
             if !isAtEnd, !hasNews, let last = next.last(where: \.isContent)?.id, last != rows.last(where: \.isContent)?.id { hasNews = true }
             rows = next
@@ -222,7 +238,7 @@ final class AgentChatController {
         case .refused, .tooOld: !log.isLoaded
         case .loading, .shown, .failed: false
         }
-        let empty = log.items.isEmpty && (log.sent.isEmpty || noChat)
+        let empty = !isProject ? log.items.isEmpty && (log.sent.isEmpty || noChat) : rows.isEmpty
         if empty != isEmpty { isEmpty = empty }
     }
 
@@ -235,6 +251,18 @@ final class AgentChatController {
         redraw()
         wake()
     }
+
+    /// The space over a row of a project; nil in an agent's chat, whose rows have their own.
+    func gap(over row: String) -> CGFloat? { !isProject ? nil : page.gap(over: row).map { CGFloat($0) } }
+
+    /// The page is left: the next time it opens at its end, as every chat.
+    func closed() {
+        opensAtLastMessage = false
+        topRow = nil
+    }
+
+    /// What is said from now on stands after this line.
+    var lastLine: Int64 { log.lastLine }
 
     /// The words go out now; `sent` says how it went.
     func willSend(_ text: String) -> Int {
@@ -254,7 +282,7 @@ final class AgentChatController {
 
     func toggle(_ row: String) {
         list?.hold(row)
-        open = AgentChatRow.toggled(row, in: log.items, open: open)
+        open = !isProject ? AgentChatRow.toggled(row, in: log.items, open: open) : page.toggled(row, open: open)
         redraw()
     }
 

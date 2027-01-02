@@ -447,7 +447,9 @@ import UIKit
 
 @MainActor
 final class FactoryAgentsAppViewTests: XCTestCase {
-    private func renderCard(_ pending: PendingAction, style: UIUserInterfaceStyle = .light) -> (size: CGSize, dangerPixels: Int) {
+    @MainActor private final class Stood { var still = false }
+
+    private func hostCard(_ pending: PendingAction, style: UIUserInterfaceStyle, stood: Stood) -> (host: UIViewController, window: UIWindow, size: () -> CGSize) {
         let view = ApprovalCardView(
             card: ApprovalFlow.Card(pending: pending),
             idPrefix: "factoryAsk.\(pending.id)",
@@ -455,20 +457,43 @@ final class FactoryAgentsAppViewTests: XCTestCase {
         )
         .frame(width: 358)
         .fixedSize(horizontal: false, vertical: true)
+        // Starts with the card's own half second and takes twice as long, so that one is over.
+        .task {
+            try? await Task.sleep(for: .milliseconds(2 * Settling.milliseconds)) // sleep-ok: outlasts the card's own timer, which shows nothing to wait for.
+            stood.still = true
+        }
 
         let host = UIHostingController(rootView: view)
         host.traitOverrides.userInterfaceStyle = style
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 900))
         window.rootViewController = host
         window.makeKeyAndVisible()
-        defer {
-            window.isHidden = true
-            window.rootViewController = nil
-        }
+        return (host, window, {
+            host.view.setNeedsLayout()
+            host.view.layoutIfNeeded()
+            return host.sizeThatFits(in: CGSize(width: 358, height: 900))
+        })
+    }
 
-        host.view.setNeedsLayout()
-        host.view.layoutIfNeeded()
-        let fit = host.sizeThatFits(in: CGSize(width: 358, height: 900))
+    private func close(_ window: UIWindow) {
+        window.isHidden = true
+        window.rootViewController = nil
+    }
+
+    private func cardHeight(_ pending: PendingAction) -> CGFloat {
+        let card = hostCard(pending, style: .light, stood: Stood())
+        defer { close(card.window) }
+        return card.size().height
+    }
+
+    /// The red in the picture of the card after it has stood still: until then
+    /// (`Settling`) its answers are pale, and no red in them says nothing.
+    private func dangerPixels(_ pending: PendingAction, style: UIUserInterfaceStyle, file: StaticString = #filePath, line: UInt = #line) async -> Int {
+        let stood = Stood()
+        let (host, window, size) = hostCard(pending, style: style, stood: stood)
+        defer { close(window) }
+        guard await pump("the card stands still", file: file, line: line, until: { stood.still }) else { return -1 }
+        let fit = size()
         let drawSize = CGSize(width: 358, height: max(1, ceil(fit.height)))
         host.view.frame = CGRect(origin: .zero, size: drawSize)
         host.view.layoutIfNeeded()
@@ -478,7 +503,7 @@ final class FactoryAgentsAppViewTests: XCTestCase {
         let image = UIGraphicsImageRenderer(size: drawSize, format: format).image { _ in
             host.view.drawHierarchy(in: CGRect(origin: .zero, size: drawSize), afterScreenUpdates: true)
         }
-        guard let cg = image.cgImage else { return (fit, 0) }
+        guard let cg = image.cgImage else { return -1 }
         let w = cg.width, h = cg.height
         var buf = [UInt8](repeating: 0, count: w * h * 4)
         let ctx = CGContext(
@@ -499,7 +524,7 @@ final class FactoryAgentsAppViewTests: XCTestCase {
                 if r > 210, g < 130, b > 70, r - g > 95 { danger += 1 }
             }
         }
-        return (fit, danger)
+        return danger
     }
 
     /// Pins ApprovalCardView end-to-end: non-override factory asks ("delete · T10", "rule")
@@ -519,8 +544,8 @@ final class FactoryAgentsAppViewTests: XCTestCase {
         var deleteWithoutCmd = deleteWithCmd
         deleteWithoutCmd.command = nil
         XCTAssertEqual(
-            renderCard(deleteWithCmd).size.height,
-            renderCard(deleteWithoutCmd).size.height,
+            cardHeight(deleteWithCmd),
+            cardHeight(deleteWithoutCmd),
             accuracy: 0.5,
             "ApprovalCardView must suppress pending.command on a delete factory ask"
         )
@@ -536,8 +561,8 @@ final class FactoryAgentsAppViewTests: XCTestCase {
         var ruleWithoutCmd = ruleWithCmd
         ruleWithoutCmd.command = nil
         XCTAssertEqual(
-            renderCard(ruleWithCmd).size.height,
-            renderCard(ruleWithoutCmd).size.height,
+            cardHeight(ruleWithCmd),
+            cardHeight(ruleWithoutCmd),
             accuracy: 0.5,
             "ApprovalCardView must suppress pending.command ('rule') on a setting read-back ask"
         )
@@ -553,8 +578,8 @@ final class FactoryAgentsAppViewTests: XCTestCase {
         var overrideWithoutTargets = overrideWithTargets
         overrideWithoutTargets.command = nil
         XCTAssertGreaterThan(
-            renderCard(overrideWithTargets).size.height,
-            renderCard(overrideWithoutTargets).size.height + 24,
+            cardHeight(overrideWithTargets),
+            cardHeight(overrideWithoutTargets) + 24,
             "ApprovalCardView must render multi-line override targets"
         )
 
@@ -568,15 +593,16 @@ final class FactoryAgentsAppViewTests: XCTestCase {
         var ordinaryWithoutCmd = ordinaryWithCmd
         ordinaryWithoutCmd.command = nil
         XCTAssertGreaterThan(
-            renderCard(ordinaryWithCmd).size.height,
-            renderCard(ordinaryWithoutCmd).size.height + 24,
+            cardHeight(ordinaryWithCmd),
+            cardHeight(ordinaryWithoutCmd) + 24,
             "ordinary non-factory CLI prompt cards keep their command box"
         )
     }
 
+    // slow: four cards, each drawn only after its half second (`Settling`).
     /// Pins FactoryAskCard.dc.html:28, 40 & Theme.swift:71-72: factory ask options
     /// (including safe, recommended `"No, wait"` on `override`) never render in `Theme.danger` red.
-    func testFactoryAskOptionsAreNeverPaintedRedEvenForRecommendedNoWait() {
+    func testFactoryAskOptionsAreNeverPaintedRedEvenForRecommendedNoWait() async {
         let overrideAsk = PendingAction(
             id: "f-ovr-red", paneID: "factory:p1", kind: "answer_prompt",
             question: "Merge T7 now, without waiting for review and CI?",
@@ -600,11 +626,11 @@ final class FactoryAgentsAppViewTests: XCTestCase {
 
         for style in [UIUserInterfaceStyle.light, .dark] {
             let mode = style == .light ? "light" : "dark"
-            let ordinaryRender = renderCard(ordinaryCLI, style: style)
-            XCTAssertGreaterThan(ordinaryRender.dangerPixels, 0, "positive control: ordinary CLI 'No, stop' renders in Theme.danger (\(mode))")
+            let ordinaryRed = await dangerPixels(ordinaryCLI, style: style)
+            XCTAssertGreaterThan(ordinaryRed, 0, "positive control: ordinary CLI 'No, stop' renders in Theme.danger (\(mode))")
 
-            let overrideRender = renderCard(overrideAsk, style: style)
-            XCTAssertEqual(overrideRender.dangerPixels, 0, "factory override 'No, wait' (recommended) must render in Theme.ink, never Theme.danger (\(mode))")
+            let overrideRed = await dangerPixels(overrideAsk, style: style)
+            XCTAssertEqual(overrideRed, 0, "factory override 'No, wait' (recommended) must render in Theme.ink, never Theme.danger (\(mode))")
         }
     }
 

@@ -208,7 +208,7 @@ test('an update that was kept and then spoken is one row, also when the event th
 
 test('the call strip says that speech goes to Sheepdog, also beside an agent', () => {
   const live = { on: true, open: true, voice: 'connected', muted: false };
-  assert.equal(callView(live).cap, 'Talk to Sheepdog');
+  assert.deepEqual([callView(live).title, callView(live).cap], ['Sheepdog', 'Listening']);
   assert.equal(callView({ ...live, hold: true, muted: true }).cap, 'Hold the circle and talk to Sheepdog');
 });
 

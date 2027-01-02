@@ -36,6 +36,7 @@ const pairs = [
   ['--card', '--working'], ['--card', '--done'], ['--card', '--idle'], ['--card', '--unknown'], ['--card', '--thinking'],
   ['--fg', { mix: ['--blocked', 0.1, '--card'] }], ['--blocked-text', { mix: ['--blocked', 0.1, '--card'] }],
   ['--done', { mix: ['--done', 0.12, '--card'] }],
+  ['--muted-deep', '--chosen'], ['--muted-deep', '--side'], ['--muted-deep', '--bubble'], ['--primary-text', '--chosen'], ['--fg', '--answer'], ['--on-primary', '--act'],
 ];
 for (const [mode, vars] of [['light', light], ['dark', dark]]) {
   const col = (t) => {
@@ -49,3 +50,12 @@ for (const [mode, vars] of [['light', light], ['dark', dark]]) {
     }
   });
 }
+
+// A voice call keeps its own ground in both looks, always with the dark tokens (web/voice/call.css).
+test('words on the ground of a voice call reach 4.5:1', () => {
+  const call = { ...dark, ...decl(css.slice(css.indexOf('--call:')).split('}')[0]) };
+  for (const [fg, bg] of [['--fg', '--call'], ['--muted', '--call'], ['--done', '--call'], ['--working', '--call'], ['--danger', '--call'], ['--blocked-text', '--call'], ['--ink', '--danger'], ['--ink', '--muted'], ['--bg', '--fg']]) {
+    const r = ratio(rgb(get(call, fg)), rgb(get(call, bg)));
+    assert.ok(r >= 4.5, `${fg} on ${bg} is ${r.toFixed(2)}:1`);
+  }
+});

@@ -76,6 +76,13 @@ final class VoiceEngine {
     /// The offline demo captures with its own engine (`DemoVoice.listening`),
     /// not this one's: it says whether that runs.
     @ObservationIgnored var demoCapturing: (() -> Bool)?
+    /// The voice's own playback, held over short gaps: in a voice call, that the
+    /// agent speaks.
+    private(set) var isHeard = false
+    /// The speech detector hears the person now.
+    private(set) var hearsPerson = false
+    /// Whether a voice call has this device's sound.
+    private(set) var callAudio = VoiceCallAudio.runs
     /// The provider the live `/ws` status names.
     private(set) var liveVoiceProvider: String? {
         didSet { providerSourcesChanged() }
@@ -130,6 +137,7 @@ final class VoiceEngine {
         self.openMicrophoneModes = openMicrophoneModes
         self.talkMode = talkMode
         if talkMode == .holdToTalk { audio.setManualGate(false) }
+        socket.features = [VoiceCall.feature]
         wire()
         reportClaim()
     }
@@ -165,7 +173,21 @@ final class VoiceEngine {
 
     /// One of the provider's sources changed: the playback profile follows.
     func providerSourcesChanged() {
-        audio.setProvider(resolveProvider())
+        audio.setProvider(resolveProvider(), inCall: core.mic.inCall)
+    }
+
+    /// What a voice call does to the microphone and the player.
+    func callChanged(on: Bool, micHeld: Bool) {
+        guard on != core.mic.inCall || micHeld != core.mic.held else { return }
+        let switched = on != core.mic.inCall
+        send(.callChanged(on: on, micHeld: micHeld))
+        if switched { providerSourcesChanged() }
+    }
+
+    /// Opens `/ws` again, so that the daemon says anew what the call is.
+    func reopenSocket() {
+        guard core.connection.wantsConnection else { return }
+        socket.connect()
     }
 
     // MARK: - Controls
@@ -332,6 +354,7 @@ final class VoiceEngine {
         audio.onPausedChanged = { [weak self] paused in
             self?.send(.interruption(paused: paused))
         }
+        audio.onInterruptedChanged = { [weak self] taken in self?.send(.audioTaken(taken)) }
         audio.onNotice = { [weak self] notice in
             guard let self else { return }
             self.host?.voiceEngine(self, notice: notice)
@@ -395,7 +418,7 @@ final class VoiceEngine {
             send(.flush)
         case .error:
             if let text = message.displayErrorMessage { send(.daemonError(text)) }
-        case .transcript, .screen, .screenError, .card:
+        case .transcript, .screen, .screenError, .card, .call:
             host?.voiceEngine(self, control: message)
         case .voiceCommand:
             switch VoiceCommandAction.resolve(message) {
@@ -522,6 +545,9 @@ final class VoiceEngine {
             host?.voiceEngineWantsConnectionChanged(self)
         }
         host?.voiceEngine(self, handshakeChanged: core.connection.handshake)
+        if isHeard != core.playback.heldSpeaking { isHeard = core.playback.heldSpeaking }
+        if callAudio != core.callAudio { callAudio = core.callAudio }
+        if hearsPerson != core.mic.speaking { hearsPerson = core.mic.speaking }
         let next = core.sessionState
         if next != state { state = next }
         host?.voiceEngineDidPublish(self)

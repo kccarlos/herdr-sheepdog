@@ -10,7 +10,7 @@ import Foundation
 /// `playback`, `drain`, `cancel`, `text`, `ping`, `screen-subscribe`,
 /// `screen-unsubscribe`, `visibility`.
 /// Server → client: `bot-ready`, `flush`, `status`, `transcript`, `error`,
-/// `pong`, `screen`, `screen-error`, `card`, `voice-command`.
+/// `pong`, `screen`, `screen-error`, `card`, `voice-command`, `call`.
 public struct WSMessage: Codable, Equatable, Sendable {
     /// Message type discriminator. Mirrors `wsproto.Type*`.
     public enum Kind: String, Codable, Sendable {
@@ -32,6 +32,8 @@ public struct WSMessage: Codable, Equatable, Sendable {
         /// hold-to-talk, mute; dev/reference/ws-contract.md). Sheepdog.app
         /// implements all three; the iPhone app only `mute`.
         case voiceCommand = "voice-command"
+        /// The voice call changed (feature `voice-call`, `VoiceCall`).
+        case call
     }
 
     /// What a `voice-command` asks for. Mirrors `wsproto.Action*`.
@@ -204,6 +206,8 @@ public struct WSMessage: Codable, Equatable, Sendable {
     public var card: ScreenCard?
     /// `voice-command`: what is asked (`on` says whether `ptt` talks).
     public var action: VoiceAction?
+    /// `call`.
+    public var call: VoiceCall?
 
     enum CodingKeys: String, CodingKey {
         case type, on, state, text, voice, muted, reason, stalled, dir, final, message, peak, provider, underruns, drains, rate
@@ -222,7 +226,7 @@ public struct WSMessage: Codable, Equatable, Sendable {
         case audioState = "audio_state"
         case paneID = "pane_id"
         case lines, ansi, screen, ended
-        case visible, card, action
+        case visible, card, action, call
         case voiceScreen = "voice_screen"
     }
 
@@ -270,7 +274,8 @@ public struct WSMessage: Codable, Equatable, Sendable {
         visible: Bool? = nil,
         voiceScreen: Bool? = nil,
         card: ScreenCard? = nil,
-        action: VoiceAction? = nil
+        action: VoiceAction? = nil,
+        call: VoiceCall? = nil
     ) {
         self.type = type
         self.protocol = `protocol`
@@ -316,6 +321,7 @@ public struct WSMessage: Codable, Equatable, Sendable {
         self.voiceScreen = voiceScreen
         self.card = card
         self.action = action
+        self.call = call
     }
 
     /// `error`: `message` together with `fix` when an account problem supplies one.
@@ -335,8 +341,8 @@ public struct WSMessage: Codable, Equatable, Sendable {
 
     /// The handshake's first frame (dev/ws-contract.md "Protocol version
     /// and handshake").
-    public static func clientReady(protocol p: Int = ProtocolHandshake.protocolVersion, client: ClientInfo, monoMs: Int64? = nil) -> WSMessage {
-        WSMessage(type: .clientReady, protocol: p, client: client, monoMs: monoMs)
+    public static func clientReady(protocol p: Int = ProtocolHandshake.protocolVersion, client: ClientInfo, features: [String]? = nil, monoMs: Int64? = nil) -> WSMessage {
+        WSMessage(type: .clientReady, protocol: p, client: client, features: features, monoMs: monoMs)
     }
 
     public static func mute(_ on: Bool) -> WSMessage { WSMessage(type: .mute, on: on) }
@@ -428,6 +434,7 @@ public struct WSMessage: Codable, Equatable, Sendable {
     public static let voiceStop = WSMessage(type: .voiceCommand, action: .stop)
     public static func voicePTT(_ on: Bool) -> WSMessage { WSMessage(type: .voiceCommand, on: on, action: .ptt) }
     public static func voiceMute(_ on: Bool) -> WSMessage { WSMessage(type: .voiceCommand, on: on, action: .mute) }
+    public static func call(_ call: VoiceCall) -> WSMessage { WSMessage(type: .call, call: call) }
 
     // MARK: - Wire format
 
@@ -511,6 +518,8 @@ public struct WSMessage: Codable, Equatable, Sendable {
             case nil:
                 throw WSMessageError.badValue("voice-command", "action")
             }
+        case .call:
+            if call == nil { throw WSMessageError.missingField("call", "call") }
         case .cancel, .ping, .flush, .pong, .screenUnsubscribe:
             break
         }

@@ -52,7 +52,7 @@ settings:
     # Xcode Cloud gives every build its own (CI_BUILD_NUMBER) and uses it
     # for the uploaded build, so CURRENT_PROJECT_VERSION stays 1 for local
     # builds. dev/guides/xcode-cloud.md.
-    MARKETING_VERSION: "0.2.37"
+    MARKETING_VERSION: "0.2.39"
     CURRENT_PROJECT_VERSION: "1"
     # The paid team. Automatic signing locally; Xcode Cloud
     # signs with its own cloud-managed certificates for this team.
@@ -183,6 +183,7 @@ targets:
       # The widget's views, for the DEBUG Live Activity gallery
       # (LiveActivityGallery.swift); the @main bundle stays extension-only.
       - path: Sources/SheepdogWidgets/VoiceSessionLiveActivity.swift
+      - path: Sources/SheepdogWidgets/CallLiveActivity.swift
     dependencies:
       - target: SheepdogKit
       # Screen Sharing with the paired Mac (Vendor/Marionette).
@@ -417,6 +418,10 @@ targets:
     platform: iOS
     sources:
       - path: Tests/SheepdogUITests
+      # As in SheepdogKitTests: the stub daemon answers with the samples.
+      - path: ../internal/projects/testdata
+        type: folder
+        buildPhase: resources
     dependencies:
       - target: Sheepdog
     settings:
@@ -433,6 +438,16 @@ targets:
       # Cases shared with the herdr-app panel's node tests
       # (dev/design/0012-desktop-client.md, section 6.1).
       - path: Tests/Fixtures
+      # The daemon's own samples of a project, which its Go tests write
+      # (dev/reference/ws-contract.md, Projects): "testdata" in the bundle.
+      - path: ../internal/projects/testdata
+        type: folder
+        buildPhase: resources
+      # The daemon's samples of a voice call (VoiceCallTests): "voicecall"
+      # in the bundle.
+      - path: ../internal/voicecall/testdata/voicecall
+        type: folder
+        buildPhase: resources
     # Hosted in the app so the keychain test runs with the app's entitlements
     # (a hostless XCTest bundle has no keychain access group and every
     # SecItemAdd fails with errSecMissingEntitlement).
@@ -474,6 +489,16 @@ targets:
           - PurposeStringsTests.swift
       # The classification cases the panel's node tests share (section 6.1).
       - path: Tests/Fixtures
+      # The daemon's own samples of a project, which its Go tests write
+      # (dev/reference/ws-contract.md, Projects): "testdata" in the bundle.
+      - path: ../internal/projects/testdata
+        type: folder
+        buildPhase: resources
+      # The daemon's samples of a voice call (VoiceCallTests): "voicecall"
+      # in the bundle.
+      - path: ../internal/voicecall/testdata/voicecall
+        type: folder
+        buildPhase: resources
     dependencies:
       - target: SheepdogKitMac
     settings:

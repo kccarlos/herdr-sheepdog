@@ -21,13 +21,18 @@ struct VoiceSessionLiveActivity: Widget {
             let isStale = context.isStale
             let look = PhaseLook(state, isStale: isStale)
             let waitingCount = state.islandWaitingCount(isStale: isStale)
+            let call = isStale ? nil : state.call
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Image(systemName: look.symbol)
-                        .font(.title2)
-                        .foregroundStyle(look.tint)
-                        .opacity(isStale ? 0.65 : 1)
-                        .accessibilityHidden(true)
+                    if let call {
+                        CallActivitySquare(call: call, size: 44, onBlack: true)
+                    } else {
+                        Image(systemName: look.symbol)
+                            .font(.title2)
+                            .foregroundStyle(look.tint)
+                            .opacity(isStale ? 0.65 : 1)
+                            .accessibilityHidden(true)
+                    }
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     if waitingCount > 0 {
@@ -38,29 +43,53 @@ struct VoiceSessionLiveActivity: Widget {
                     }
                 }
                 DynamicIslandExpandedRegion(.center) {
-                    Text(state.islandCenterTitle(isStale: isStale))
-                        .font(.headline)
-                        .lineLimit(1)
-                        .accessibilityLabel(isStale ? state.staleLabel : state.accessibilityLabel(voiceName: context.attributes.voiceName))
+                    if let call {
+                        CallIslandTitle(call: call)
+                    } else {
+                        Text(state.islandCenterTitle(isStale: isStale))
+                            .font(.headline)
+                            .lineLimit(1)
+                            .accessibilityLabel(isStale ? state.staleLabel : state.accessibilityLabel(voiceName: context.attributes.voiceName))
+                    }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    if !state.waitingOnly { SessionButtons(state: state, isStale: isStale) }
+                    if let call {
+                        CallIslandButtons(call: call)
+                    } else if !state.waitingOnly {
+                        SessionButtons(state: state, isStale: isStale)
+                    }
                 }
             } compactLeading: {
-                Image(systemName: look.symbol)
-                    .foregroundStyle(look.tint)
-                    .opacity(isStale ? 0.65 : 1)
-                    .accessibilityLabel(state.compactAccessibilityLabel(isStale: isStale))
+                if let call {
+                    CallActivitySquare(call: call, size: 24, onBlack: true)
+                        .accessibilityHidden(false)
+                        .accessibilityLabel(call.accessibilityLabel)
+                } else {
+                    Image(systemName: look.symbol)
+                        .foregroundStyle(look.tint)
+                        .opacity(isStale ? 0.65 : 1)
+                        .accessibilityLabel(state.compactAccessibilityLabel(isStale: isStale))
+                }
             } compactTrailing: {
-                Text(waitingCount > 0 ? "\(waitingCount)" : "")
-                    .font(.caption.weight(.bold).monospacedDigit())
-                    .foregroundStyle(ActivityPalette.waiting)
-                    .accessibilityHidden(true)
+                if let call {
+                    CallIslandTrailing(call: call)
+                } else {
+                    Text(waitingCount > 0 ? "\(waitingCount)" : "")
+                        .font(.caption.weight(.bold).monospacedDigit())
+                        .foregroundStyle(ActivityPalette.waiting)
+                        .accessibilityHidden(true)
+                }
             } minimal: {
-                Image(systemName: waitingCount > 0 ? "person.fill.questionmark" : look.symbol)
-                    .foregroundStyle(waitingCount > 0 ? ActivityPalette.waiting : look.tint)
-                    .opacity(isStale ? 0.65 : 1)
-                    .accessibilityLabel(state.compactAccessibilityLabel(isStale: isStale))
+                if let call {
+                    CallActivitySquare(call: call, size: 22, onBlack: true)
+                        .accessibilityHidden(false)
+                        .accessibilityLabel(call.accessibilityLabel)
+                } else {
+                    Image(systemName: waitingCount > 0 ? "person.fill.questionmark" : look.symbol)
+                        .foregroundStyle(waitingCount > 0 ? ActivityPalette.waiting : look.tint)
+                        .opacity(isStale ? 0.65 : 1)
+                        .accessibilityLabel(state.compactAccessibilityLabel(isStale: isStale))
+                }
             }
             .keylineTint(look.tint)
         }
@@ -87,7 +116,11 @@ struct VoiceSessionLockScreenView: View {
     var body: some View {
         let visible = state.visibleRows(slots: slots)
         VStack(alignment: .leading, spacing: 8) {
-            header
+            if let call = state.call, !isStale {
+                CallActivityHeader(call: call)
+            } else {
+                header
+            }
             if !visible.rows.isEmpty || visible.more > 0 {
                 Rectangle()
                     .fill(ActivityPalette.line)

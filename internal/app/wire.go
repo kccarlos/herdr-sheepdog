@@ -25,12 +25,14 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/mcp"
 	"github.com/kccarlos/herdr-sheepdog/internal/pair"
 	"github.com/kccarlos/herdr-sheepdog/internal/plans"
+	"github.com/kccarlos/herdr-sheepdog/internal/projects"
 	"github.com/kccarlos/herdr-sheepdog/internal/push"
 	"github.com/kccarlos/herdr-sheepdog/internal/redact"
 	"github.com/kccarlos/herdr-sheepdog/internal/state"
 	"github.com/kccarlos/herdr-sheepdog/internal/supervisor"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice"
 	"github.com/kccarlos/herdr-sheepdog/internal/voice/gemini"
+	"github.com/kccarlos/herdr-sheepdog/internal/voicecall"
 	"github.com/kccarlos/herdr-sheepdog/internal/web"
 	"github.com/kccarlos/herdr-sheepdog/prompts"
 )
@@ -53,6 +55,7 @@ func (a *App) wire() error {
 	a.herdr = inject.NewHerdr(inner, a.log)
 	a.wireMarks(cfg, opts.Stderr)
 	a.wireMutes(cfg)
+	a.wireRows(cfg)
 
 	// The supervisor is built before the voice session (its Handler is the
 	// session's tool handler); the pusher is filled in below. The querier
@@ -170,6 +173,7 @@ func (a *App) wire() error {
 		Notifier:              notifier,
 		Marker:                a.marker,
 		Mutes:                 a.mutes,
+		Rows:                  a.rows,
 		Factory:               a.factory,
 	})
 	if err != nil {
@@ -179,6 +183,7 @@ func (a *App) wire() error {
 		return err
 	}
 	a.sup = sup
+	a.wireProjects()
 	muted := sup.PaneMuted
 	a.mutedLog.muted.Store(&muted)
 
@@ -321,6 +326,12 @@ func (a *App) wire() error {
 	if a.wref != nil {
 		deps.Watcher = a.wref
 	}
+	if a.voice != nil && a.backend != nil {
+		// A call needs a voice client, and agents that are real.
+		a.calls = voicecall.New(voicecall.Options{Dir: cfg.DataDir, Log: a.log})
+		sup.SetCalls(a.calls)
+		deps.Calls = a.calls
+	}
 	if a.backend != nil {
 		a.awake = awake.New(sup.KeepAwake, func(ctx context.Context) bool { return worksHere(ctx, a.backend) }, a.log)
 		deps.Awake = a.awake.Status
@@ -343,6 +354,9 @@ func (a *App) wire() error {
 		deps.Push = a.push
 	}
 	deps.Factory = a.factory
+	if a.projects != nil { // a nil engine in the interface would look like one
+		deps.Projects = a.projects
+	}
 	if deps.Plans, err = plans.Open(cfg.DataDir, a.factory.PlanBlocked); err != nil {
 		// The file is left as it is; the plan routes answer 503.
 		a.log.Log("daemon", "daemon.plans_error", "", map[string]any{"error": err.Error()})
@@ -373,6 +387,29 @@ func (a *App) wire() error {
 		a.assistants.Files = srv
 	}
 	return nil
+}
+
+// projectsClock is time.Now; a test lets the time of the rules pass.
+var projectsClock = time.Now
+
+// wireProjects builds the engine of projects and attaches it to the supervisor.
+// Without its records the daemon runs as if there were no projects: the routes
+// answer 503 and no client is told of the feature.
+func (a *App) wireProjects() {
+	bin, err := os.Executable()
+	if err != nil {
+		bin = "sheepdog"
+	}
+	engine, err := projects.New(projects.Options{
+		Dir: filepath.Join(a.cfg.DataDir, "projects"), Bin: bin, Host: a.sup.ProjectHost(),
+		Blocked: a.factory.PlanBlocked, Log: a.log, Now: projectsClock,
+	})
+	if err != nil {
+		a.log.Log("daemon", "daemon.projects_error", "", map[string]any{"error": err.Error()})
+		return
+	}
+	a.projects = engine
+	a.sup.SetProjects(engine)
 }
 
 // worksHere says whether an agent on this computer works now. It asks herdr,

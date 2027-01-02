@@ -94,6 +94,8 @@ public final class VoiceSocket: LinkChannelClient {
 
     /// Who the app says it is on `client-ready`.
     public var client = WSMessage.ClientInfo.app()
+    /// What the daemon must be told that this client knows (`voice-call`).
+    public var features: [String] = []
     /// Monotonic uptime in milliseconds, stamped on `client-ready`, `ping` and `silence`.
     public var monoMs: () -> Int64 = { Int64(ProcessInfo.processInfo.systemUptime * 1000) }
     /// The handshake of the current (or last) connection.
@@ -265,7 +267,7 @@ public final class VoiceSocket: LinkChannelClient {
         openReporter?.opened()
         // The handshake first, before anything else on the connection.
         handshake.start()
-        send(.clientReady(client: client))
+        send(.clientReady(client: client, features: features.isEmpty ? nil : features))
         onEvent?(.handshake(handshake.state))
         // A reconnecting client starts unmuted and ungated on the daemon,
         // or with whatever mute it last had: say which, every time.

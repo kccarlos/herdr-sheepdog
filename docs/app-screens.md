@@ -125,7 +125,37 @@ long press on a row copies its raw JSON.
 ## Approvals
 
 A card shows who is asking, the command and one button per option. Tap an
-answer or say it.
+answer or say it. A card that has just come, or whose content changed, takes no
+touch for half a second.
+
+**A change to a file** stands in the card, between the question and the answers, when
+Claude Code asks to make it: the file, how many lines come and go, and the first lines.
+**See all** opens the whole change with the same answers under it; ✕ closes it and
+answers nothing. The web page shows the same.
+
+- **You approve what you saw.** When the agent asks for another change meanwhile, your
+  answer sends nothing. The card says so and shows the new change.
+- **A file that may hold passwords**, such as `.env`, shows its name and its counts, never
+  its lines. In other files, what looks like a key is hidden.
+- **"Sheepdog can't see this change here"** stands there for other agents, such as Codex and
+  Antigravity, for a file outside the agent's folder, and when two waiting changes look
+  alike. Tap **Look in the terminal** to read it there. You answer it as any other
+  question: on the card, by voice or with the buttons of the notification.
+- **Where something is hidden on purpose**, only a tap on the card approves: in a file that
+  may hold passwords, one that is not text, and a change with what looks like a key or with
+  characters that cannot be seen. Saying yes does not count then, and the notification has
+  no answer buttons.
+
+The question that has waited longest comes first, over all your computers.
+
+**The next one.** When your answer has arrived, the card closes and one line says what
+you chose and who needs you next, for example "Next: Shop tests" and "2 waiting". Tap it
+to go to that agent and its question. Nothing opens by itself. The line is on the agent's
+page, also when you answered under the whole change, and in the conversation, and stays until you tap it, write something or leave the
+page; if nobody else waits, it goes after 4 seconds. If the next question is answered on
+another device meanwhile, the line names the one after it. It takes no touch for half a
+second, so a quick second tap does nothing. Back then leads to where you opened the first
+agent, not through the agents before. In a voice call there is no such line.
 
 ## Agents
 
@@ -144,6 +174,13 @@ works on.
   it compares with what git there fetched last, so a merge on GitHub shows after the
   next fetch. When it cannot be sure it says nothing, for example outside a git
   repository or for an agent on another computer reached through herdr.
+- **How far it is:** a working Claude Code agent that keeps a list of steps for itself says
+  which one it is at: "3 of 7 · Write the tests". The words are the agent's own. In its chat the
+  same line stands under the title; tap it for all steps. An agent that stopped before the end says
+  "Stopped at step 5 of 7" there. Your next message makes the list old, so the line goes until the
+  agent takes the list up again. There is no line when the agent keeps no list, for other kinds of
+  agent, and for a long session that was already running when Sheepdog started, until the agent
+  looks at its whole list again. The steps of its sub-agents do not count.
 - **Its pull request on GitHub** is named beside that: "PR #12: checks running", "2 checks
   failed", "checks passed", "draft" or "merged". In the agent's window, tap it to open it in
   the browser. Sheepdog asks through GitHub's own program `gh`, so install it and sign in with
@@ -185,6 +222,33 @@ works on.
   only in the newer part (the last 8 MB of its record). It covers all your
   computers that answer. **In chats** needs an up-to-date Sheepdog on the
   computer; without it only the names are searched.
+
+### Later and Put away
+
+Swipe a card to the left to move it out of the way. Nothing is answered, and no
+agent is stopped or closed.
+
+- **Put away** is for a card under **Done**. The agent is marked as seen. It comes
+  back by itself when it works again, needs you or finishes another turn, and with
+  **Mark as unread**. A long swipe puts it away at once.
+- **Later** is for an agent that waits with a question. Pick **In 1 hour**, **This
+  evening** (until 17:00) or **Tomorrow morning**. Until then the question is in no
+  count, no reminder and not on the Lock Screen, and the voice does not bring it
+  up. At its time it is back under **Needs you** with one notification, marked
+  **Back from Later**. It is back earlier when the agent goes on or asks something
+  else, such as another change to the same file.
+- **Undo** stands at the bottom for 5 seconds, and until your next step with
+  VoiceOver.
+- The foot of the list has **Later (2)** and **Put away (5)**. Each opens its agents
+  with **Bring back**. Tap one to open the agent; you can answer there at any time.
+  The search finds them too.
+- Other ways: a long press on the card, VoiceOver's actions, ⋯ in the agent's window
+  and ⋯ on a question in the conversation.
+
+A touch that moved does not answer a question, also when it ends on a button, here
+and under the whole change. A row
+that waits at a screen Sheepdog cannot read has no Later, and projects have neither.
+Each computer keeps its own list; both need an up-to-date Sheepdog on the computer.
 
 ### Open an agent again
 
@@ -298,7 +362,7 @@ checked out elsewhere, it took too long) and, when a pane was left open, offers
 
 ### The folder picker
 
-New agent, New space and New shell use it ("Choose another folder…"). It starts
+New agent, New project, New space and New shell use it ("Choose another folder…"). It starts
 at your computer's project folders (`supervisor.project_roots`) and lists the
 folders inside, one level at a time, marked **repo** (a git checkout) or
 **space**. Hidden folders are left out, and Up never goes above a project
@@ -545,6 +609,57 @@ computer's setup page ([remote-access.md](remote-access.md#the-phone-shell)).
 Where it is off, + ▸ New shell is greyed out, and Settings says why. The shell
 opens only in your project folders or an agent's own folder.
 
+## Projects
+
+Give a goal to one agent, the **lead**. It splits the work, starts up to three
+other agents at once, called **threads**, and brings the results back into one
+conversation with you. The lead and the threads run on your computer with your
+own Claude Code or Codex subscription. Projects show when that computer's
+Sheepdog is up to date. They are not [factory projects](#factory-projects),
+which take tasks from a plan to merged pull requests.
+
+**Start one:** **New project** in **Agents**. Say what should be done, choose a
+folder and tap **Start**. **Change** has the agent, the project's name, the model
+and the effort. Two projects cannot work in one folder: the sheet says so, offers
+the project that has it, and keeps your words. You can leave at once; the work
+goes on without the app.
+
+**In Agents** the projects stand over your agents. One that needs you is under
+**Needs you**, with the question and its answers on the card. The lead and the
+threads are not listed again as agents.
+
+**A project's page** is the conversation with the lead. What a thread brought back
+is a card between the messages: tap it for the whole result, its files, what it
+did not do, and whether the lead checked it.
+
+- **The line under the title** says how the project stands. Tap it for the
+  threads. A thread's page has what it was asked, its steps, its **Chat** and
+  **Terminal**, and **Stop**.
+- **What needs you** stands over the message field, one question at a time; tap
+  "1 of 2" for the next. The lead's own question has its answers as buttons, and
+  **Say something else** and **Dismiss**. A permission is the same
+  [approval](#approvals) as everywhere. A card that has just come takes no touch
+  for half a second.
+- **Write to the lead** whenever you want. If the lead is busy, your words wait
+  on the computer, and until they go you can **Change** or **Take back** them. Words
+  that did not reach the computer stay on the page with **Try again**. If it is not
+  sure that the lead has them, the page says so and has a button to its terminal, where you can look.
+- **Results and notes** has every result and the notes that all threads get. Add a
+  note for a fact that every thread must know.
+- **⋯** has **Stop all**, the lead's terminal, **Start a fresh lead** (a new one
+  reads the goal, the results and the notes, and goes on), **Project settings**
+  (the name, and how many threads work at once) and **Archive**. An archived
+  project keeps everything and runs nothing; **Undo** stands for five seconds, and
+  **Archived** under the projects has it later.
+- **When it does not go on** a card says why, such as a stop, a restart of the
+  computer or a used-up subscription, and has the button that continues it.
+
+The voice button on the page opens the voice as anywhere else. It is not tied to
+the project you are looking at.
+
+On iPad the projects are in the sidebar. In a wide window the threads, results and
+notes stand beside the conversation; the button at the top right hides them.
+
 ## Factory projects
 
 On a computer that runs Sheepdog on herdr-core, the app shows your
@@ -676,6 +791,8 @@ Sheepdog is up to date or has `update.check` off.
 While a voice session runs, the Lock Screen shows what the voice is doing, up to
 three agents waiting for an answer with their questions, and how many agents are
 working and done. The Dynamic Island works the same way.
+During a [voice call](phone.md#talk-to-an-agent-directly) both show the agent
+instead, with **Mute** and **Back**.
 
 - Tap an agent to open its window. **Mute** and **End** work without opening the
   app (ending the voice session leaves your agents working).
@@ -790,7 +907,7 @@ of adding it twice.
 - The Agents page has one section per computer, in the order you paired them.
   Tap a computer's name to fold or unfold its agents. A waveform after the name
   marks the computer the voice talks to.
-- A question from another computer floats under the current one's, labelled
+- A question from another computer floats among the others, the oldest first, labelled
   with that computer's name. Tapping an answer sends it to that computer.
 - Notifications from another computer carry its name.
 - Settings ▸ **Computers** lists them. A computer's page renames it on this
@@ -839,6 +956,9 @@ phone and all its computers:
 With both, you hear when the work you asked for yourself is done: what you told Sheepdog to
 pass on, what you typed to an agent in the app, and what you said to tell you about. The choice
 shows only when your computer's Sheepdog knows it; update Sheepdog there if it is missing.
+
+A [project](#projects) notifies you when it needs an answer, cannot go on or is ready.
+Tap the notification to open the project.
 
 A factory question has no Approve or Decline on the
 notification: tap it to open the card and pick an option, or say the option.
@@ -890,15 +1010,17 @@ Everything else here is for a wider window.
 
 ### Sidebar and detail
 
-- **Sidebar:** Conversation, All agents (with how many are waiting), active
-  factory projects, then your agents under their spaces. On the computer the
+- **Sidebar:** Conversation, All agents (with how many are waiting), your
+  [projects](#projects), active factory projects, then your agents under their spaces. On the computer the
   voice is on, tap a space's name to open its page in Spaces. A waiting agent
   shows a hand and "waiting"; the others show how long they have been in their
-  state. Tapping a factory project opens it directly, even on another computer,
+  state, and "3 of 7" before it when they work on a list of steps. Tapping a factory project opens it directly, even on another computer,
   without moving the voice.
 - **Detail:** what you picked in the sidebar.
   - An agent's window: its terminal, its question above the keys, the keys and
     a box to send it a prompt.
+  - A project: its conversation, with the threads, results and notes beside it in
+    a wide window.
   - A factory project: its coordinator's terminal with the Board beside it, or
     in a narrow window the Board one tap away. The Board shows the task graph
     under its tasks, or beside them when there is room. In the graph, choose

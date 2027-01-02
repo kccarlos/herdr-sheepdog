@@ -8,7 +8,7 @@ Reader: anyone changing code. One rule: **for every change, check whether the ot
 |---|---|---|---|
 | 1 | iPhone app | `ios/Sources/Sheepdog`, `ios/Sources/SheepdogKit` | `xcodebuild … test` ([testing](testing.md#the-app-ios)) |
 | 2 | iPad app: the same `ios/` target, with its own layout (`IPadRootView.swift`, `IPadCapsulePlace.swift`) | same as 1; check iPad-only views | the iPad simulator in the same run |
-| 3 | Web front end: `/voice`, `/debug`, setup page | `web/voice`, `web/debug`, `web/setup`, `web/factory` | `make test-web` |
+| 3 | Web front end: `/voice`, `/debug`, `/projects`, setup page | `web/voice`, `web/debug`, `web/setup`, `web/factory`, `web/projects` | `make test-web` |
 | 4 | herdr mod and layout | source: `mods/sheepdog/`; generated copies: `sheepdog-layout/mods/sheepdog/` and `gallery/factory/` | `make test-web`, `make test` |
 | 5 | Mac menu-bar app | `ios/Sources/SheepdogMac` (shares `SheepdogKit` with the iPhone app) | the Mac scheme in `ios/` |
 | 6 | Docs | `docs/` (users), `dev/reference/`, `changes/` | `go test ./internal/docscheck` |

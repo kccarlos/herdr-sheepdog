@@ -9,6 +9,7 @@ enum IPadDetail: Hashable {
     /// Two agents side by side (stacked in portrait).
     case pair(String, String)
     case factoryProject(computerID: String, projectID: String)
+    case project(ProjectRoute)
 
     /// Whether the floating voice capsule is over this detail. An agent's
     /// terminal has its own composer and key bar at the foot, and the
@@ -17,7 +18,7 @@ enum IPadDetail: Hashable {
     var showsCapsule: Bool {
         switch self {
         case .conversation, .allAgents, .factoryProject: return true
-        case .agent, .pair: return false
+        case .agent, .pair, .project: return false
         }
     }
 
@@ -26,7 +27,7 @@ enum IPadDetail: Hashable {
         switch self {
         case let .agent(id): return [id]
         case let .pair(a, b): return [a, b]
-        case .conversation, .allAgents, .factoryProject: return []
+        case .conversation, .allAgents, .factoryProject, .project: return []
         }
     }
 }
@@ -46,6 +47,8 @@ struct IPadRootView: View {
     /// with the columns, so the split view made for it starts with them: set after it was made, a
     /// sheet's keyboard delayed its first layout and it put back the sidebar (`.all`).
     @State private var turned: Bool?
+    /// The window's width: room for a call's column or not.
+    @State private var width: CGFloat = 0
 
     var body: some View {
         #if DEBUG
@@ -57,28 +60,33 @@ struct IPadRootView: View {
             if let portrait = turned {
                 // One value for both columns, so they never disagree on where the capsule is.
                 let sidebarShown = !(ui.columns == .detailOnly || (ui.columns == .automatic && portrait))
-                NavigationSplitView(columnVisibility: Bindable(ui).columns) {
-                    IPadSidebar(portrait: portrait, sidebarShown: sidebarShown)
-                        .navigationSplitViewColumnWidth(390)
-                        .toolbar(removing: .sidebarToggle)
-                        .toolbar(.hidden, for: .navigationBar)
-                } detail: {
-                    NavigationStack(path: Bindable(ui).detailPath) {
-                        IPadDetailView(sidebarHidden: !sidebarShown, portrait: portrait)
+                HStack(spacing: 0) {
+                    NavigationSplitView(columnVisibility: Bindable(ui).columns) {
+                        IPadSidebar(portrait: portrait, sidebarShown: sidebarShown)
+                            .navigationSplitViewColumnWidth(390)
+                            .toolbar(removing: .sidebarToggle)
                             .toolbar(.hidden, for: .navigationBar)
-                            .navigationDestination(for: ShellRoute.self) { route in
-                                ShellWindowView(route: route)
-                            }
-                            .navigationDestination(for: AgentWindowRoute.self) { route in
-                                if let agent = model.agent(for: route) {
-                                    AgentScreenView(agent: agent, computer: route.computer)
-                                } else {
-                                    AgentGoneView()
+                    } detail: {
+                        NavigationStack(path: Bindable(ui).detailPath) {
+                            IPadDetailView(sidebarHidden: !sidebarShown, portrait: portrait)
+                                .toolbar(.hidden, for: .navigationBar)
+                                .navigationDestination(for: ShellRoute.self) { route in
+                                    ShellWindowView(route: route)
                                 }
-                            }
+                                .navigationDestination(for: AgentWindowRoute.self) { route in
+                                    if let agent = model.agent(for: route) {
+                                        AgentScreenView(agent: agent, computer: route.computer).id(route)
+                                    } else {
+                                        AgentGoneView()
+                                    }
+                                }
+                        }
+                        .modifier(CallPushedRow(pushed: !ui.detailPath.isEmpty || !IPadDetailView.rootTakesCapsule(ui.detail, model: model)))
                     }
+                    .modifier(SplitStyle(portrait: portrait))
+                    CallColumn()
                 }
-                .modifier(SplitStyle(portrait: portrait))
+                .modifier(CallPlaceSetter(place: .resolve(width: width, portrait: portrait, sidebarBeside: sidebarShown && !portrait)))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -87,6 +95,7 @@ struct IPadRootView: View {
             turned = portrait
             ui.columns = portrait ? .detailOnly : .all
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width.rounded() } action: { width = $0 }
         .background(Theme.surface)
     }
 }
@@ -249,8 +258,17 @@ struct IPadSidebar: View {
         .accessibilityIdentifier(id)
     }
 
+    private var selectedProject: ProjectRoute? {
+        if case let .project(route) = ui.detail { return route }
+        return nil
+    }
+
     @ViewBuilder
     private var agentRows: some View {
+        let projects = model.projectsList
+        if projects.isOffered {
+            ProjectsSidebarSection(projects: projects, selected: selectedProject) { select(.project($0)) }
+        }
         let sections = self.sections
         ForEach(sections.computers) { computer in
             let remote = computer.id != model.currentComputerID
@@ -285,9 +303,10 @@ struct IPadSidebar: View {
                     spaceHeading(space, linked: !remote && model.agentActionsAvailable)
                     ForEach(space.agents) { agent in
                         if remote {
-                            agentRow(agent, remote: true)
+                            agentRow(agent, remote: true).contextMenu { moveItems(agent, computer: computer.id) }
                         } else {
                             agentRow(agent)
+                                .contextMenu { moveItems(agent, computer: nil) }
                                 // Drag it beside the current pane, or out of the
                                 // app for a window of its own.
                                 .draggable(AgentWindowRoute(paneID: agent.paneID)) {
@@ -302,8 +321,26 @@ struct IPadSidebar: View {
                 }
             }
         }
+        MovedFoot(plain: true)
         if paneState != .loading, paneState != .reconnecting {
             AddComputerRow(identifier: "sidebar.addComputer").padding(.horizontal, 10).padding(.top, 12)
+        }
+    }
+
+    /// A long press or right click on an agent. Without items the system shows no menu.
+    @ViewBuilder private func moveItems(_ agent: Agent, computer: String?) -> some View {
+        if !agent.isViewOnly, agent.hasAttention {
+            Button { model.setPinned(agent, !agent.isPinned, computer: computer) } label: {
+                Label(agent.isPinned ? "Unpin" : "Pin to top", systemImage: agent.isPinned ? "pin.slash" : "pin")
+            }
+            if agent.group == .done, !agent.isUnread {
+                Button { model.markUnread(agent, computer: computer) } label: { Label("Mark as unread", systemImage: "circle") }
+            }
+        }
+        if let move = model.rowMove(agent, computer: computer) {
+            Divider()
+            RowMoveItems(offer: RowMoveOffer(move: move, name: agent.displayName, begin: {}, putAway: { model.putAway(agent, computer: computer) },
+                                             putOff: { model.putOff(agent, until: $0, computer: computer) }))
         }
     }
 
@@ -378,6 +415,8 @@ struct IPadSidebar: View {
     private func agentRow(_ agent: Agent, remote: Bool = false) -> some View {
         let selected = !remote && ui.detail.panes.contains(agent.paneID)
         let blocked = agent.shownState == .blocked
+        let onCall = model.calls.isOnCall(with: agent.paneID, computer: remote ? "" : nil)
+        let step = agent.shownPlan.map { ", step \($0.count)" } ?? ""
         return Button {
             withAnimation(Theme.ease) {
                 if remote {
@@ -391,14 +430,22 @@ struct IPadSidebar: View {
             }
         } label: {
             HStack(spacing: 10) {
-                Circle().fill(Theme.color(for: agent.shownState)).frame(width: 8, height: 8)
-                    .padding(.horizontal, 7)
+                if onCall {
+                    AgentSquare(name: agent.displayName, size: 22)
+                } else {
+                    Circle().fill(Theme.color(for: agent.shownState)).frame(width: 8, height: 8)
+                        .padding(.horizontal, 7)
+                }
                 Text(agent.alias)
-                    .font(.body.weight(selected ? .semibold : .regular))
+                    .font(.body.weight(selected || onCall ? .semibold : .regular))
                     .foregroundStyle(Theme.ink)
                     .lineLimit(2)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if blocked {
+                if onCall {
+                    Text(VoiceCallWords.onACall.lowercased())
+                        .font(.caption)
+                        .foregroundStyle(Theme.muted)
+                } else if blocked {
                     Image(systemName: "hand.raised")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(Theme.blockedText)
@@ -406,6 +453,7 @@ struct IPadSidebar: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(Theme.blockedText)
                 } else {
+                    if let plan = agent.shownPlan { Text(plan.count).font(.caption).foregroundStyle(Theme.muted) }
                     TimelineView(.periodic(from: .now, by: 30)) { context in
                         Text(agent.timeInState(at: DemoClock.shifted(context.date)) ?? Theme.word(for: agent.shownState))
                             .font(.caption)
@@ -416,14 +464,15 @@ struct IPadSidebar: View {
             }
             .padding(.horizontal, 10)
             .frame(minHeight: 44)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(selected ? Theme.line : .clear))
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(onCall ? Theme.Call.ground : selected ? Theme.line : .clear))
             .contentShape(.hoverEffect, RoundedRectangle(cornerRadius: 10, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             .hoverEffect(.highlight)
+            .transformEnvironment(\.colorScheme) { if onCall { $0 = .dark } }
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(agent.alias), \(blocked ? "waiting on you" : Theme.word(for: agent.shownState))")
+        .accessibilityLabel("\(agent.alias), \(onCall ? "on a call, " : "")\(blocked ? "waiting on you" : Theme.word(for: agent.shownState))\(step)")
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier(remote ? "computerLabel.sidebarAgent.\(agent.alias)" : "sidebar.agent.\(agent.alias)")
     }
@@ -529,6 +578,13 @@ struct IPadDetailView: View {
                 IPadConversationDetail(leading: leading)
             case .allAgents:
                 AllAgentsView(leading: leading)
+            case let .project(route):
+                ProjectPageView(route: route, detail: ProjectPageView.Detail(leading: leading, sidebarHasVoice: !sidebarHidden, leave: {
+                    guard ui.detail == .project(route) else { return }
+                    ui.detailPath = NavigationPath()
+                    ui.detail = .allAgents
+                }))
+                .id(route)
             case .agent, .pair:
                 AgentPanes(panes: ui.detail.panes, leading: leading)
             case let .factoryProject(computerID, projectID):

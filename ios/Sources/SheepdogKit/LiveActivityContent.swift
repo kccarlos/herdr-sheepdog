@@ -85,8 +85,8 @@ public struct LiveActivityContent: Codable, Hashable, Sendable {
     public var talking: Bool
     /// The current computer's name, only when several are paired.
     public var computer: String?
-    /// Up to `maxRows` waiting agents: the current computer's first, then
-    /// by how long they have waited.
+    /// Up to `maxRows` waiting agents, the oldest question first over all
+    /// computers.
     public var rows: [Row]
     /// Every agent waiting for an answer (at least `rows.count`).
     public var waiting: Int
@@ -99,6 +99,44 @@ public struct LiveActivityContent: Codable, Hashable, Sendable {
     /// No voice session stands behind the banner: it only shows who waits.
     /// False from a daemon that does not say.
     public var waitingOnly = false
+
+    /// The voice call that is on: the agent is heard, not Sheepdog, so it has
+    /// the banner. Local only; no daemon pushes it.
+    public var call: Call?
+
+    /// A voice call to an agent, as the banner shows it. No ring: the banner
+    /// cannot follow a voice.
+    public struct Call: Codable, Hashable, Sendable {
+        public var name: String
+        public var program: String
+        public var since: Date
+        /// Nobody hears the person: muted, paused, or no connection.
+        public var micOff: Bool
+
+        public init(name: String, program: String, since: Date, micOff: Bool) {
+            self.name = LiveActivityContent.clip(name, to: LiveActivityContent.nameLimit) ?? name
+            self.program = program
+            self.since = since
+            self.micOff = micOff
+        }
+
+        public var letter: String { VoiceCallWords.letter(name) }
+        /// "Paused. blog can’t hear you": the same for muted, since only the
+        /// app opens the microphone again.
+        public var pausedLine: String { "Paused. \(VoiceCallWords.subject(name)) can’t hear you" }
+        public static let pausedHint = "Open Sheepdog to go on"
+        public var islandTitle: String { "On a call with \(name)" }
+        public var accessibilityLabel: String {
+            micOff ? "\(pausedLine). \(Self.pausedHint)" : VoiceCallWords.onCall(name: name, program: program)
+        }
+    }
+
+    /// The same banner while `call` is on.
+    public func during(_ call: Call?) -> LiveActivityContent {
+        var out = self
+        out.call = call
+        return out
+    }
 
     /// AES-256-GCM output as the daemon seals notifications: `c` is the
     /// ciphertext with the tag appended, `n` the nonce, standard base64.
@@ -182,18 +220,18 @@ extension LiveActivityContent {
     ) -> LiveActivityContent? {
         guard let phase = phase(state: state, suspendedInBackground: suspendedInBackground) else { return nil }
         let running = agents.filter { $0.state.isRunning }
-        // The current computer's waiting agents first, then the others',
-        // each row naming its computer.
+        // The oldest question first over all computers, as on every card;
+        // another computer's row names it.
         var rows = waitingRows(agents: running, questions: questions)
-        var waiting = running.filter { $0.state == .blocked }.count
+        var waiting = running.filter { $0.state == .blocked && !$0.isPutOff }.count
         for other in others where other.reachability.isOnline {
             waiting += other.waitingCount
             let name = clip(other.name, to: nameLimit)
-            rows += waitingRows(agents: other.running, questions: other.questions).map { row in
-                var r = row
-                r.computer = name
-                r.computerID = other.id
-                return r
+            rows += waitingRows(agents: other.running, questions: other.questions).map { waiting in
+                var w = waiting
+                w.row.computer = name
+                w.row.computerID = other.id
+                return w
             }
         }
         return LiveActivityContent(
@@ -202,7 +240,7 @@ extension LiveActivityContent {
             holdToTalk: holdToTalk,
             talking: talking,
             computer: computer.flatMap { clip($0, to: nameLimit) },
-            rows: Array(rows.prefix(maxRows)),
+            rows: QuestionOrder.oldestFirst(rows) { $0.asked }.prefix(maxRows).map { $0.row },
             waiting: waiting,
             working: running.filter { $0.state == .working }.count,
             done: running.filter { $0.state == .done }.count
@@ -215,7 +253,7 @@ extension LiveActivityContent {
         var content = make(state: .listening, muted: false, agents: agents, questions: questions, computer: computer)!
         content.phase = .away
         content.waitingOnly = true
-        if !agents.contains(where: { $0.state == .blocked && !$0.isMuted }) { content.waiting = 0 }
+        if !agents.contains(where: { $0.state == .blocked && !$0.isMuted && !$0.isPutOff }) { content.waiting = 0 }
         return content
     }
 
@@ -249,9 +287,9 @@ extension LiveActivityContent {
 
     /// The blocked agents as rows: those with an open question in the
     /// questions' order (oldest first), then the rest by how long they
-    /// have been blocked.
-    static func waitingRows(agents: [Agent], questions: [PendingAction]) -> [Row] {
-        let blocked = agents.filter { $0.state == .blocked }
+    /// have been blocked. What the user put off is not there.
+    static func waitingRows(agents: [Agent], questions: [PendingAction]) -> [(asked: Date?, row: Row)] {
+        let blocked = agents.filter { $0.state == .blocked && !$0.isPutOff }
         var order: [String: Int] = [:]
         for (i, q) in questions.enumerated() where order[q.paneID] == nil { order[q.paneID] = i }
         let sorted = blocked.sorted { a, b in
@@ -269,7 +307,7 @@ extension LiveActivityContent {
             let candidates = [open?.question, open?.spokenSummary, open?.summary, open?.command,
                               agent.lastBlock?.answered == true ? nil : agent.lastBlock?.question]
             let question = candidates.compactMap { $0.flatMap { clip($0, to: questionLimit) } }.first ?? "Needs you"
-            return Row(pane: agent.paneID, agent: clip(agent.alias, to: nameLimit) ?? agent.paneID, question: question)
+            return (asked: open?.createdAt, row: Row(pane: agent.paneID, agent: clip(agent.alias, to: nameLimit) ?? agent.paneID, question: question))
         }
     }
 
@@ -421,7 +459,7 @@ extension LiveActivityContent {
 
 extension LiveActivityContent {
     enum CodingKeys: String, CodingKey {
-        case phase, muted, holdToTalk = "hold", talking, computer, rows, waiting, working, done, sealed, waitingOnly = "waiting_only"
+        case phase, muted, holdToTalk = "hold", talking, computer, rows, waiting, working, done, sealed, waitingOnly = "waiting_only", call
     }
 
     /// Lenient where it costs nothing: ActivityKit drops a whole update
@@ -443,5 +481,6 @@ extension LiveActivityContent {
             sealed: try? c.decodeIfPresent(Sealed.self, forKey: .sealed)
         )
         waitingOnly = try c.decodeIfPresent(Bool.self, forKey: .waitingOnly) ?? false
+        call = (try? c.decodeIfPresent(Call.self, forKey: .call)) ?? nil
     }
 }

@@ -428,3 +428,12 @@ test('keeping the computer awake is sent as on or off, and a computer that canno
   assert.match(page.body.innerHTML, /This computer cannot do it: systemd-inhibit is not there/);
   assert.doesNotMatch(page.body.innerHTML, /data-set="awake"/);
 });
+
+// Catches: calls switched on without the sheet, and a name for a device that the computer did not tell.
+test('the switch of voice calls is there only with them, and says where it was agreed', () => {
+  const page = (voice_calls) => settingsPage({ data: { awake: { voice_calls }, me: { id: 'd1', name: 'Pixel' } }, host: 'h' });
+  assert.doesNotMatch(page(undefined), /Voice calls/);
+  assert.match(page({ on: false }), /aria-checked="false"/);
+  assert.match(page({ on: true, at: '2027-01-01T12:00:00Z', device: 'd1' }), /Agreed in this browser.*aria-checked="true"/);
+  assert.match(page({ on: true, at: '2027-01-01T12:00:00Z', device: '<d2>' }), /Agreed on another device/);
+});
