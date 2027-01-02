@@ -26,7 +26,7 @@ const at2 = (path) => new URL(path, 'http://x').searchParams;
 
 /** net.views has the projects; net.answer(path, body) what an act gets: [status, body], or a promise of it. */
 async function boot(t, net, hash) {
-  const els = {}, kept = {}, ticks = [];
+  const els = {}, kept = { ...net.kept }, ticks = [];
   let signedIn = false;
   net.posts = [];
   net.focused = []; // with whether the form was hidden then
@@ -278,6 +278,16 @@ const spotOf = (taken) => (q) => {
 const form = (page) => ({
   async name(words) { page.els.name.value = words; page.els.name.on.input({}); await page.settle(); },
   async create() { page.els.new.on.submit({ preventDefault() {} }); await page.settle(); },
+});
+
+// Catches: a project "pricing" that lands in "garden" because that was used last.
+test('the folder used last is the guess only while there is no name, or nowhere to make a new one', async (t) => {
+  for (const spot of [spotOf([]), undefined]) {
+    const net = { views: [project('pb')], folders: ['/g/garden', '/g/docs-site'], kept: { 'sheepdog.projects.folder': '/g/garden' }, spot };
+    const page = await boot(t, net, '#new'), f = form(page), at = [page.els.folder.value];
+    for (const name of ['pricing', 'docs site', '']) { await f.name(name); at.push(page.els.folder.value); }
+    assert.deepEqual(at, ['/g/garden', spot ? '+' : '/g/garden', '/g/docs-site', '/g/garden']);
+  }
 });
 
 // Catches: a name alone that is not enough; a folder that is made without having been shown; a free folder that is passed over.

@@ -753,9 +753,15 @@ function models() {
   $('model-row').hidden = !list.length;
   $('model').innerHTML = '<option value="">Default</option>' + list.map((m) => `<option>${esc(m)}</option>`).join('');
 }
-/** Until you choose a folder, a free one is proposed, else a new one with the name; the line below names it. */
+/** Until you choose a folder, one is proposed, and the line below names it: for a
+ * name the free folder that is called so, else a new one; without a name the one
+ * used last, which has nothing to do with a name. */
 function guess() {
-  if (!chosen && places) $('folder').value = html.guessFolder(places.all.filter((f) => !state.appState?.agents?.some((a) => a.cwd === f.path && a.state === 'working')), $('name').value, store('local', 'sheepdog.projects.folder')) || ($('name').value.trim() && places.parents.length ? '+' : '');
+  if (!chosen && places) {
+    const free = places.all.filter((f) => !state.appState?.agents?.some((a) => a.cwd === f.path && a.state === 'working'));
+    const makes = Boolean($('name').value.trim()) && places.parents.length > 0;
+    $('folder').value = html.guessFolder(free, $('name').value, makes ? null : store('local', 'sheepdog.projects.folder')) || (makes ? '+' : '');
+  }
   clearTimeout(asksSoon);
   asksSoon = setTimeout(findSpot, 250); // once the typing pauses
 }
