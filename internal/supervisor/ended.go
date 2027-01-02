@@ -207,6 +207,10 @@ func (s *Supervisor) UserReopen(ctx context.Context, id string, shells bool) (Ne
 // thread, so its program would read and write there.
 var errOtherFolder = errors.New("its conversation belongs to another folder")
 
+// errOneUnknown: an agent of the same program is open in the thread's folder, and
+// nobody can tell which conversation it has.
+var errOneUnknown = errors.New("an agent in this folder does not say which conversation it has")
+
 // reopen is UserReopen; project is set for the agent of one. With a Folder in it
 // (a thread, threadSpec) the conversation must be of that program and folder, and
 // the agent gets its name, model and effort again.
@@ -287,8 +291,7 @@ func (s *Supervisor) threadMayReopen(ctx context.Context, e EndedAgent, listed b
 	if e.Kind != thread.Kind {
 		return ErrNoSuchEnded
 	}
-	folder := herdr.RealDir(thread.Folder)
-	if herdr.RealDir(e.Cwd) != folder {
+	if !sameDir(e.Cwd, thread.Folder) {
 		return errOtherFolder
 	}
 	sp, ok := s.herdr.(Spawner)
@@ -300,9 +303,9 @@ func (s *Supervisor) threadMayReopen(ctx context.Context, e EndedAgent, listed b
 		return fmt.Errorf("could not list herdr's agents: %w", err)
 	}
 	open := s.sessionsInHerdr(ctx, snap)
-	running := open.ids[e.ID] || open.unknown[[2]string{e.Kind, folder}] || open.silent[[2]string{e.Kind, folder}]
+	running := open.ids[e.ID] || open.named[strings.ToLower(e.ID)]
 	for _, rec := range s.cfg.WorkerLog.Earlier(ctx, workerlog.EarlierQuery{ID: e.ID, Max: 1, Mask: s.cfg.Redactor.String}) {
-		if string(rec.Format) != thread.Kind || herdr.RealDir(rec.Cwd) != folder {
+		if string(rec.Format) != thread.Kind || !sameDir(rec.Cwd, thread.Folder) {
 			return errOtherFolder
 		}
 		// Somebody goes on with it in a terminal outside herdr.
@@ -310,6 +313,12 @@ func (s *Supervisor) threadMayReopen(ctx context.Context, e EndedAgent, listed b
 	}
 	if running {
 		return &ReasonError{Reason: ReasonRunning, Err: fmt.Errorf("%s is open already", e.Name)}
+	}
+	if isIn(open.unknown, e.Kind, thread.Folder) || isIn(open.silent, e.Kind, thread.Folder) {
+		return &ReasonError{Reason: ReasonRunning, Err: errOneUnknown}
+	}
+	if _, err := s.cfg.WorkerLog.Resolve(workerlog.Session{Agent: e.Kind, Kind: herdr.SessionKindID, Value: e.ID, Cwd: e.Cwd}); err != nil {
+		return ErrNoSuchEnded // it was in the list, and the program deleted it since
 	}
 	return nil
 }

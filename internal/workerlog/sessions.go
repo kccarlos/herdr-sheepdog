@@ -134,6 +134,18 @@ func (r *Reader) ClaudeRuns(id string) bool {
 	return false
 }
 
+// ClaudeSession is the session that the file of a Claude Code in a terminal
+// names, also when nothing was said in it yet. It is "" when there is no such
+// file or it is not whole.
+func (r *Reader) ClaudeSession(terminal ProcessRoots) string {
+	for _, pid := range append([]int{terminal.PID}, r.treePIDs(terminal)...) {
+		if s, found := r.claudeFile(pid, r.procStart); found {
+			return s.ID // "" when it is not whole
+		}
+	}
+	return ""
+}
+
 // readClaudePIDFile is claudeFile for one process, when its session is known.
 func (r *Reader) readClaudePIDFile(pid int) (LiveSession, bool) {
 	s, found := r.claudeFile(pid, r.procStart)

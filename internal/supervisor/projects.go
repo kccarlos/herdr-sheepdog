@@ -565,6 +565,9 @@ func reopenError(kind string, err error) error {
 		out.Code, out.Why = projects.CodeFolder, projects.PlaceGone(projects.Run{}).Why
 	case why == ReasonNotInstalled:
 		out.Code, out.Why = projects.CodeNotKind, state.KindWord(kind)+" is not installed on this computer."
+	case errors.Is(err, errOneUnknown):
+		out.Code = projects.CodeThreadOpen
+		out.Why = "Another " + state.KindWord(kind) + " is open in this folder, and its conversation is not known. Close it and try again."
 	case why == ReasonRunning:
 		out.Code, out.Why = projects.CodeThreadOpen, projects.SayMayBeOpen
 	default:

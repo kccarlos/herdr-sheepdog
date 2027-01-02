@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/brain"
@@ -121,21 +122,38 @@ type herdrSessions struct {
 	ids map[string]bool
 	// unknown are the programs, each with its folder, whose session nobody can
 	// tell: any of theirs there may be the one.
-	unknown map[[2]string]bool
+	unknown []programIn
 	// silent are those whose process is known and does not tell: as a rule
 	// nothing was said there yet, or what it resumed is not written to yet.
-	silent map[[2]string]bool
+	silent []programIn
+	// named are the sessions in the command lines of both, in any folder.
+	named map[string]bool
+}
+
+type programIn struct{ kind, dir string }
+
+func isIn(all []programIn, kind, dir string) bool {
+	return slices.ContainsFunc(all, func(p programIn) bool { return p.kind == kind && sameDir(p.dir, dir) })
 }
 
 func (h herdrSessions) has(e workerlog.Earlier) bool {
-	return h.ids[e.ID] || h.unknown[[2]string{string(e.Format), herdr.RealDir(e.Cwd)}]
+	return h.ids[e.ID] || isIn(h.unknown, string(e.Format), e.Cwd)
+}
+
+// claudeSays is the session in the file of a Claude Code's process, "" when there
+// is none, it cannot be read, or the program is another one.
+func (s *Supervisor) claudeSays(kind string, roots workerlog.ProcessRoots) string {
+	if kind != brain.SpawnClaude {
+		return ""
+	}
+	return s.cfg.WorkerLog.ClaudeSession(roots)
 }
 
 // sessionsInHerdr is openSessions with the agents that have no row, which are
 // the factory's, and with those that did not report a session: their processes
 // tell.
 func (s *Supervisor) sessionsInHerdr(ctx context.Context, snap herdr.Snapshot) herdrSessions {
-	h := herdrSessions{ids: s.openSessions(), unknown: map[[2]string]bool{}, silent: map[[2]string]bool{}}
+	h := herdrSessions{ids: s.openSessions(), named: map[string]bool{}}
 	for _, p := range snap.Panes {
 		if p.Session != nil && p.Session.Value != "" {
 			h.ids[plainSession(p.Session.Kind, p.Session.Value)] = true
@@ -146,13 +164,27 @@ func (s *Supervisor) sessionsInHerdr(ctx context.Context, snap herdr.Snapshot) h
 			continue
 		}
 		row = state.Agent{PaneID: p.PaneID, Kind: p.Agent, Cwd: p.Cwd}
-		roots := s.paneRoots(ctx, row)
-		if !roots.HasPID() {
-			h.unknown[[2]string{p.Agent, herdr.RealDir(p.Cwd)}] = true
-		} else if res, err := s.cfg.WorkerLog.Resolve(workerSessionWithRoots(row, roots)); err == nil {
-			h.ids[res.ID] = true
+		info := s.paneProcess(ctx, row)
+		roots := rootsFromProcessInfo(info)
+		if roots.HasPID() {
+			if res, err := s.cfg.WorkerLog.Resolve(workerSessionWithRoots(row, roots)); err == nil {
+				h.ids[res.ID] = true
+				continue
+			}
+			if id := s.claudeSays(p.Agent, roots); id != "" { // nothing was said in it yet
+				h.ids[id] = true
+				continue
+			}
+			h.silent = append(h.silent, programIn{p.Agent, p.Cwd})
 		} else {
-			h.silent[[2]string{p.Agent, herdr.RealDir(p.Cwd)}] = true
+			h.unknown = append(h.unknown, programIn{p.Agent, p.Cwd})
+		}
+		for _, f := range info.ForegroundProcesses {
+			for _, arg := range f.Argv {
+				if sessionUUID.MatchString(arg) {
+					h.named[strings.ToLower(arg)] = true
+				}
+			}
 		}
 	}
 	return h

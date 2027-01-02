@@ -186,15 +186,21 @@ func isRemoteControl(info herdr.ProcessInfo) bool {
 }
 
 func (s *Supervisor) paneRoots(ctx context.Context, row state.Agent) workerlog.ProcessRoots {
+	return rootsFromProcessInfo(s.paneProcess(ctx, row))
+}
+
+// paneProcess is what herdr says of the processes in the row's pane, empty when
+// it does not.
+func (s *Supervisor) paneProcess(ctx context.Context, row state.Agent) herdr.ProcessInfo {
 	if row.PaneID == "" || hc.IsRemote(row.PaneID) || s.noProcessInfo.Load() {
-		return workerlog.ProcessRoots{}
+		return herdr.ProcessInfo{}
 	}
 	if row.Kind != "" && !workerlog.SupportsKind(row.Kind) {
-		return workerlog.ProcessRoots{}
+		return herdr.ProcessInfo{}
 	}
 	pi, ok := s.herdr.(ProcessInspector)
 	if !ok {
-		return workerlog.ProcessRoots{}
+		return herdr.ProcessInfo{}
 	}
 	if ctx == nil {
 		ctx = context.Background()
@@ -206,9 +212,9 @@ func (s *Supervisor) paneRoots(ctx context.Context, row state.Agent) workerlog.P
 		if isUnsupportedMethod(err) {
 			s.noProcessInfo.Store(true)
 		}
-		return workerlog.ProcessRoots{}
+		return herdr.ProcessInfo{}
 	}
-	return rootsFromProcessInfo(info)
+	return info
 }
 
 // workerSessionWithRoots is the row's session for workerlog, carrying the

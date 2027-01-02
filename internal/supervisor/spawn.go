@@ -172,8 +172,8 @@ type spawnStart struct {
 	// Project, when set, is the start of a project's agent (projects.go): its
 	// Args follow the program's other arguments, its pane opens next to Beside,
 	// a new space has its Name, and the rate cap is neither asked nor filled,
-	// for a project has limits of its own. With Session and a Branch the folder
-	// is the thread's own worktree and nothing else (threadDir).
+	// for a project has limits of its own. With Session and a Folder that is the
+	// thread's own and nothing else (threadDir).
 	Project *projects.StartSpec
 	// Via is who asked: "orchestrator", "user" (a tap) or "project".
 	Via string
@@ -235,6 +235,8 @@ func (s *Supervisor) startAgent(ctx context.Context, req spawnStart) (started, e
 	if err != nil {
 		return refuse("snapshot failed", fmt.Errorf("could not list herdr's workspaces: %w", err))
 	}
+	// A thread that ended opens in its own folder (threadfolder.go).
+	thread := req.Session != "" && req.Project != nil && req.Project.Folder != ""
 	var dir spawnDir
 	var reason string
 	if req.Space != "" {
@@ -243,14 +245,25 @@ func (s *Supervisor) startAgent(ctx context.Context, req spawnStart) (started, e
 		if dir, err = spaceDir(snap, req.Space); err != nil {
 			return refuse("no such space", err)
 		}
-	} else if req.Session != "" && req.Project != nil && req.Project.Branch != "" {
+	} else if thread {
 		path, err := threadDir(ctx, *req.Project)
 		if err != nil {
-			return refuse("not its worktree", err)
+			return refuse("not its folder", err)
 		}
-		dir = spawnDir{Name: filepath.Base(path), Path: path}
-		if p, ok := herdr.PaneInDir(snap, path); ok {
-			dir.Pane = p.PaneID
+		if req.Project.Branch != "" {
+			dir = spawnDir{Name: filepath.Base(path), Path: path}
+			if p, ok := herdr.PaneInDir(snap, path); ok {
+				dir.Pane = p.PaneID
+			}
+		} else {
+			// The folder rule holds too, and it follows links: path has none.
+			dir, reason, err = resolveSpawnDir(path, s.spawnDirs(snap), s.cfg.ProjectRoots)
+			if err != nil {
+				return refuse(reason, s.userDirError(reason, path, err))
+			}
+			if dir.Path != path {
+				return refuse("not its folder", projects.PlaceGone(projects.Run{}))
+			}
 		}
 	} else {
 		dir, reason, err = resolveSpawnDir(req.Dir, s.spawnDirs(snap), s.cfg.ProjectRoots)
@@ -330,6 +343,12 @@ func (s *Supervisor) startAgent(ctx context.Context, req spawnStart) (started, e
 		return started{}, fmt.Errorf("could not open a pane in %s: %w", dir.Name, err)
 	}
 	s.waitShell(ctx, sp, pane.PaneID)
+	if thread {
+		if err := openedIn(ctx, *req.Project, pane, dir.Path); err != nil {
+			s.log.Log(logSource, "supervisor.spawn_error", pane.PaneID, map[string]any{"dir": dir.Path, "kind": req.Kind, "stage": "folder", "via": req.Via, "error": err.Error()})
+			return started{}, &StartError{PaneID: pane.PaneID, Reason: ReasonStartFailed, Err: err}
+		}
+	}
 	if err := sp.StartAgent(ctx, pane.PaneID, launchName(), req.Kind, args, spawnStartWait); err != nil {
 		s.log.Log(logSource, "supervisor.spawn_error", pane.PaneID, map[string]any{"dir": dir.Path, "kind": req.Kind, "stage": "start", "via": req.Via, "error": err.Error()})
 		return started{}, &StartError{PaneID: pane.PaneID, Reason: ReasonStartFailed, Err: fmt.Errorf("could not start %s in %s: %w", state.KindWord(req.Kind), where, err)}
