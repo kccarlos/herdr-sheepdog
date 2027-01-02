@@ -21,7 +21,7 @@ Sheepdog proposes the place where most of your projects and spaces are, or your 
 choose another place inside your project folders. What a folder's name cannot have, such
 as `/`, becomes `-`; a name that is taken gets a number. When the project cannot be made,
 the empty folder goes again; a folder that holds anything is never removed. Git is not
-set up: threads then work in the folder itself, one on its own files each. Ask the lead
+set up: threads then work in the folder itself, each on its own files. Ask the lead
 for a repository when you want one. New folder is on the web page; the app gets it with
 an update.
 
