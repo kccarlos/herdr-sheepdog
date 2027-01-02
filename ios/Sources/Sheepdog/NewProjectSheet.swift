@@ -452,7 +452,7 @@ struct NewProjectSheet: View {
                 let head = try await store.start(asked, key: key)
                 draft.finished(text, arrived: true)
                 model.starts.answered(key, on: computerID, newFolder: pending)
-                model.starts.started(.project, on: computerID, folder: head.folder.nonEmpty ?? folder.path)
+                model.starts.started(.project, on: computerID, folder: head.folder.isEmpty ? folder.path : head.folder)
                 Haptics.answered()
                 model.presentation.finish(.newProject, turn: turn, then: .project(ProjectRoute(computerID: computerID, id: head.id)))
             } catch {
