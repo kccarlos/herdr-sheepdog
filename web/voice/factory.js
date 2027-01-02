@@ -9,10 +9,10 @@ import { esc, renderMarkdown } from '../static/markdown.js';
 import { newIdempotencyKey } from './approvals.js';
 import { progress } from './model.js';
 import { avatar, h2, icon, projectRow, put } from './screens.js';
+import { SETTLE_MS } from './ui.js';
 
 const $ = (id) => document.getElementById(id);
 const ACT_MS = 60_000; // the start checks run on the computer
-const SETTLE_MS = 700; // a second tap on the button that opened the dialog
 const STATES = { running: 'Working', stopped: 'Stopped', finished: 'Finished' };
 const STAGES = { owner_gate: 'Needs your approval', owner_answer: 'Waits for you', blocked_or_failed: 'Blocked', ci: 'Waits for its checks', working: 'Working', waiting_on_dep: 'Waits for others', queued: 'Queued', done: 'Done' };
 const YOURS = ['owner_gate', 'owner_answer', 'blocked_or_failed'];

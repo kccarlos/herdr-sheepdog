@@ -21,6 +21,11 @@ type startPush struct {
 	at     time.Time
 	err    error
 	began  time.Time // of the banner that is up, once set
+	holds  func(dev string, since time.Time) bool
+}
+
+func (p *startPush) HoldsStart(_ context.Context, dev string, since time.Time) bool {
+	return p.holds != nil && p.holds(dev, since)
 }
 
 func (p *startPush) Activities() []push.Activity {
@@ -71,6 +76,8 @@ func newStartRig(t *testing.T) *startRig {
 	r.step(0, 0) // the first look: nothing waits
 	return r
 }
+
+func (r *startRig) token() string { return strings.Repeat("0a", 32) }
 
 func (r *startRig) call(method, path string, body any) {
 	r.t.Helper()

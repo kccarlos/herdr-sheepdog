@@ -35,7 +35,7 @@ struct CapsuleGallery: View {
         Tile(title: "Stopped", state: .disconnected, status: "Not talking · tap the orb"),
         Tile(title: "Stopped, question open", state: .disconnected, question: true, status: "Not talking · tap the orb"),
         Tile(title: "In another window", state: .listening, elsewhere: true, status: "In another window"),
-        Tile(title: "Offline", state: .disconnected, unreachable: true, status: "Tap the orb to connect"),
+        Tile(title: "Offline", state: .disconnected, unreachable: true, status: "Offline"),
         Tile(title: "Voice off", state: .voiceOff, status: "Voice is off on this computer"),
         Tile(title: "On the speaker", state: .listening, route: .speaker, status: "Listening — just talk"),
         Tile(title: "On headphones", state: .listening, route: .headphones, status: "Listening — just talk"),

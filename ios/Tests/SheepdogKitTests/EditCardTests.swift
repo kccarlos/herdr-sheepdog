@@ -70,6 +70,29 @@ final class EditCardTests: XCTestCase {
         XCTAssertEqual(EditFit.count(lines, columns: 80, most: 8, mostChanged: 2), 4)
     }
 
+    /// Regression: one hidden line has a whole row that leads to it; or a card with less room keeps
+    /// all its lines and pushes its answers out.
+    func testTheRowSeeAllIsOnlyThereWhenItIsLowerThanWhatItHides() {
+        let lines = DiffParser.parse("@@ -42,2 +42,5 @@\n const body\n-await send\n+for\n+  if\n+  await\n+}\n")
+        XCTAssertEqual(EditFit.count(lines, columns: 40, most: 8, mostChanged: 4), 6)
+        XCTAssertEqual(EditFit.count(lines, columns: 40, most: 8, mostChanged: 4, slack: 2), lines.count)
+        XCTAssertEqual(EditFit.count(lines, columns: 40, most: 8, mostChanged: 2, slack: 2), 4, "three rows more")
+        let next = lines + DiffParser.parse("@@ -9,1 +9,1 @@\n-x\n")
+        XCTAssertEqual(EditFit.count(next, columns: 40, most: 6, slack: 2), lines.count, "a heading is a row too")
+
+        XCTAssertEqual(EditFit.rows(of: lines[...], columns: 40, rowHeight: 18, give: 10, more: 45), 2, "6 rows, less 10 points and the row See all")
+        XCTAssertEqual(EditFit.rows(of: lines[...], columns: 40, rowHeight: 18, give: 10, more: 0), 5)
+        XCTAssertEqual(EditFit.rows(of: lines[...], columns: 40, rowHeight: 18, give: 200, more: 0), 0)
+        XCTAssertEqual(EditFit.rows(of: lines[...], columns: 40, rowHeight: 18, give: .infinity, more: 0), 0)
+    }
+
+    /// Regression: a path broken as a word shows a hyphen that is not in the file's name.
+    func testAPathIsBrokenWithoutAHyphen() {
+        XCTAssertEqual(EditWords.folded("src/api/webhook.ts"), "src/api/\nwebhook.ts")
+        XCTAssertEqual(EditWords.folded(".env"), ".env")
+        XCTAssertEqual(EditWords.breakable("a.ts"), "a\u{200B}.\u{200B}t\u{200B}s")
+    }
+
     func testTheCardAsksInTheAgentsWords() {
         XCTAssertEqual(question(shown("a")).cardQuestion, "Do you want to make this edit to webhook.ts?")
         XCTAssertEqual(question(nil).cardQuestion, "payments wants to edit webhook.ts, 1 added.")

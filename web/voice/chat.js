@@ -5,7 +5,7 @@
 
 import { esc, renderMarkdown } from '../static/markdown.js';
 import { diffHTML } from './files.js';
-import { clock, dayOf, nameOf } from './model.js';
+import { clock, dayOf, nameOf, workingFor } from './model.js';
 import { icon, put } from './screens.js';
 
 const $ = (id) => document.getElementById(id);
@@ -147,7 +147,7 @@ function toolHTML(tool) {
  * from, null when that alone does not say it. was: the rows before. An item
  * with its own html (and cls) is drawn as that. calm: the time shows only when
  * the day is another one. */
-export function chatRows({ items, more, sent = [], working, trouble }, { was = [], now = Date.now(), calm = false, ...how } = {}) {
+export function chatRows({ items, more, sent = [], working, since, trouble }, { was = [], now = Date.now(), calm = false, ...how } = {}) {
   const rows = [], runs = new Map();
   for (const r of was) for (const inside of r.rows || []) runs.set(inside.key, r.key);
   const fixed = (key, cls, html) => rows.push({ key, cls, of: html, html: () => html });
@@ -182,7 +182,7 @@ export function chatRows({ items, more, sent = [], working, trouble }, { was = [
   for (const s of sent) fixed('s' + s.id, 'user sent', userHTML(text(s.text)) + '<p class="mu sm">' + (s.went ? 'Sent' : 'Sending') + '</p>');
   if (trouble) fixed('trouble', shows.length || sent.length ? 'mid' : 'hero mu', '<p class="sm mu">' + esc(trouble) + '</p>' + (shows.length ? '' : TERMINAL));
   else if (!shows.length && !sent.length && !working) fixed('none', 'hero mu', '<p>Nothing was said in this conversation yet.</p>' + TERMINAL);
-  if (working) fixed('work', '', '<p class="ev">' + icon('work', 'spin') + 'Working…</p>');
+  if (working) fixed('work', '', '<p class="ev">' + icon('work', 'spin') + workingFor(since, now) + '</p>');
   return rows;
 }
 
@@ -303,13 +303,13 @@ export function createChat({ state, authedFetch, tell, changed, base: baseOf = (
     if (works && !working) wake();
     if (working && !works) rested = Date.now();
     working = works;
-    const more = around(), now = [chat, sent, trouble, working, lost.size, known, more];
+    const more = around(pane), now = [chat, sent, trouble, working, lost.size, known, more, works && workingFor(a.state_since)];
     if (now.some((x, i) => x !== from[i]) || !from.length) {
       const below = box.scrollHeight - box.scrollTop, first = from[0]?.items[0]?.id;
       const above = !end && first !== undefined && chat.items.findIndex((it) => it.id === first) > 0;
       born = end && from[5] ? ' born' : ''; // not when it is read for the first time
       from = now;
-      rows = known || trouble || sent.length || more ? draw({ ...chat, sent, working, trouble, known }, { was: rows, src: src(), lost })
+      rows = known || trouble || sent.length || more ? draw({ ...chat, sent, working, since: a.state_since, trouble, known }, { was: rows, src: src(), lost }, pane)
         : [{ key: 'wait', cls: 'hero mu', of: '', html: () => '<p>Reading the conversation</p>' }];
       const live = new Map(), held = document.activeElement, had = box.contains(held);
       sync(box, rows, live);

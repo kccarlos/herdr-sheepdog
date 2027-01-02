@@ -21,8 +21,20 @@ export function ago(ts, now = Date.now()) {
   if (now - t < 60 * MIN) return `${Math.floor((now - t) / MIN)} min`;
   return sameDay(t, now) ? clock(t) : new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short' });
 }
+/** How long something lasts, as the app says it: "3 min", "1 h 5 min", "3 days"; "" in the first minute. */
+function lasted(since, now) {
+  const min = Math.floor((now - Date.parse(since)) / MIN), hours = Math.floor(min / 60);
+  return !(min >= 1) ? '' : min < 60 ? min + ' min' : hours >= 48 ? Math.floor(hours / 24) + ' days' : hours + ' h' + (min % 60 ? ' ' + (min % 60) + ' min' : '');
+}
+/** Beside an agent, how long it has been so: the same time as in its chat. */
+export const stateFor = (since, now = Date.now()) => (Date.parse(since) > 0 ? lasted(since, now) || 'now' : '');
+/** The last line of a chat: "Working…" in the first minute, then "Working for
+ * 3 min" and "Working for 1 h 5 min". since: the agent's state_since. */
+export const workingFor = (since, now = Date.now()) => { const time = lasted(since, now); return time ? 'Working for ' + time : 'Working…'; };
 const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
 export const clock = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+/** "14:32", on another day "Dec 30, 14:32". */
+export const asOf = (t, now = Date.now()) => (sameDay(t, now) ? clock(t) : new Date(t).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }));
 export const dayOf = (t, now) => (sameDay(t, now) ? 'Today' : sameDay(t, now - 24 * 60 * MIN) ? 'Yesterday' : new Date(t).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' }));
 
 /** The agents of Now by group, in the daemon's order (attention.Compare). An

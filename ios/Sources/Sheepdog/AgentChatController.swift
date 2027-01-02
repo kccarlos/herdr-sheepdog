@@ -14,6 +14,10 @@ final class AgentChatController {
         var files: @MainActor ([String]) async throws -> [String: String]
         /// A failed request in words.
         var describe: @MainActor (Error) -> String
+        /// The chat the phone kept, shown until the computer answers.
+        var kept: (@MainActor () -> KeptChat?)?
+        /// Keeps the chat, as it was at this time.
+        var keep: (@MainActor ([AgentChatItem], Date) -> Void)?
     }
 
     enum Phase: Equatable {
@@ -52,6 +56,25 @@ final class AgentChatController {
     private(set) var found: [String: String] = [:]
     /// The file a tap asked for.
     var openedFile: ChatFile?
+    /// The agent's `state_since`, for how long it has been at it.
+    var workingSince: Date?
+    /// What waits for the computer, under the rows.
+    @ObservationIgnored var outbox = AgentOutbox() { didSet { outboxChanged(from: oldValue) } }
+    /// What a button of a waiting message does.
+    @ObservationIgnored var outboxAction: ((OutboxRow.Button, String) -> Void)?
+    /// Whether a tap on one was meant for what it does now.
+    @ObservationIgnored var touch = OutboxTouch()
+    /// When the computer last answered for what is shown.
+    private(set) var asOf: Date?
+    /// Without a connection nobody knows whether it works.
+    var isOffline = false {
+        didSet {
+            guard isOffline != oldValue else { return }
+            redraw()
+            // The next question would else wait for up to half a minute.
+            if !isOffline { misses = 0; wake() }
+        }
+    }
     /// The words of a message to quote into the field.
     var quoted: String?
     /// There is a field to quote into.
@@ -85,6 +108,10 @@ final class AgentChatController {
     /// Older pages asked for only to fill the screen.
     @ObservationIgnored private var filled = 0
     @ObservationIgnored private var misses = 0
+    /// The chat's last line when a waiting message left, by its id.
+    @ObservationIgnored private var linesBefore: [String: Int64] = [:]
+    @ObservationIgnored private var keptItems: [AgentChatItem] = []
+    @ObservationIgnored private var keptAt = Date.distantPast
     @ObservationIgnored private var nap: Task<Void, Never>?
     @ObservationIgnored private var skipsNap = false
     @ObservationIgnored private let sleep: @MainActor (Duration) async -> Void
@@ -99,6 +126,7 @@ final class AgentChatController {
     func run(_ source: Source) async {
         pictures.load = source.picture
         misses = 0
+        await restore(source)
         while !Task.isCancelled {
             let ask = wantsOlder ? log.olderAsk ?? log.nextAsk : log.nextAsk
             wantsOlder = false
@@ -107,6 +135,7 @@ final class AgentChatController {
                 let made = await Self.words(for: page.items, known: words)
                 guard !Task.isCancelled else { return }
                 take(page, to: ask, made)
+                keep(source)
                 await check(source)
                 guard !Task.isCancelled else { return }
             } catch {
@@ -117,6 +146,27 @@ final class AgentChatController {
             if phase == .tooOld { return }
             await rest(pause)
         }
+    }
+
+    /// What the phone kept, before the computer was asked.
+    private func restore(_ source: Source) async {
+        guard !log.isLoaded, !log.isKept, let kept = source.kept?(), !kept.items.isEmpty else { return }
+        let made = await Self.words(for: kept.items, known: words)
+        guard !Task.isCancelled, !log.isLoaded else { return }
+        log.restore(kept.items)
+        for item in made { words[item.item.id] = item }
+        asOf = kept.asOf
+        phase = .shown
+        redraw()
+    }
+
+    /// Keeps what came: at once when it is new, else now and then for its time.
+    private func keep(_ source: Source) {
+        let now = Date()
+        asOf = now
+        guard let keep = source.keep, log.items != keptItems || now.timeIntervalSince(keptAt) >= 60 else { return }
+        (keptItems, keptAt) = (log.items, now)
+        keep(log.items, now)
     }
 
     private var pause: Duration {
@@ -150,7 +200,7 @@ final class AgentChatController {
 
     private func take(_ page: AgentChatPage, to ask: AgentChatLog.Ask, _ made: [AgentChatWords]) {
         misses = 0
-        log.apply(page, to: ask)
+        log.apply(page, to: ask, keepsAbove: !isAtEnd)
         if page.reset {
             open = []
             filled = 0
@@ -197,13 +247,18 @@ final class AgentChatController {
             let words = sentence.isEmpty ? "There is no chat for this agent." : sentence
             line = words
             next = .refused(words)
+            // The computer says that there is none: what was kept is of no use.
+            if log.isKept {
+                log = AgentChatLog()
+                redraw()
+            }
         case nil:
             // One lost answer is nothing to tell.
             guard misses > 1 else { return }
             line = "The chat can't be updated right now. Trying again."
             next = .failed(source.describe(error))
         }
-        if log.isLoaded {
+        if log.isLoaded || log.isKept {
             if stale != line { stale = line }
         } else if phase != next {
             phase = next
@@ -221,7 +276,7 @@ final class AgentChatController {
     private func redraw() {
         if isProject { page = story?.page(log, words: words, open: open) ?? .init() }
         if opensAtLastMessage, log.isLoaded, topRow == nil { topRow = story?.hasAllInText == true ? "project.line" : page.lastMessage }
-        let next = !isProject ? AgentChatRow.rows(log, words: words, open: open, working: isWorking) : page.rows
+        let next = !isProject ? AgentChatRow.rows(log, words: words, open: open, working: isWorking && !isOffline) + outbox.rows : page.rows
         if next != rows {
             if !isAtEnd, !hasNews, let last = next.last(where: \.isContent)?.id, last != rows.last(where: \.isContent)?.id { hasNews = true }
             rows = next
@@ -238,7 +293,7 @@ final class AgentChatController {
         case .refused, .tooOld: !log.isLoaded
         case .loading, .shown, .failed: false
         }
-        let empty = !isProject ? log.items.isEmpty && (log.sent.isEmpty || noChat) : rows.isEmpty
+        let empty = !isProject ? log.items.isEmpty && (log.sent.isEmpty || noChat) && outbox.waiting.isEmpty : rows.isEmpty
         if empty != isEmpty { isEmpty = empty }
     }
 
@@ -270,6 +325,34 @@ final class AgentChatController {
         redraw()
         list?.scrollToEnd()
         return id
+    }
+
+    /// A message that was on its way is gone from the list: it arrived, and stands here until the record has it.
+    private func outboxChanged(from old: AgentOutbox) {
+        guard outbox != old else { return }
+        let going = { (box: AgentOutbox) in box.messages.filter { $0.state == .going } }
+        for message in going(outbox) where linesBefore[message.id] == nil { linesBefore[message.id] = log.lastLine }
+        let left = Set(outbox.messages.map(\.id))
+        for message in going(old) where !left.contains(message.id) {
+            let line = linesBefore.removeValue(forKey: message.id) ?? log.lastLine
+            if !log.hasWords(message.text, after: line) { log.delivered(log.send(message.text, working: isWorking)) }
+            wake()
+        }
+        touch.change(to: outbox.mark)
+        redraw()
+        if outbox.messages.count > old.messages.count { list?.scrollToEnd() }
+    }
+
+    /// These rows are on the screen. Others can be on their way already.
+    func drawn(_ rows: [AgentChatRow]) {
+        let waiting = rows.filter { if case .waiting = $0 { true } else { false } }
+        if waiting == outbox.rows { touch.drew(outbox.mark, at: Date()) }
+    }
+
+    func pressed(_ button: OutboxRow.Button, on id: String) {
+        // The button can be one of a moment ago: only what stands there now counts.
+        guard touch.takes(at: Date()), let row = outbox.waiting.first(where: { $0.id == id }), (row.above + row.last).contains(button) else { return }
+        outboxAction?(button, id)
     }
 
     func sent(_ id: Int, arrived: Bool) {

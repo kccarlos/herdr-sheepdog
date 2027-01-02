@@ -43,6 +43,15 @@ public final class DemoDaemon: @unchecked Sendable {
     /// "This is the demo".
     public var recording = false
 
+    /// A state for a board (`-sheepdogDemoBoard`); nil is the script alone.
+    public var board: DemoBoard? {
+        didSet { if board == .keys { lock.withLock { world.seedKeys() } } }
+    }
+
+    private var usage = DemoUsage()
+    /// The second in which the board `calm` has changed last.
+    private var changed = -1
+
     private let lock = NSLock()
     private var world: DemoWorld
     private var spaces = DemoSpaces()
@@ -53,6 +62,7 @@ public final class DemoDaemon: @unchecked Sendable {
     /// What was sent to each agent: its chat shows it.
     private var said: [String: [String]] = [:]
     private var streams: [ObjectIdentifier: (since: UInt64, send: (Data) -> Void)] = [:]
+    private var streamEnds: [ObjectIdentifier: () -> Void] = [:]
 
     public init(clock: @escaping () -> Date = Date.init) {
         self.clock = clock
@@ -100,10 +110,28 @@ public final class DemoDaemon: @unchecked Sendable {
         lock.unlock()
     }
 
+    /// The agents of the script now.
+    public var agents: [Agent] { lock.withLock { world.agents } }
+
+    /// As a computer that cannot be reached (`board`), from now on or no longer. What is open ends.
+    public func setReachable(_ reachable: Bool) {
+        lock.lock()
+        board = reachable ? nil : .offline
+        let ends = reachable ? [] : Array(streamEnds.values)
+        if !reachable { streams.removeAll(); streamEnds.removeAll() }
+        lock.unlock()
+        for end in ends { end() }
+    }
+
     /// Runs whatever the script has due and tells the streams and the voice.
     func tick() {
         lock.lock()
         world.advance(to: clock())
+        let second = Int(clock().timeIntervalSince(world.start))
+        if board == .calm, second != changed {
+            changed = second
+            world.changeAll(second: second)
+        }
         lock.unlock()
         publish()
     }
@@ -124,6 +152,9 @@ public final class DemoDaemon: @unchecked Sendable {
         for (send, data) in zip(sends, payloads) { send(data) }
         flushLines()
     }
+
+    /// A request that is never answered, for a board that shows a page while it reads.
+    func hangs(_ url: URL) -> Bool { lock.withLock { board == .usage && usage.hangs(url.path) } }
 
     private func flushLines() {
         lock.lock()
@@ -161,12 +192,13 @@ public final class DemoDaemon: @unchecked Sendable {
         defer { lock.unlock() }
         world.advance(to: clock())
 
+        if board == .usage, let answer = usage.answer(method: method, path: path, now: clock()) { return json(answer) }
         switch (method, path) {
         case ("GET", "/api/hello"):
             return json([
                 "name": "sheepdog", "version": "demo", "voice_name": "Sheepdog", "auth": "none", "ws": "/ws",
                 "audio": ["in_hz": 16000, "out_hz": 24000, "format": "pcm16le mono"],
-                "features": [AgentChat.feature, AgentSearch.feature],
+                "features": [AgentChat.feature, AgentSearch.feature] + (board == .usage ? [AgentAction.usagePageFeature] : []),
             ])
         case ("GET", "/api/state"):
             var state = world.state(mutes: spaces.mutes)
@@ -348,11 +380,12 @@ public final class DemoDaemon: @unchecked Sendable {
 
     /// `/events`: what happened after `since`, then held open; later
     /// events are pushed as the script runs.
-    func openStream(since: UInt64, id: ObjectIdentifier, send: @escaping (Data) -> Void) -> Data {
+    func openStream(since: UInt64, id: ObjectIdentifier, end: @escaping () -> Void = {}, send: @escaping (Data) -> Void) -> Data {
         lock.lock()
         world.advance(to: clock())
         let backlog = world.events.filter { $0.seq > since }
         streams[id] = (backlog.last?.seq ?? max(since, world.events.last?.seq ?? 0), send)
+        streamEnds[id] = end
         lock.unlock()
         return Data((": demo\n\n" + backlog.map(Self.sseFrame).joined()).utf8)
     }
@@ -360,6 +393,7 @@ public final class DemoDaemon: @unchecked Sendable {
     func closeStream(id: ObjectIdentifier) {
         lock.lock()
         streams[id] = nil
+        streamEnds[id] = nil
         lock.unlock()
     }
 
@@ -422,7 +456,7 @@ public final class DemoURLProtocol: URLProtocol {
     override public class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override public func startLoading() {
-        guard let url = request.url, let daemon = DemoDaemon.current else {
+        guard let url = request.url, let daemon = DemoDaemon.current, daemon.board != .offline else {
             client?.urlProtocol(self, didFailWithError: URLError(.cannotConnectToHost))
             return
         }
@@ -432,13 +466,17 @@ public final class DemoURLProtocol: URLProtocol {
                 ?? 0
             let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "text/event-stream"])!
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-            let first = daemon.openStream(since: since, id: ObjectIdentifier(self)) { [weak self] data in
+            let first = daemon.openStream(since: since, id: ObjectIdentifier(self), end: { [weak self] in
+                guard let self else { return }
+                self.client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
+            }) { [weak self] data in
                 guard let self else { return }
                 self.client?.urlProtocol(self, didLoad: data)
             }
             client?.urlProtocol(self, didLoad: first)
             return
         }
+        if daemon.hangs(url) { return }
         let answer = daemon.respond(to: request)
         let response = HTTPURLResponse(url: url, statusCode: answer.status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": answer.contentType])!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)

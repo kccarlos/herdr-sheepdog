@@ -25,14 +25,18 @@ export function onlySteadyTouches(root) {
   }, true);
 }
 
-/** After `rest()` no click by a finger or a mouse does anything for `ms`: the page has changed
- *  under it. Keys go on. */
+/** After `rest()` no touch or click by a finger or a mouse that comes down within `ms` does
+ *  anything: the page has changed under it. Not when it is lifted later either, and no key of the
+ *  terminal is held by it. The keyboard goes on. */
 export function createRest(root, ms) {
-  let until = -Infinity;
+  let until = -Infinity, early = false; // early: the last press came down too soon
+  const stop = (e) => { e.stopPropagation(); e.preventDefault(); };
+  root.addEventListener('pointerdown', (e) => {
+    early = e.timeStamp < until;
+    if (early) e.stopPropagation(); // it can still scroll
+  }, true);
   root.addEventListener('click', (e) => {
-    if (e.detail === 0 || e.timeStamp >= until) return; // detail 0: a key
-    e.stopPropagation();
-    e.preventDefault();
+    if (e.detail !== 0 && (early || e.timeStamp < until)) stop(e); // detail 0: a key
   }, true);
   return (now = performance.now()) => { until = now + ms; };
 }

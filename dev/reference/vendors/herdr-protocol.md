@@ -702,6 +702,7 @@ screen fixtures that are not listed; the `made-*` ones are hand-made. Screens ar
 | `codex-working.screen.txt` / `codex-after-ctrl-c.screen.txt` | working turn / interrupted by `ctrl+c` |
 | `claude-permission-prompt.screen.txt` / `.read.json` / `.agent-get.json` / `.explain.json` | Claude Code 2.1.275 Write permission prompt (blocked) |
 | `claude-after-approval.screen.txt` | after Enter |
+| `claude-keys/` | what Stop, Background, Tasks, Details and Rewind do in Claude Code 2.1.358, before and after each key, with its own README |
 | `claude-2.1.358-ask-*.screen.txt` | one AskUserQuestion form of three questions, typed in from a report and not captured: a single choice, several answers (first shown, two ticked, the cursor on the text row and on "Next"), the last question, the review page. A digit ticks a box and leaves the cursor; on the text row it is text. What own words still need from a real screen: [below](#own-words-what-is-recorded) |
 | `agy-trust-dialog.read.json` / `.explain.json` | Antigravity CLI 1.2.5 folder-trust dialog (WP7b; classified `idle`) |
 | `agy-approval-prompt.screen.txt` / `.read.json` / `.read-detection.json` / `.agent-get.json` / `.agent-list.json` / `.explain.json` / `agy-prompt-wait-response.json` | agy 1.2.5 command-approval prompt ("Run this command?", options 1–4). herdr 0.9.0 with remote manifest 2026.06.24.1 reports it as **`done`**, not `blocked` (`default_known_agent_idle_fallback`) |

@@ -406,8 +406,6 @@ func (e *editor) unknownAfter(a state.PendingAction) state.PendingAction {
 // Regression (M1): a change that was known and cannot be told any more keeps its
 // question, so that only the first tap is refused, and the next one, from A's
 // notification or an old app, approves what nobody saw.
-//
-// slow: four cases, each waits out the time in which a change is read.
 func TestAChangeThatCannotBeToldIsAnotherQuestion(t *testing.T) {
 	for name, goes := range map[string]func(e *editor){
 		"its text is gone": func(e *editor) { e.file("webhook.ts", "nothing\n") },

@@ -4,7 +4,7 @@ import SwiftUI
 @main
 struct SheepdogApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @StateObject private var model = SessionViewModel(settings: SheepdogApp.settings(), draftsFile: SheepdogApp.draftsFile())
+    @StateObject private var model = SessionViewModel(settings: SheepdogApp.settings(), draftsFile: SheepdogApp.draftsFile(), offline: SheepdogApp.offline())
     /// The splash carries the launch screen's picture over to the first
     /// frame, then fades. Touches pass through it.
     @State private var showsSplash = true
@@ -27,6 +27,14 @@ struct SheepdogApp: App {
         if DebugLaunch.resetState { return nil }
         #endif
         return AgentDrafts.standardFile
+    }
+
+    /// Nor messages, chats or lists.
+    private static func offline() -> OfflineKeeper {
+        #if DEBUG
+        if DebugLaunch.resetState { return OfflineKeeper() }
+        #endif
+        return .onDisk()
     }
 
     /// The UI walkthrough that drives this app against a `--voice=off`

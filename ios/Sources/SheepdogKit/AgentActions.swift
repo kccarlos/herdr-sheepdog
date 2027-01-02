@@ -275,6 +275,9 @@ public enum AgentAction {
     /// The feature of a daemon that says what is left of a subscription.
     public static let usageFeature = "plan-usage"
 
+    /// The feature of a daemon that has the page Usage.
+    public static let usagePageFeature = "usage-page"
+
     /// Where the last model started with a kind is remembered on this device.
     public static func lastModelKey(_ kind: String) -> String { "newAgent.model.\(kind)" }
 

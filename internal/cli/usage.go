@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"math"
 	"os"
 	"strings"
@@ -11,15 +12,20 @@ import (
 
 // UsageWindow is one limit of the user's own subscription: how much of it is
 // left and when it starts again. Minutes is its length (300 is Claude Code's
-// 5 hours, 10080 a week); Model is the one model it is for, "" for all. AsOf is
-// when the number was true, zero for now.
+// 5 hours, 10080 a week); Model is the one model it is for, "" for all, and
+// Group a group of models with limits of its own (Antigravity). ResetsAt is
+// zero when it is not known. AsOf is when the number was true, zero for now.
 type UsageWindow struct {
 	Minutes  int       `json:"minutes"`
 	Model    string    `json:"model,omitempty"`
+	Group    string    `json:"group,omitempty"`
 	Left     int       `json:"left"`
-	ResetsAt time.Time `json:"resets_at"`
+	ResetsAt time.Time `json:"resets_at,omitzero"`
 	AsOf     time.Time `json:"as_of,omitzero"`
 }
+
+// ErrUsage: the program that knows what is left was asked and did not say it.
+var ErrUsage = errors.New("could not read what is left")
 
 const (
 	usageTimeout  = 15 * time.Second
@@ -40,20 +46,24 @@ var claudeUsageArgs = []string{
 }
 
 // Usage asks backend what is left of the user's subscription. Claude Code
-// fetches it itself, with its own sign-in; Codex is not run (codexusage.go). nil
-// means not known: another backend, not signed in with a plan, an older Claude
-// Code, a failed run. The log says only that it was asked, never a number.
-func (r *Runner) Usage(ctx context.Context, backend Backend) []UsageWindow {
+// fetches it itself, with its own sign-in; Codex is not run (codexusage.go), and
+// for Antigravity CodexBar is (agyusage.go). nil means not known: another
+// backend, not signed in with a plan, an older Claude Code, no CodexBar. A run
+// that failed is ErrUsage. The log says only that it was asked, never a number.
+func (r *Runner) Usage(ctx context.Context, backend Backend) ([]UsageWindow, error) {
+	if backend == Agy {
+		return r.agyUsage(ctx)
+	}
 	if backend == Codex {
 		start := time.Now()
 		windows := codexUsage(codexSessions())
 		r.cfg.Log.Log("cli", "cli.usage", "", map[string]any{
 			"backend": string(backend), "dur_ms": time.Since(start).Milliseconds(), "known": len(windows) > 0,
 		})
-		return windows
+		return windows, nil
 	}
 	if backend != Claude || !r.det.Claude {
-		return nil
+		return nil, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, usageTimeout)
 	defer cancel()
@@ -67,7 +77,26 @@ func (r *Runner) Usage(ctx context.Context, backend Backend) []UsageWindow {
 	r.cfg.Log.Log("cli", "cli.usage", "", map[string]any{
 		"backend": string(backend), "exit": res.Exit, "killed": res.Killed, "dur_ms": time.Since(start).Milliseconds(), "known": len(windows) > 0,
 	})
-	return windows
+	if res.Exit != 0 || res.Killed {
+		return nil, ErrUsage
+	}
+	return windows, nil
+}
+
+// UsageKinds are the programs found on this computer that Usage can be asked
+// about. It starts none.
+func (r *Runner) UsageKinds() []Backend {
+	var out []Backend
+	if r.det.Claude {
+		out = append(out, Claude)
+	}
+	if r.det.Codex {
+		out = append(out, Codex)
+	}
+	if onPath(string(Agy)) {
+		out = append(out, Agy)
+	}
+	return out
 }
 
 // claudeLimit is a row of usage_report.rate_limits.limits. Its shape may

@@ -489,5 +489,5 @@ func changesErrorText(_ error: Error, subject: FileProblem.Subject = .file, root
         if case let .rejected(_, message) = daemon, !message.isEmpty { return message }
         return daemon.message
     }
-    return error.localizedDescription
+    return error.plainWords
 }

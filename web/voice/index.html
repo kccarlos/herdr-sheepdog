@@ -79,11 +79,11 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
         <b id="offline-title"></b>
         <p class="sm">Is the computer awake? From another network, is Tailscale on? Sheepdog keeps trying.</p>
         <button id="btn-try" class="pill2 quiet">Try now</button>
-        <p id="offline-seen" class="sm mu"></p>
       </div>
       <div id="demo" class="toast" role="status" hidden></div>
       <div id="ask-now"><section id="approvals" aria-label="Questions"></section></div>
       <input id="find" type="search" aria-label="Search agents" placeholder="Search agents" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" hidden>
+      <h2 id="offline-seen" hidden></h2>
       <div id="rest"></div>
     </div>
   </main>
@@ -121,6 +121,13 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
     </header>
     <div class="scroll"><div id="settings-body"></div><p class="acts"><a id="settings-link" class="pill2 quiet" href="/setup" target="_blank" rel="noopener" hidden>Open Setup</a></p></div>
   </section>
+  <section class="pane usage" aria-labelledby="usage-title">
+    <header class="top">
+      <button id="usage-back" class="ib back" data-go="settings" aria-label="Back"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span id="usage-back-n"></span></button>
+      <div class="grow"><h1 id="usage-title" class="cut" tabindex="-1">Usage</h1><p id="usage-state" class="mu sm cut"></p></div>
+    </header>
+    <div class="scroll"><div id="usage-body"></div></div>
+  </section>
   <section class="pane spaces" aria-labelledby="spaces-title">
     <header class="top">
       <button id="spaces-back" class="ib back" data-go="now" aria-label="Back"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg><span id="spaces-back-n"></span></button>
@@ -148,6 +155,7 @@ if (new URLSearchParams(location.search).get('dev') === '1') {
       </details>
     </header>
     <div id="agent-tabs" class="tabs" role="group" aria-label="Show"><button id="tab-latest" data-tab="latest">Latest</button><button id="tab-chat" data-tab="chat">Chat</button><button id="tab-term" data-tab="term">Terminal</button><button id="tab-changes" data-tab="changes">Changes</button><button id="tab-files" data-tab="files">Files</button></div>
+    <div id="agent-offline" class="off-line" role="status" hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l16 16M2.500 9.500a14 14 0 014.300-2.700M10.500 5.600a14 14 0 0111 3.900M6 13a9 9 0 013.200-2M14.600 11.200A9 9 0 0118 13M9.500 16.500a3.500 3.500 0 015 0M12 20h.01"/></svg><span id="agent-offline-text" class="grow"></span><button id="agent-try">Try now</button></div>
     <div id="agent-plan" hidden><button id="plan-line" aria-controls="plan-steps"><span id="plan-sign"></span><span id="plan-words" class="cut grow"></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><ol id="plan-steps" tabindex="0" aria-label="The agent's plan" hidden></ol></div>
     <div id="agent-unread" class="unread" hidden></div>
     <div id="agent-latest" class="scroll"></div>

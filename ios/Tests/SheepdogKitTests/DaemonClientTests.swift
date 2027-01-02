@@ -104,6 +104,21 @@ final class DaemonEndpointTests: XCTestCase {
 }
 
 final class DaemonModelTests: XCTestCase {
+    private enum Wordless: Error { case one }
+
+    /// Catches "(SheepdogKit.DaemonError error 0.)" on a card: the name of a type instead of words.
+    func testNoErrorShowsTheNameOfItsType() {
+        let away = DaemonError.unreachable(endpoint: "demo", detail: "")
+        XCTAssertEqual((away as any Error).localizedDescription, away.message)
+        XCTAssertEqual(DaemonError(away), away, "the demo's probe says that nothing answered, not that the answer was bad")
+        XCTAssertEqual(DaemonError(Wordless.one).message, "The daemon sent something the app could not read.")
+        XCTAssertEqual(Wordless.one.plainWords, "Something went wrong.")
+        XCTAssertEqual(CancellationError().plainWords, "Something went wrong.")
+        XCTAssertEqual(RequestFailure(Wordless.one, linkUsable: true).message, "Something went wrong.")
+        let told = URLError(.notConnectedToInternet, userInfo: [NSLocalizedDescriptionKey: "The Internet connection appears to be offline."])
+        XCTAssertEqual(told.plainWords, "The Internet connection appears to be offline.", "the system's own sentence stays")
+    }
+
     func testDecodesTheHelloPayloadFromTheContract() throws {
         let json = #"{"name":"sheepdog","version":"0.9.1","voice_name":"Rex","auth":"token","ws":"/ws","audio":{"in_hz":16000,"out_hz":24000,"format":"pcm16le mono"}}"#
         let hello = try DaemonClient.decoder.decode(Hello.self, from: Data(json.utf8))

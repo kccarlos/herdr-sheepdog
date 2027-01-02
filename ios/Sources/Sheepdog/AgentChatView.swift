@@ -8,6 +8,8 @@ struct AgentChatView: View {
     let source: AgentChatController.Source
     let agent: String
     let isWorking: Bool
+    /// Since when, as its card says it.
+    var workingSince: Date?
     /// What only the terminal can answer, in a line.
     let needsTerminal: String?
     /// The terminal has something to show.
@@ -24,6 +26,11 @@ struct AgentChatView: View {
     var isProject = false
     /// The agent's own plan, over the chat.
     var plan: AgentPlanSource?
+    /// The computer cannot be used now, and its name.
+    var offline: OfflineLine?
+    var computer = ""
+    /// The height of the line that says so.
+    var offlineHeight: CGFloat = 0
     /// Puts a message's words into the field.
     let quote: (String) -> Void
 
@@ -32,7 +39,8 @@ struct AgentChatView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if let stale = chat.stale { line(stale, id: "agentChat.stale", button: false) }
+            // Without a connection one line says so, over the page.
+            if let stale = chat.stale, offline == nil { line(stale, id: "agentChat.stale", button: false) }
             if let used = chat.contextUsed, !isProject {
                 Text(verbatim: "Context \(used)% used")
                     .font(.caption)
@@ -45,7 +53,7 @@ struct AgentChatView: View {
                 if chat.isEmpty {
                     nothing
                 } else {
-                    AgentChatList(rows: chat.rows, chat: chat, agent: agent) { viewed = $0 }
+                    AgentChatList(rows: chat.rows, chat: chat, agent: agent, top: offlineHeight) { viewed = $0 }
                     if !chat.isAtEnd { latest }
                 }
             }
@@ -59,6 +67,8 @@ struct AgentChatView: View {
             await chat.run(source)
         }
         .onChange(of: isWorking, initial: true) { chat.agentWorks(isWorking) }
+        .onChange(of: workingSince, initial: true) { chat.workingSince = workingSince }
+        .onChange(of: offline != nil, initial: true) { chat.isOffline = offline != nil }
         .onChange(of: viewOnly, initial: true) { chat.canQuote = !viewOnly }
         .onChange(of: chat.quoted) {
             guard let words = chat.quoted else { return }
@@ -80,6 +90,25 @@ struct AgentChatView: View {
     // MARK: - No rows
 
     @ViewBuilder private var nothing: some View {
+        if offline != nil, !isProject { noChatYet } else { reason }
+    }
+
+    /// Nothing of this chat was ever on this phone.
+    private var noChatYet: some View {
+        ScrollView {
+            ContentUnavailableView {
+                Label("No chat on this \(UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "phone") yet", systemImage: "bubble.left")
+            } description: {
+                Text("It loads when \(computer) is connected.")
+            }
+            .padding(.vertical, 24)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .defaultScrollAnchor(.center)
+        .accessibilityIdentifier("agentChat.nothingKept")
+    }
+
+    @ViewBuilder private var reason: some View {
         switch chat.phase {
         case .loading:
             ProgressView("Getting the chat…")

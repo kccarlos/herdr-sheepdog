@@ -7,17 +7,19 @@ import { createAgent } from './agent.js';
 import { askerOf, keepWords, openQuestions, pageTitle, standing, summaryOf, waitingQuestions } from './approvals.js';
 import { createEditFull, fitEdit } from './edit.js';
 import { createHeld } from './held.js';
+import { needs } from './outbox.js';
 import { createLater, movable, movedFoot, movedPage } from './later.js';
 import { createNext } from './next.js';
 import { createRest, onlySteadyTouches } from './steady.js';
-import { callView, clock, conversationRows, nameOf, nextSteps, nobodyAnswers, WAITS_SAYS, waitsElsewhere } from './model.js';
+import { asOf, callView, conversationRows, nameOf, nextSteps, nobodyAnswers, WAITS_SAYS, waitsElsewhere } from './model.js';
 import { onThisComputer } from './pairing.js';
-import { conversationList, demoNote, nowList, otherQuestions, put, questionCard, searchList } from './screens.js';
+import { conversationList, demoNote, keptList, nowList, otherQuestions, put, questionCard, searchList } from './screens.js';
 import { fitCommand, pressWhole } from './command.js';
 import { createSlash } from './slash.js';
 
 const $ = (id) => document.getElementById(id);
-const SETTLE_MS = 700, CALL_SETTLE_MS = 500, SLID_MS = 500; // a tap or key this soon was meant for what was there before
+export const SETTLE_MS = 700; // a tap or key this soon was meant for what was there before; one value for every page
+const CALL_SETTLE_MS = 500, SLID_MS = 500;
 const LIFT_MS = 100; // the click of a tap comes within this after the finger left
 const HELD_MS = 3000; // a press whose end never came holds the screen no longer
 const REDRAW_TICKS = 300; // of 100 ms: "6 min" becomes "7 min"
@@ -61,7 +63,7 @@ export async function homeIcon() {
   file.readAsDataURL(png);
 }
 
-export function createUI({ calls, state, approvals, openCard, misread, say, loadOlder, retry, plans, read, act, note, showError, factory, settings, files, chat, spaces, search, refresh }) {
+export function createUI({ calls, state, approvals, openCard, misread, say, loadOlder, retry, plans, read, act, note, showError, factory, settings, files, chat, outbox, spaces, search, refresh }) {
   const wide = window.matchMedia?.('(min-width: 720px)') || { matches: false };
   let picked = ''; // the question on the screen stays there until the user turns to another
   let shown = null; // that question, while its options can be pressed
@@ -81,10 +83,10 @@ export function createUI({ calls, state, approvals, openCard, misread, say, load
   const places = {}; // how far down the lists were read: Safari forgets it when it hides them
   let page = 'now';
   const drafts = {}; // and the others', so that none reach the wrong one
-  const agent = createAgent({ state, read, act, note, showError, files, chat, go, repaint: () => paint(), leave: () => go('now', { focus: true }), arrived });
+  const agent = createAgent({ state, read, act, note, showError, files, chat, outbox, go, repaint: () => paint(), leave: () => go('now', { focus: true }), arrived });
 
   const slash = createSlash({ state, read, agent: () => agent.agent(), tell, filled: () => { state.lastTypedAt = Date.now(); paintLink(); } });
-  const heldMessage = createHeld({ state, agent: () => agent.agent(), act, note, showError, refresh, put: fill, arrived, shows: agent.sending });
+  const heldMessage = createHeld({ state, agent: () => agent.agent(), waits: outbox.takes, act, note, showError, refresh, put: fill, arrived, shows: agent.sending });
   const later = createLater({ state, act, tell, refresh, repaint: () => { document.title = pageTitle(waitingQuestions(state.appState).length, 'Sheepdog'); paint(); }, heading: () => $(wide.matches || view === 'now' ? 'now-title' : view + '-title'), agent: () => (view === 'agent' ? agent.agent() : null), toList, slid });
   let slidAt = -SLID_MS;
   /** A row has left the list or is back: what is now under the finger takes no second tap. */
@@ -108,7 +110,7 @@ export function createUI({ calls, state, approvals, openCard, misread, say, load
     const from = location.hash.slice(1) || 'now', trail = history.state?.trail || [];
     if (from !== to) {
       const [a, b] = [from, to].map((x) => x.split('/'));
-      const push = from === 'now' || (b[0] === 'agent' && a[0] !== 'agent') || (a[0] === b[0] && (a[1] ?? b[1]) === b[1] && (a.length < b.length || (b[2] === 'file' && a[2] !== 'file'))); // into an agent, deeper into the same, or from the changes to the file
+      const push = from === 'now' || to === 'usage' || (b[0] === 'agent' && a[0] !== 'agent') || (a[0] === b[0] && (a[1] ?? b[1]) === b[1] && (a.length < b.length || (b[2] === 'file' && a[2] !== 'file'))); // into an agent, deeper into the same, or from the changes to the file
       const was = trail.findIndex((x) => x === to || x.startsWith(to + '/'));
       if (was < 0) keep(to, push ? [...trail, from] : trail, push);
       else { // back to where it was opened, or to what is below it, whose place it takes. After Forward the trail can name another page than the browser has there.
@@ -123,14 +125,16 @@ export function createUI({ calls, state, approvals, openCard, misread, say, load
     full.close(false);
     const box = () => ({ now: !wide.matches && $('rest').parentElement, factory: $('factory-body'), agent: $(files.part() ? 'agent-files' : 'agent-latest') })[view];
     if (/^(now|factory)$|\/(changes|files)\b/.test(page) && box()) places[page] = box().scrollTop;
-    view = /^(factory|spaces)(\/|$)/.test(to) ? to.split('/')[0] : to.startsWith('agent/') ? 'agent' : /^(chat|settings)$/.test(to) ? to : 'now';
+    view = /^(factory|spaces)(\/|$)/.test(to) ? to.split('/')[0] : to.startsWith('agent/') ? 'agent' : /^(chat|settings|usage)$/.test(to) ? to : 'now';
     if (!wide.matches && view === 'now') later.setList(/^(later|away)$/.test(to) ? to : '');
     factory.open(view === 'factory' ? decoded(to.slice(8)) : null);
     settings.open(view === 'settings');
+    settings.usage.open(view === 'usage');
     spaces.open(view === 'spaces' ? decoded(to.slice(7)) : null);
     const [pane = '', part, ...where] = view === 'agent' ? to.slice(6).split('/').map(decoded) : [];
     agent.open(pane, part, where.join('/'));
     if (aim !== agent.id()) {
+      outbox.leave(); // a message that was in the field goes back as it was
       drafts[aim] = $('text-input').value;
       aim = agent.id();
       $('text-input').value = drafts[aim] || '';
@@ -154,7 +158,7 @@ export function createUI({ calls, state, approvals, openCard, misread, say, load
     const mine = ownOf(), here = (c) => !c.pending.put_off || mine?.(c);
     const cards = approvals.cards(state.appState), every = cards.filter(here), all = next.take(cards, state.appState, lineAt()).filter(here);
     if (next.shown()) return { all, at: -1, every }; // no card comes by itself in its place
-    if (view === 'settings' && !wide.matches && !calls.live()) return { all, at: -1, every }; // the back button counts them
+    if (/^(settings|usage)$/.test(view) && !wide.matches && !calls.live()) return { all, at: -1, every }; // the back button counts them
     const own = mine, now = calls.card(all, { page: own, picked, list: !wide.matches && view === 'now' });
     if (now) return { all: now.place === 'own' ? all : now.others, at: now.card ? 0 : -1, now, every };
     if (own) return { all, at: all.indexOf(all.find((c) => own(c) && c.pending.id === picked) || all.find(own)), every };
@@ -270,6 +274,7 @@ export function createUI({ calls, state, approvals, openCard, misread, say, load
   /** Draws every screen that changed. */
   function paint() {
     for (const a of state.appState?.agents || []) delete state.notStarted?.[a.pane_id]; // it runs after all
+    agent.heard(); // a question: no key may answer it, also while a finger holds the page still
     if (held()) return;
     const had = document.activeElement; // hiding it takes the keyboard away at once
     paintCall();
@@ -318,10 +323,12 @@ export function createUI({ calls, state, approvals, openCard, misread, say, load
       if (search.words()) return searchList({ app: app || {}, words: search.words(), chats: search.chats(), on: agent.id() });
       if (later.list()) return movedPage(app || {}, later.list(), agent.id());
       read = read.length ? read : rows();
-      return state.offline && !app ? '' : nowList({ app, earlier: spaces.earlier(), host: state.host || undefined, local: !$('settings-link').hidden, asked: (now ? now.others : all).map((c) => c.pending), last: read.filter((r) => r.k !== 'day').at(-1), wrap: framed, foot: later.on() ? movedFoot(app) : '', call: calls.pane(), talks: !inCall && !app?.demo, others: (wide.matches ? otherQuestions(list.filter((c) => c.phase === 'open' && c.pending.pane_id !== calls.pane() && !c.pending.put_off), framed) : '') + (plans()?.rows() || ''), on: agent.id() }) + (addVoice.line(app, every, { local: !$('settings-link').hidden, host: state.host || 'your computer' }) || plans()?.invite() || ''); // one offer at a time
+      if (state.offline) return app ? keptList(app, agent.id()) : '';
+      return nowList({ app, earlier: spaces.earlier(), host: state.host || undefined, local: !$('settings-link').hidden, asked: (now ? now.others : all).map((c) => c.pending), last: read.filter((r) => r.k !== 'day').at(-1), wrap: framed, foot: later.on() ? movedFoot(app) : '', call: calls.pane(), talks: !inCall && !app?.demo, others: (wide.matches ? otherQuestions(list.filter((c) => c.phase === 'open' && c.pending.pane_id !== calls.pane() && !c.pending.put_off), framed) : '') + (plans()?.rows() || ''), on: agent.id() }) + (addVoice.line(app, every, { local: !$('settings-link').hidden, host: state.host || 'your computer' }) || plans()?.invite() || ''); // one offer at a time
     });
     factory.paint();
     settings.paint();
+    settings.usage.paint();
     spaces.paint();
     if (view === 'agent') agent.paint();
     search.paint();
@@ -335,24 +342,26 @@ export function createUI({ calls, state, approvals, openCard, misread, say, load
     const host = state.host || 'your computer';
     const cls = state.offline ? 'off' : state.appState ? '' : 'wait';
     $('link').className = 'live ' + cls;
-    $('link').textContent = state.offline ? 'No answer' : state.appState ? host : 'Connecting to ' + host;
+    $('link').textContent = state.offline ? 'Offline' : state.appState ? host : 'Connecting to ' + host;
     $('offline').hidden = !state.offline;
     $('offline-title').textContent = host + ' does not answer';
-    $('offline-seen').textContent = state.seenAt ? `What you saw at ${clock(state.seenAt)}:` : '';
-    $('rest').classList.toggle('stale', state.offline);
+    $('offline-seen').hidden = !state.offline || !state.seenAt;
+    $('offline-seen').textContent = state.seenAt ? `As of ${asOf(state.seenAt)}` : '';
     const n = waitingQuestions(state.appState).length;
-    for (const id of ['back', 'agent-back', 'factory-back', 'settings-back', 'spaces-back']) {
+    for (const id of ['back', 'agent-back', 'factory-back', 'settings-back', 'usage-back', 'spaces-back']) {
       $(id + '-n').textContent = n || '';
       $(id).setAttribute('aria-label', n ? `Back, ${n === 1 ? '1 question waits' : n + ' questions wait'}` : 'Back');
     }
     const typed = $('text-input').value.trim() !== '', noVoice = state.appState?.voice?.mode === 'off';
     const to = agent.agent();
+    const closed = aim && !to && Boolean(state.appState);
+    const waits = Boolean(aim) && outbox.takes(aim), about = aim ? outbox.note(aim, $('text-input').value) : {};
     const name = to ? nameOf(to) : 'the agent';
     const asks = aim ? 'Message ' + ([...name].length > 18 ? 'it' : name) : calls.live() ? 'Write to Sheepdog' : 'Ask Sheepdog';
-    $('text-input').placeholder = state.offline ? 'Waiting for ' + host : aim ? asks + '…' : asks;
+    $('text-input').placeholder = closed ? 'This agent closed' : state.offline && !waits ? 'Waiting for ' + host : aim ? asks + '…' : asks;
     $('text-input').setAttribute('aria-label', asks);
     // Beside "Talk to it" the other button says with the dog whom it calls; on a phone there is room for one.
-    const offer = aim && !calls.live() && !to?.view_only && !state.appState?.demo && to?.call;
+    const offer = aim && !state.offline && !calls.live() && !to?.view_only && !state.appState?.demo && to?.call;
     $('btn-talk-to').hidden = !offer || typed;
     $('btn-talk-to').disabled = state.offline;
     $('btn-talk-to').classList.toggle('cannot', Boolean(offer) && !offer.can);
@@ -367,10 +376,12 @@ export function createUI({ calls, state, approvals, openCard, misread, say, load
     $('app-main').classList.toggle('nobody', (!aim || Boolean(state.appState?.demo)) && nobodyAnswers(state.appState)); // a real agent still takes words
     $('app-main').classList.toggle('view-only', view === 'agent' && Boolean(to?.view_only));
     $('look-note').textContent = waitsElsewhere(to) ? WAITS_SAYS : 'You can only look at this session here. Write to it where you started it.';
-    $('btn-connect').disabled = $('btn-text').disabled = state.offline;
-    if (aim && !to) $('btn-text').disabled = true; // it is gone
-    $('send-off').hidden = !state.offline;
-    $('send-off').textContent = `You can send again when ${host} answers.`;
+    $('btn-connect').disabled = state.offline;
+    $('btn-text').disabled = waits ? Boolean(outbox.off(aim, $('text-input').value)) : state.offline || Boolean(aim && !to); // or it is gone
+    $('text-input').disabled = Boolean(closed);
+    $('send-off').hidden = waits ? !about.text : !state.offline;
+    $('send-off').textContent = waits ? about.text : `You can send again when ${host} answers.`;
+    $('send-off').classList.toggle('bad', Boolean(about.bad));
     $('btn-text').hidden = !$('btn-connect').hidden || !$('btn-talk-to').hidden;
     $('btn-text').classList.toggle('idle', !typed);
     slash.paint();
@@ -427,7 +438,7 @@ export function createUI({ calls, state, approvals, openCard, misread, say, load
     lifting = setTimeout(() => { down = false; if (late) { late = false; paint(); } }, ms);
   }
   $('app-main').addEventListener('pointerdown', (e) => {
-    down = Boolean(e.target.closest('#approvals, #edit-full, #rest, #msgs, #factory-body, #settings-body, #spaces-body, #agent-latest, #agent-chat, #agent-files'));
+    down = Boolean(e.target.closest('#approvals, #edit-full, #rest, #msgs, #factory-body, #settings-body, #usage-body, #spaces-body, #agent-latest, #agent-chat, #agent-files'));
     lift(down ? HELD_MS : LIFT_MS);
   });
   window.addEventListener('click', () => { down = false; }, true);
@@ -450,6 +461,7 @@ export function createUI({ calls, state, approvals, openCard, misread, say, load
     new ResizeObserver(() => fitEdit($('approvals'))).observe($('ask-chat')); // a tab, or the keyboard, gives it another height
     new ResizeObserver(() => { tall = $('chat').clientHeight; toEnd(); }).observe($('chat'));
   }
+  $('text-input').addEventListener('input', () => { if (!$('text-input').value && outbox.editing(aim)) outbox.leave(); }); // emptied: it stays as it was
   $('text-input').addEventListener('input', () => { if (next.shown()) { next.end(); paint(); } else paintLink(); });
   $('btn-connect').addEventListener('click', () => { if (view !== 'agent' && view !== 'factory') go('chat'); });
   $('app-main').addEventListener('click', (e) => {
@@ -482,7 +494,7 @@ export function createUI({ calls, state, approvals, openCard, misread, say, load
     else if (b.dataset.say) say(b.dataset.say);
     else if (b.dataset.slash) slash.pick(b.dataset.slash);
     else if ('older' in b.dataset) earlier(b);
-    else if (view === 'agent' && agent.pressed(b)) return; // the buttons of Settings are its own
+    else if (view === 'agent' && agent.pressed(b, e)) return; // the buttons of Settings are its own
     else if (b.dataset.card) openCard(state.items.find((it) => it.id === Number(b.dataset.card)).card);
   });
   show();
@@ -491,6 +503,19 @@ export function createUI({ calls, state, approvals, openCard, misread, say, load
     if (aim !== pane) { if (drafts[pane]?.trim() === words) drafts[pane] = ''; return; }
     if ($('text-input').value.trim() === words) $('text-input').value = '';
     paintLink();
+  }
+  /** Words from the field to the agent it is for: at once, or to wait for the computer. */
+  async function write(words) {
+    if (!outbox.takes(aim) || (!state.offline && needs(words))) return agent.tell(words); // a command does not wait behind others
+    if (await outbox.write(aim, words)) agent.chat();
+  }
+  /** The words in the field; with words, puts them there. */
+  function words(next) {
+    if (next === undefined) return $('text-input').value;
+    $('text-input').value = next;
+    if (next) { state.lastTypedAt = Date.now(); $('text-input').focus(); }
+    paintLink();
+    return next;
   }
   /** Puts words back in an agent's field, before what is typed there. It has one line. */
   function fill(pane, words) {
@@ -505,5 +530,5 @@ export function createUI({ calls, state, approvals, openCard, misread, say, load
   /** What the letters can do now (shortcuts.js): L, P and U, and N. */
   const keys = (e) => ({ canMove: later.moveAt(e.target), canUndo: later.canUndo(), canNext: Boolean(next.pane()) && !tooSoon(e) });
 
-  return { paint, tick, fill, go, goNext, keys, cards, full, tooSoon, tell, held, agent, later, drafts: () => Object.entries(drafts).some(([to, words]) => to !== aim && words.trim()) || files.unsent() };
+  return { paint, tick, fill, write, words, outbox, go, goNext, keys, cards, full, tooSoon, tell, held, agent, later, drafts: () => Object.entries(drafts).some(([to, words]) => to !== aim && words.trim()) || files.unsent() };
 }

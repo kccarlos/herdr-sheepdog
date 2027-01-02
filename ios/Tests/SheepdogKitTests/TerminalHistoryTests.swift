@@ -287,6 +287,8 @@ private final class Rig {
                                  connection: ComputerConnection(computerID: "work-mac", address: endpoint.display) { _ in DaemonClient(endpoint: endpoint) },
                                  scheduler: ManualLinkClock(), demand: LinkDemand(isCurrent: false))
         let state = #"{"agents":[],"voice":{"mode":"off","status":"off","muted":false,"stalled":false,"client_connected":false},"herdr_backend":"\#(backend)"}"#
+        // As in the app: a computer that has not answered yet takes no keys.
+        session.offline.watch(computer)
         computer.accept(try DaemonClient.decoder.decode(DaemonState.self, from: Data(state.utf8)))
         computer.features = ["term"]
         session.fleet.set([computer])

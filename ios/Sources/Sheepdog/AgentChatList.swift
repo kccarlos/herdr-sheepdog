@@ -1,6 +1,7 @@
 import SheepdogKit
 import SwiftUI
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 
 /// The chat's rows on a UICollectionView, with SwiftUI in the cells. Not a `LazyVStack` as the
 /// conversation has: that one guesses the height of the rows it has not drawn, has come up blank
@@ -10,6 +11,8 @@ struct AgentChatList: UIViewControllerRepresentable {
     let rows: [AgentChatRow]
     let chat: AgentChatController
     let agent: String
+    /// The height of the line over the list that comes and goes (`OfflineBar`).
+    var top: CGFloat = 0
     let show: (AgentChatItem.Picture) -> Void
 
     func makeUIViewController(context: Context) -> AgentChatListController {
@@ -66,6 +69,47 @@ private final class AgentChatPullGuard: UIPanGestureRecognizer, UIGestureRecogni
     }
 }
 
+/// Notes when a finger comes down and when it leaves, for the buttons that must not take a touch from
+/// before they changed (`OutboxTouch`). It sees each touch at once, where a button in a list hears of it
+/// only later, and never takes one.
+private final class AgentChatTouchClock: UIGestureRecognizer, UIGestureRecognizerDelegate {
+    var down: (() -> Void)?
+    var up: (() -> Void)?
+    private var fingers = 0
+
+    static func make() -> AgentChatTouchClock {
+        let clock = AgentChatTouchClock(target: nil, action: nil)
+        clock.cancelsTouchesInView = false
+        clock.delaysTouchesBegan = false
+        clock.delaysTouchesEnded = false
+        clock.delegate = clock
+        return clock
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        fingers += touches.count
+        down?()
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { left(touches) }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { left(touches) }
+
+    private func left(_ touches: Set<UITouch>) {
+        fingers = max(0, fingers - touches.count)
+        guard fingers == 0 else { return }
+        up?()
+        state = .failed
+    }
+
+    override func reset() {
+        super.reset()
+        if fingers > 0 { up?() }
+        fingers = 0
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+}
+
 /// Holds the list at its end while the reader is there, and the reader's place everywhere else.
 @MainActor
 final class AgentChatListController: UIViewController, UICollectionViewDelegate {
@@ -89,8 +133,10 @@ final class AgentChatListController: UIViewController, UICollectionViewDelegate 
     /// The sizes the last layout pass left: with others, UIKit moves the offset itself.
     private var settled = (content: CGFloat(0), bounds: CGFloat(0))
     private var lastOffset: CGFloat = 0
+    /// What stands over the list and moves it down.
+    private var top: CGFloat = 0
 
-    private static let readable: CGFloat = 680
+    static let readable: CGFloat = 680
     /// Nearer the end than this counts as the end for the Latest button.
     private static let endSlack: CGFloat = 40
     /// A drag that ends nearer than this follows again.
@@ -132,6 +178,10 @@ final class AgentChatListController: UIViewController, UICollectionViewDelegate 
         list.accessibilityIdentifier = "agentChat.list"
         list.delegate = self
         list.addGestureRecognizer(AgentChatPullGuard.make())
+        let clock = AgentChatTouchClock.make()
+        clock.down = { [chat] in chat.touch.down(at: Date()) }
+        clock.up = { [chat] in chat.touch.up(at: Date()) }
+        list.addGestureRecognizer(clock)
         list.beforeNewWidth = { [weak self] in
             guard let self, !self.follows else { return }
             self.placeBeforeNewWidth = self.place()
@@ -160,6 +210,10 @@ final class AgentChatListController: UIViewController, UICollectionViewDelegate 
 
     func take(_ next: AgentChatList) {
         showPicture = next.show
+        moved(down: next.top - top)
+        top = next.top
+        // Once this pass is on the screen.
+        defer { DispatchQueue.main.async { [chat] in chat.drawn(next.rows) } }
         let renamed = agent != next.agent
         agent = next.agent
         // An id met twice is drawn once: a snapshot traps on the second.
@@ -182,7 +236,18 @@ final class AgentChatListController: UIViewController, UICollectionViewDelegate 
         guard isLaidOut else { return }
         if follows { goToEnd() } else if let place { restore(place) }
         if held != nil, distanceToEnd <= 1 { follows = true }
+        drawAgain(changed)
         report()
+    }
+
+    /// SwiftUI hands over the rows in the middle of its own update. A cell that is changed there gets its
+    /// new height, but what is new in it gets no layer before the cell's next layout, which came only
+    /// with the next change: a hole stood where a message's line and buttons were to be. So these cells
+    /// are laid out once more, in the same frame, after that update.
+    private func drawAgain(_ changed: [String]) {
+        for id in changed {
+            if let path = source.indexPath(for: id) { list.cellForItem(at: path)?.contentView.setNeedsLayout() }
+        }
     }
 
     private func draw(changed: [String]) {
@@ -191,6 +256,12 @@ final class AgentChatListController: UIViewController, UICollectionViewDelegate 
         snapshot.appendItems(ids, toSection: 0)
         snapshot.reconfigureItems(changed)
         source.apply(snapshot, animatingDifferences: false)
+    }
+
+    /// The line over the list came or went: the words stay where they are, and the list gives the room.
+    private func moved(down by: CGFloat) {
+        guard by != 0, isViewLoaded, !follows, list.bounds.height > 0 else { return }
+        adjusting { list.contentOffset.y = min(max(0, list.contentOffset.y + by), max(0, endOffset + max(0, by))) }
     }
 
     // MARK: - Where the reader is

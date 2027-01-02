@@ -45,6 +45,11 @@ final class RowMoves {
     /// takes an answer meanwhile, or the second tap of a double tap would be one.
     private(set) var hold = SlideHold()
 
+    /// Counts what the user did with rows: a list that is held still (`ListHold`) lets go at once.
+    private(set) var byHand = 0
+
+    func movedByHand() { byHand += 1 }
+
     func slides() {
         let move = hold.begin()
         Task { [weak self] in
@@ -189,6 +194,7 @@ extension SessionViewModel {
             withAnimation(Theme.ease(reduceMotion: UIAccessibility.isReduceMotionEnabled)) { agentsModel.change(on: listed(id), edit) }
         }
         rowMoves.open = nil
+        rowMoves.movedByHand()
         rowMoves.slides()
         shows { $0.move(pane, to: next, at: Date()) }
         return Task { () -> RowSent in

@@ -176,6 +176,13 @@ test('it is read by the clock: faster while the agent works, slower after errors
   p.agent.state = 'working';
   p.paint();
   assert.match(p.box.text, /Working…/);
+  // Nothing new came, and still its time goes on; after an answer it begins again.
+  p.agent.state_since = new Date(Date.now() - 3 * 60_000).toISOString();
+  p.paint();
+  assert.match(p.box.text, /Working for 3 min/);
+  p.agent.state_since = new Date(Date.now()).toISOString();
+  p.paint();
+  assert.match(p.box.text, /Working…/);
   await p.wait(1500);
   assert.equal(p.asked.length, 3);
   let come;

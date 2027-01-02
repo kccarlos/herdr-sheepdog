@@ -86,6 +86,17 @@ final class AgentScreenClientTests: XCTestCase {
         XCTAssertEqual(body["text"] as? String, "run the tests")
         XCTAssertEqual(body["submit"] as? Bool, true)
         XCTAssertNil(body["keys"])
+        XCTAssertNil(body["first_seen"])
+    }
+
+    /// Catches words that waited and do not say whom they are for, or not as exactly as the daemon compares.
+    func testWordsThatWaitedNameTheirAgent() async throws {
+        StubProtocol.handler = { _ in (200, Data(#"{"ok":true,"kind":"prompt"}"#.utf8)) }
+        let seen = try XCTUnwrap(RFC3339Date.date(from: "2026-10-21T09:00:00.123456789Z"))
+        _ = try await StubProtocol.client().agentInput(paneID: "w1:p2", text: "hi", firstSeen: seen)
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: StubProtocol.seen.first?.httpBody ?? Data()) as? [String: Any])
+        let sent = try XCTUnwrap(RFC3339Date.date(from: XCTUnwrap(body["first_seen"] as? String)))
+        XCTAssertEqual(sent.timeIntervalSince(seen), 0, accuracy: 0.0015)
     }
 
     func testKeysPostTheHerdrSpelling() async throws {

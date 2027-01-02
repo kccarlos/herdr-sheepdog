@@ -2,12 +2,14 @@ import Foundation
 
 /// How the open questions float above the capsule: the cards themselves
 /// (`inline`), or one bar, "codex asked · Answer", that opens them in a
-/// sheet (`compact`). The rule lives here, in one function, and is
+/// sheet (`compact`). On an agent's page at the accessibility sizes a card can
+/// also keep Yes and No under a question that scrolls (`pinned`). The rule lives here, in one function, and is
 /// documented in dev/design/0010-conversation-timeline.md ("When a
 /// question goes compact"). The view measures; this decides.
 public enum QuestionPresentation: Equatable, Sendable {
     case inline
     case compact
+    case pinned
 
     /// What the decision is made from, all measured by SwiftUI at the
     /// current width and text size.
@@ -26,14 +28,25 @@ public enum QuestionPresentation: Equatable, Sendable {
         public var area: Double
         /// Dynamic Type at accessibility 3 or larger.
         public var largestText: Bool
+        /// Each card's height with the fewest lines of its change; as `cardHeights` where it shows none.
+        public var leastHeights: [Double]
+        /// What the page has left for the card, with its other parts taken off. Nil where the
+        /// host only gives its share of `area`, and no card is pinned.
+        public var room: Double?
+        /// The least height of a card with Yes and No under its scrolling question; 0 when it has no such pair.
+        public var pinnedHeight: Double
         /// The user is in the middle of it: the sheet is open, or an
         /// answer is in flight or just landed. Nothing changes under them.
         public var held: Bool
-        /// One of them shows a change to a file.
+        /// One of them is about a change to a file, shown or not.
         public var showsEdit: Bool
 
-        public init(cardHeights: [Double], spacing: Double = 8, area: Double, largestText: Bool = false, held: Bool = false, showsEdit: Bool = false) {
+        public init(cardHeights: [Double], spacing: Double = 8, area: Double, largestText: Bool = false, held: Bool = false, showsEdit: Bool = false,
+                    leastHeights: [Double]? = nil, room: Double? = nil, pinnedHeight: Double = 0) {
             self.cardHeights = cardHeights
+            self.leastHeights = leastHeights ?? cardHeights
+            self.room = room
+            self.pinnedHeight = pinnedHeight
             self.spacing = spacing
             self.area = area
             self.largestText = largestText
@@ -42,9 +55,21 @@ public enum QuestionPresentation: Equatable, Sendable {
         }
 
         /// The stacked cards' natural height.
-        public var natural: Double {
-            cardHeights.reduce(0, +) + spacing * Double(max(0, cardHeights.count - 1))
+        public var natural: Double { stacked(cardHeights) }
+        /// The same with the fewest lines of each change.
+        public var least: Double { stacked(leastHeights) }
+
+        private func stacked(_ heights: [Double]) -> Double {
+            heights.reduce(0, +) + spacing * Double(max(0, heights.count - 1))
         }
+
+        /// The most height the inline cards may take here.
+        public var limit: Double {
+            min(QuestionPresentation.budget(area: area, showsEdit: showsEdit), room ?? .infinity)
+        }
+
+        /// How many points of a change's lines have to go for the answers to stay in view.
+        public var give: Double { area > 0 ? max(0, natural - limit) : 0 }
     }
 
     /// The share of `area` the inline cards may take: about the old cap
@@ -77,19 +102,22 @@ public enum QuestionPresentation: Equatable, Sendable {
     /// the first decision).
     ///
     /// - Accessibility 3 and larger: always compact (the cards would cover
-    ///   the screen and the bar is the larger target).
+    ///   the screen and the bar is the larger target), but for a host that knows its `room`.
     /// - Held (the sheet is open, an answer in flight): what is on screen.
     /// - Not measured yet (no area, or a card without a height): what is
     ///   on screen, inline at first.
-    /// - Otherwise inline when the stacked cards' natural height fits the
-    ///   budget (or, coming back from compact, `returnShare` of it).
+    /// - Otherwise inline when the stacked cards, with the fewest lines of a
+    ///   change, fit the limit (or, coming back from another, `returnShare` of it).
+    /// - Else pinned, where the question with Yes and No fits the room.
     public static func decide(_ input: Input, current: QuestionPresentation?) -> QuestionPresentation {
         if input.cardHeights.isEmpty { return current ?? .inline }
-        if input.largestText { return .compact }
+        if input.largestText, input.room == nil { return .compact }
         if input.held, let current { return current }
         if input.area <= 0 || input.cardHeights.contains(where: { $0 <= 0 }) { return current ?? .inline }
-        var limit = budget(area: input.area, showsEdit: input.showsEdit)
-        if current == .compact { limit *= returnShare }
-        return input.natural <= limit ? .inline : .compact
+        var limit = input.limit
+        if let current, current != .inline { limit *= returnShare }
+        if input.least <= limit { return .inline }
+        if let room = input.room, input.pinnedHeight > 0, input.pinnedHeight <= room { return .pinned }
+        return .compact
     }
 }

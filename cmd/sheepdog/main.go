@@ -106,6 +106,10 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return runProject(ctx, args[1:], stdout, stderr)
 	case "projects":
 		return runProjects(ctx, args[1:], stdout, stderr)
+	case "agents":
+		return runAgents(ctx, args[1:], stdout, stderr)
+	case "usage":
+		return runUsage(ctx, args[1:], stdout, stderr)
 	case "dev":
 		return runDev(ctx, args[1:], stdout, stderr)
 	case "version", "--version":
@@ -144,18 +148,19 @@ type devCommand struct {
 }
 
 // devOrder is the order `sheepdog dev --help` lists them in.
-var devOrder = []string{"voice-test", "brain-test", "eval", "scorecard", "audio-e2e", "bench", "herdr", "prompts", "feedback"}
+var devOrder = []string{"voice-test", "brain-test", "eval", "scorecard", "audio-e2e", "bench", "herdr", "prompts", "feedback", "push-settled"}
 
 var devCommands = map[string]*devCommand{
-	"voice-test": {runVoiceTest, "stream a WAV through a Gemini Live session with echo tools"},
-	"brain-test": {runBrainTest, "run one orchestrator turn against a mock herdr and a fixture"},
-	"eval":       {runEval, "run the conversation eval sets (--set NAME|all [--live]); extract, expand"},
-	"scorecard":  {runScorecard, "print dev/reference/scorecard.md's scorecard metrics over the event log"},
-	"audio-e2e":  {runAudioE2E, "speak scenarios (macOS say + noise) into a running daemon's /ws"},
-	"bench":      {runBench, "the voice benchmark: synthetic speech into scratch daemons (tier 2)"},
-	"herdr":      {runHerdr, "herdr watch: print debounced agent state transitions, persist the table"},
-	"prompts":    {runPrompts, "export|show: inspect or scaffold the prompt override directory"},
-	"feedback":   {runFeedback, "list the user's feedback marks with a diagnosis of each"},
+	"voice-test":   {runVoiceTest, "stream a WAV through a Gemini Live session with echo tools"},
+	"brain-test":   {runBrainTest, "run one orchestrator turn against a mock herdr and a fixture"},
+	"eval":         {runEval, "run the conversation eval sets (--set NAME|all [--live]); extract, expand"},
+	"scorecard":    {runScorecard, "print dev/reference/scorecard.md's scorecard metrics over the event log"},
+	"audio-e2e":    {runAudioE2E, "speak scenarios (macOS say + noise) into a running daemon's /ws"},
+	"bench":        {runBench, "the voice benchmark: synthetic speech into scratch daemons (tier 2)"},
+	"herdr":        {runHerdr, "herdr watch: print debounced agent state transitions, persist the table"},
+	"prompts":      {runPrompts, "export|show: inspect or scaffold the prompt override directory"},
+	"feedback":     {runFeedback, "list the user's feedback marks with a diagnosis of each"},
+	"push-settled": {runPushSettled, "send the phones one silent push, to see whether iOS wakes the app"},
 }
 
 // runDev implements `sheepdog dev <command>`.
@@ -218,6 +223,8 @@ func printUsage(w io.Writer) {
 	fprintln(w, "  stop        stop it")
 	fprintln(w, "  restart     stop, then start")
 	fprintln(w, "  status      running or not: pid, version, URL, models, herdr backend, phones, last error")
+	fprintln(w, "  agents      which agent needs you, and what each does (or: agents <name>, agents open <name>, --watch)")
+	fprintln(w, "  usage       what is left of your Claude Code, Codex and Antigravity plans")
 	fprintln(w, "  projects    which project needs you, and where each stands (or: projects <name>, projects open <name>)")
 	fprintln(w, "  logs        print the runtime log (-f to follow, -n N lines)")
 	fprintln(w, "  open        open the voice page in your browser (or: open setup | factory | debug)")

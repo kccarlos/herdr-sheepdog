@@ -164,7 +164,7 @@ Everything is in two directories you own; `data_dir` moves the second.
 | `~/.local/share/sheepdog/plans.json` | Plans that Claude Code or an AI personal assistant handed over: title, text, "done when" lines, the list of files it needs, folder, who sent it, and what became of it (mode 0600). | 90 days after a plan ended or you started or declined it; one nobody starts ends after 14 days. |
 | `~/.local/share/sheepdog/plan-files/` | Files that a paired device added to such a plan, or that the AI personal assistant sent for its own plan (mode 0600; stored under a neutral name such as `1-file-1.md`). They stay on this computer; after you press **Start**, the agent gets their paths, and the names your assistant gave them, and passes what it reads to its own AI service. A photo can hold when and where it was taken; the "Photos and files" row under ["The iPhone app"](#the-iphone-app) says when that is kept. `plans.json` keeps their names, sizes and SHA-256. | Until the plan is declined or expires, or for 7 days after you started it. |
 | `~/.local/share/sheepdog/assistants.json`, `tls/gateway_key` | The AI personal assistants you connected (a name, an id and since when) and the open sign-in, and the key that proves this computer to the gateway (both mode 0600). | Until you delete them. |
-| `~/.local/share/sheepdog/push_devices.json` | Your phones' notification tokens and each phone's notification encryption key. | Until a phone unregisters. |
+| `~/.local/share/sheepdog/push_devices.json` | Your phones' notification tokens, each phone's notification encryption key and choices, and the ids of the questions it still has to hear of. No text. | Until a phone unregisters. |
 | `~/.local/share/sheepdog/push_activities.json`, `push_activity_starts.json` | For the Live Activity: each phone's token for the banner now on its Lock Screen, and the token that lets Sheepdog start one (mode 0600). | The first at most 8 hours, the second until the app withdraws it; both go when the phone's registration ends. |
 | `~/.local/share/sheepdog/logs/sheepdog.log` | The runtime log, with secrets redacted. | Rotated at 10 MB, 3 old files. |
 | `~/.local/share/sheepdog/logs/stdio.log` | What a background daemon printed outside its log; normally empty. | Until `sheepdog data clear --all`. |
@@ -206,6 +206,15 @@ connection to your daemon. The phone decrypts it.
 The relay keeps no database and logs only how many requests it answered
 and with which status. Apple sees what any push service sees: the token,
 the timing and the encrypted payload.
+
+Each notification also says, encrypted, how many agents need you, for the number
+on the app's icon. The phone keeps one number, a time and the computer's id for each
+computer, with no names.
+
+If you choose **Wait a little, or until I leave** in the app, the daemon asks your
+computer, only while a notification waits, whether its screen is unlocked and was
+used in the last minutes. The answer stays in memory on your computer: it is not
+logged, not kept and not sent to anyone.
 
 You can avoid the shared relay: run your own copy of it on your own
 Cloudflare account, or build the app under your own Apple team and set
@@ -315,6 +324,19 @@ Words are deleted when you send or empty them, when you remove their computer,
 and 14 days after you last changed them (at the app's next start or save). The
 demo keeps nothing.
 
+**Without a connection.** So that you can read and write while your computer cannot be
+reached, the app keeps three things on the phone:
+
+- messages to an agent that have not gone yet, until they have gone or you delete them;
+- the last 100 messages of the chats of the 20 agents you opened last, without pictures and
+  at most 5 MB in all;
+- each computer's list of agents as it was last seen, with what each was working on.
+
+Chats and lists are deleted after 14 days. All three are unreadable while the phone is locked
+with a passcode, are left out of backups, and are deleted when you remove the computer.
+Messages go only to your computer, and only while the app is open. In a browser, waiting
+messages are in the tab's own storage until they have gone or you close the tab.
+
 **Live Activity.** While a voice session runs, the lock screen and Dynamic
 Island show whether the voice is listening and how many agents are waiting,
 working and done. Your daemon updates it, through the push relay when the
@@ -334,19 +356,26 @@ daemon, which starts the agent with it and notes it in its event log. The app
 and the web page remember the last one for each kind of agent, on that device only.
 
 **What is left of your Claude subscription.** When **New agent** is open with Claude
-Code picked, your daemon starts the Claude Code on your computer for a few seconds,
+Code picked, when you open **Usage**, or when you run `sheepdog usage`, your daemon starts the Claude Code on your computer for a few seconds,
 and Claude Code itself asks Anthropic, with its own sign-in, how much of your
 subscription is left. Sheepdog never reads that sign-in and asks Anthropic nothing
 itself. No model runs, and it uses none of your subscription. The numbers go to your
 phone or web page only: the daemon keeps them in memory for 5 minutes and does not
 write them to its log or give them to the voice or the orchestrator. It never asks
-while no **New agent** is open.
+while none of these is open. (A project asks too before it starts an agent, so as not to
+use up what is left.)
 
-**What is left of your Codex plan.** With Codex picked there, your daemon does not run
+**What is left of your Codex plan.** For the same places your daemon does not run
 Codex and asks nobody. It reads the end of the newest session records that Codex keeps
 on your computer (`~/.codex/sessions`, or below `CODEX_HOME`) and takes only the limits
 that Codex noted there and when. The numbers go to your phone or web page only;
 nothing of the records is kept or logged.
+
+**What is left of your Antigravity plan.** Only when you open **Usage** or run
+`sheepdog usage`, and only when CodexBar is installed on your computer: your daemon runs
+`codexbar usage --provider antigravity --json` for a few seconds, and CodexBar itself asks
+with Antigravity's own sign-in. Sheepdog takes only the limits from its answer, not the
+account it names, and treats the numbers as Claude's.
 
 **Earlier conversations.** When you open that list, and when you open a conversation from
 it, your daemon looks through the session records that Claude Code and Codex keep on your
@@ -437,8 +466,8 @@ the rest) is a safety rail against common accidents, not a guarantee: a
 secret in a file with an ordinary name can still be read, and **Changes**
 follows the git repository root, which can sit above the agent's folder.
 
-**What the app stores on the phone:** the daemon's address, your settings and a
-cache of the conversation. Each paired computer's entry (its id, addresses
+**What the app stores on the phone:** the daemon's address, your settings, a
+cache of the conversation and what it keeps to work without a connection (above). Each paired computer's entry (its id, addresses
 and certificate fingerprint) is in the iOS keychain, not synced to iCloud,
 and the phone's key for it is in the Secure Enclave: it cannot be copied
 off the phone and is not in backups. The key that opens your notifications is

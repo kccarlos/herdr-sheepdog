@@ -49,12 +49,7 @@ func (s *Supervisor) notify(a announcement, kept []state.Promise, text string) {
 		n.Kind = push.KindApproval
 		n.PendingID = a.pending
 		if p, _, ok := s.questionByID(a.pending); ok {
-			if !p.Unread && !p.Edit.Unseen() && p.Button == "" { // no buttons for what nobody can read, or for several answers
-				n.Options = s.pushOptions(p)
-			}
-			if p.Edit != nil {
-				n.Text, n.Replaces = p.SpokenSummary, s.editNote(p) // what is asked, in the daemon's own words
-			}
+			s.noteQuestion(&n, p)
 		}
 	case a.event == brain.PromiseEventBlocked:
 		n.Kind = push.KindBlocked
@@ -64,6 +59,17 @@ func (s *Supervisor) notify(a announcement, kept []state.Promise, text string) {
 		n.Kind = a.event
 	}
 	s.cfg.Notifier.Notify(n)
+}
+
+// noteQuestion fills in what the notification n about the open question p
+// offers to answer it.
+func (s *Supervisor) noteQuestion(n *push.Notification, p state.PendingAction) {
+	if !p.Unread && !p.Edit.Unseen() && p.Button == "" { // no buttons for what nobody can read, or for several answers
+		n.Options = s.pushOptions(p)
+	}
+	if p.Edit != nil {
+		n.Text, n.Replaces = p.SpokenSummary, s.editNote(p) // what is asked, in the daemon's own words
+	}
 }
 
 // projectQuiet: a is the end of a turn that the agent's project tells the user

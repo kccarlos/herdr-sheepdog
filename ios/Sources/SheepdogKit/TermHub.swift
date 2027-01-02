@@ -109,7 +109,7 @@ public final class TermHub: LinkChannelClient {
     }
 
     @discardableResult
-    public func send(input: [UInt8], ch: Int) -> Bool { socket.send(input: input, ch: ch) }
+    public func send(input: [UInt8], ch: Int, sent: (() -> Void)? = nil) -> Bool { socket.send(input: input, ch: ch, sent: sent) }
 
     public func scroll(ch: Int, _ dir: TermMessage.ScrollDirection, lines: Int) { socket.scroll(ch: ch, dir, lines: lines) }
 

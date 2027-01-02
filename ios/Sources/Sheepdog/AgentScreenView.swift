@@ -91,6 +91,8 @@ struct AgentWindowInputs: Equatable {
     /// The agent as the app lists it now.
     var live: Agent
     var approval: ApprovalFlow.Card?
+    /// Its place among all open questions, and the next of them; nil while it is the only one.
+    var queue: QuestionQueue?
     /// Its question has just been answered here; the agent goes on in a moment.
     var justAnswered = false
     /// The question the voice is on.
@@ -116,6 +118,25 @@ struct AgentWindowInputs: Equatable {
     var holdOffered = false
     /// "Talk to it" in the empty field; nil for none.
     var call: VoiceCallOffer?
+    /// The agent's own computer, by its name.
+    var computerName = ""
+    /// Its computer cannot be used now.
+    var offline: OfflineLine?
+    /// When its list was last live.
+    var listAsOf: Date?
+    /// Nothing came from its computer yet: the agent is as it was last seen.
+    var isKept = false
+    /// The first seconds of an outage.
+    var isReconnecting = false
+    /// Keys, Stop and answers can go out.
+    var isReachable: Bool { offline == nil && !isReconnecting && !isKept }
+    /// Words that are sent wait for the connection, or behind those that wait already.
+    var waits = false
+    /// The messages that wait for it.
+    var outbox = AgentOutbox()
+
+    /// A fresh answer of the computer does not know the agent any more.
+    var isClosed: Bool { outbox.situation.link == .online && !outbox.situation.isHere }
 }
 
 /// The session's side of an agent window: it observes the session and
@@ -148,7 +169,7 @@ private struct AgentWindowView: View {
             // Opening the window is looking at the agent: what it finished
             // is seen, and so is each turn that ends while it stays open.
             .modifier(CallPageReport(pane: agent.paneID, computer: computer, asker: inputs.approval?.isSettled == false ? .agent(agent.paneID) : nil, hosts: (pane?.index ?? 0) == 0))
-            .modifier(SeenWhileVisible(paneID: agent.paneID, visible: coordinator == nil && computer == nil && inputs.live.hasAttention, attention: inputs.live.attention))
+            .modifier(SeenWhileVisible(paneID: agent.paneID, visible: coordinator == nil && computer == nil && inputs.offline == nil && inputs.live.hasAttention, attention: inputs.live.attention))
             .task(id: computer) {
                 if coordinator == nil, let computer {
                     chatElsewhere = await model.chatOffered(on: computer)
@@ -164,9 +185,16 @@ private struct AgentWindowView: View {
     }
 
     private var inputs: AgentWindowInputs {
-        let live = model.agent(for: AgentWindowRoute(paneID: agent.paneID, computer: computer)) ?? agent
+        let live = model.shownAgent(for: AgentWindowRoute(paneID: agent.paneID, computer: computer)) ?? agent
+        let ownerID = computer ?? model.currentComputerID
+        let offline = model.offlineLine(ownerID)
+        let isReconnecting = model.isReconnecting(ownerID)
+        // A start without a connection: what this computer can do is not known yet.
+        let chatOffered = (computer == nil ? model.chatAvailable : chatElsewhere) || (model.offline.isUnheard(ownerID) && !model.offline.isOnline(ownerID))
+        let outbox = coordinator == nil ? model.offline.outboxes.outbox(at: OutboxPlace(computer: ownerID, agent: live), computer: model.computerName(computer)) : AgentOutbox()
+        let canWait = coordinator == nil && chatOffered && !live.isViewOnly && live.firstSeen != nil
         let computerName = computer.flatMap { model.session($0)?.name } ?? model.currentComputerName
-        let computerLine: String? = model.showsComputerLabels
+        let computerLine: String? = isReconnecting ? "\(computerName) · Reconnecting…" : model.showsComputerLabels || offline != nil
             ? [computerName, live.workspaceLabel?.trimmedOrNil].compactMap { $0 }.joined(separator: " · ")
             : nil
         // Any open question of this agent, not only the one the voice is on.
@@ -176,6 +204,7 @@ private struct AgentWindowView: View {
         return AgentWindowInputs(
             live: live,
             approval: card.flatMap { model.isClosed($0) ? nil : $0 },
+            queue: coordinator == nil ? model.questionQueue(at: agent.paneID, on: ownerID) : nil,
             justAnswered: coordinator == nil && model.afterAnswer.lines[.agent(paneID: agent.paneID, computerID: computer ?? model.currentComputerID)] != nil,
             voiceQuestionID: computer == nil ? model.approval?.pending.id : nil,
             computerLine: computerLine,
@@ -191,11 +220,18 @@ private struct AgentWindowView: View {
             coordinator: coordinator?.window,
             showScreen: ScreenEntry.showScreenTarget(agentComputer: computer, currentID: model.currentComputerID, computers: model.settings.computers.computers,
                                                      paneID: agent.paneID, isDemo: model.isDemo, inMainWindow: sceneID != nil),
-            chatOffered: coordinator == nil && (computer == nil ? model.chatAvailable : chatElsewhere),
+            chatOffered: coordinator == nil && chatOffered,
             picks: picks,
             holdOffered: coordinator == nil && (computer == nil ? model.holdAvailable : holdElsewhere),
             // Not yet for a project's lead.
-            call: coordinator == nil ? model.calls.offer(live, computer: computer) : nil
+            call: coordinator == nil && offline == nil ? model.calls.offer(live, computer: computer) : nil,
+            computerName: model.computerName(computer),
+            offline: coordinator == nil ? offline : nil,
+            listAsOf: offline == nil ? nil : model.offline.flock(ownerID)?.asOf,
+            isKept: model.offline.isUnheard(ownerID),
+            isReconnecting: isReconnecting,
+            waits: canWait && (!model.offline.isOnline(ownerID) || !outbox.messages.isEmpty),
+            outbox: outbox
         )
     }
 }
@@ -226,7 +262,6 @@ private struct AgentWindowContent: View, Equatable {
 
     @State private var box: LazyWindow
     private var window: AgentWindowController { box.controller }
-    @Environment(\.editActions) private var editActions
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dismiss) private var dismiss
@@ -249,6 +284,10 @@ private struct AgentWindowContent: View, Equatable {
     @State private var terminalHeight = TerminalHeight()
     /// The window's height above the keyboard (`FloatingQuestions.area`).
     @State private var questionArea: CGFloat = 0
+    @State private var taken: [String: CGFloat] = [:]
+    /// The words that could not be written down. They are still in the field.
+    @State private var notKept: String?
+    @State private var offlineHeight: CGFloat = 0
     @FocusState private var promptFocused: Bool
     /// Opened by the line after an answer: a second tap on that line must press no key here.
     @State private var arrives: Bool
@@ -329,8 +368,41 @@ private struct AgentWindowContent: View, Equatable {
     }
 
     private var content: some View {
+        page
+            .animation(Theme.ease(reduceMotion: reduceMotion), value: inputs.offline)
+            .onChange(of: inputs.offline == nil) { _, back in
+                if back { AccessibilityNotification.Announcement("Connected").post() }
+            }
+            .onChange(of: inputs.outbox, initial: true) { _, outbox in
+                if coordinator == nil { window.chat.outbox = outbox }
+            }
+            // The draft is another one for another agent in the pane.
+            .onChange(of: live.firstSeen) { takeOutbox() }
+            .onAppear { takeOutbox() }
+            .onChange(of: draft.text) { _, text in
+                if let notKept, text.trimmingCharacters(in: .whitespacesAndNewlines) != notKept { self.notKept = nil }
+                // An emptied field leaves the message as it was.
+                if draft.isEditing, text.isEmpty { endEdit() }
+            }
+            .onDisappear {
+                endEdit()
+                // It holds this view, and the view the window with the chat and its terminal.
+                window.chat.outboxAction = nil
+            }
+    }
+
+    private func takeOutbox() { window.chat.outboxAction = { act(on: $1, $0) } }
+
+    private var page: some View {
         VStack(spacing: 0) {
-            if let notice = state.notice, !(state.phase == .ended && !window.hasScreen) {
+            if let offline = inputs.offline, !offline.hidesKept {
+                OfflineBar(line: offline, asOf: showsChat ? window.chat.asOf : inputs.listAsOf,
+                           open: computer == nil ? { model.presentation.present(.connection) } : nil) { act(on: $0) }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { offlineHeight = $0 }
+                    .onDisappear { offlineHeight = 0 }
+                    .transition(reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity))
+            }
+            if inputs.offline == nil, let notice = state.notice, !(inputs.isReconnecting && notice == .reconnecting), !(state.phase == .ended && !window.hasScreen) {
                 let endedCoordinator = state.phase == .ended ? coordinator : nil
                 NoticeBar(
                     notice: notice,
@@ -339,6 +411,7 @@ private struct AgentWindowContent: View, Equatable {
                     fill: noticeFill,
                     action: endedCoordinator != nil && boardIsBeside ? nil : { act(on: notice) }
                 )
+                    .takes("notice", $taken)
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
             terminalOrChat
@@ -347,21 +420,14 @@ private struct AgentWindowContent: View, Equatable {
                         SlashCommandList(draft: draft, typing: promptFocused) { await model.agentCommands(paneID: agent.paneID, computer: computer) }
                     }
                 }
-            RowUndoBar().padding(.horizontal, 12).padding(.top, 8)
+            RowUndoBar().padding(.horizontal, 12).padding(.top, 8).takes("undo", $taken)
             if let approval {
-                let ownerID = computer ?? model.currentComputerID
-                FloatingQuestions(cards: [approval], voiceQuestionID: inputs.voiceQuestionID, area: questionArea, computer: computer) { id, indexes in
-                    model.afterAnswer.answering(model.questionKey(id), at: answerPlace, block: live.lastBlock)
-                    model.answer(question: id, options: indexes, on: ownerID)
-                }
-                    .environment(\.editActions, editActions.map { EditActions(load: $0.load) { _, _ in show(.terminal, remembered: false) } })
-                    .modifier(OwnWordsAt(place: answerPlace, block: live.lastBlock))
-                    .padding(.horizontal, 12)
-                    .padding(.top, 8)
-                    .id(approval.pending.id)
+                AgentPageQuestion(card: approval, inputs: inputs, place: answerPlace, area: questionArea, taken: taken.values.reduce(offlineHeight, +), computer: computer,
+                                  model: model, openTerminal: { show(.terminal, remembered: false) }, willOpen: { pane?.onInteract?() })
             }
             if inputs.justAnswered {
                 NextLine(place: answerPlace, words: window.typing ? "typing" : prompt) { pane?.onInteract?() }
+                    .chatColumn()
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
             }
@@ -369,7 +435,7 @@ private struct AgentWindowContent: View, Equatable {
                 callBar.padding(.horizontal, 12).padding(.vertical, 8)
                 viewOnlyNote
             } else {
-                controls
+                controls.takes("controls", $taken)
             }
         }
         .allowsHitTesting(!arrives)
@@ -379,7 +445,8 @@ private struct AgentWindowContent: View, Equatable {
             try? await Task.sleep(for: .milliseconds(Settling.milliseconds))
             arrives = false
         }
-        // The whole window, which the card's own size cannot change.
+        // The whole window: with this frame a card that is too high cannot change it.
+        .frame(minHeight: 0, maxHeight: .infinity, alignment: .bottom)
         .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded() } action: { questionArea = $0 }
         .background(background.ignoresSafeArea())
         .animation(Theme.ease, value: state.notice)
@@ -443,6 +510,10 @@ private struct AgentWindowContent: View, Equatable {
         .onChange(of: window.state.takesRawInput) { _, live in
             if !live { window.setTyping(false) }
         }
+        // Nothing goes to a computer that cannot be reached.
+        .onChange(of: window.isReachable) { _, reachable in
+            if !reachable { window.setTyping(false) }
+        }
         // The keyboard must not type into a terminal nobody sees.
         .onChange(of: showsChat) { _, chat in
             if chat { window.setTyping(false) }
@@ -464,7 +535,8 @@ private struct AgentWindowContent: View, Equatable {
     private var computerLine: String? { inputs.computerLine }
 
     private var header: some View {
-        AgentWindowHeader(name: name, state: live.shownState, line: live.headerLine(place: computerLine), pullRequest: live.pullRequest)
+        AgentWindowHeader(name: name, state: live.shownState, isOffline: inputs.offline != nil,
+                          line: inputs.isReconnecting ? computerLine : live.headerLine(place: computerLine), pullRequest: live.pullRequest)
             .equatable()
     }
 
@@ -540,18 +612,18 @@ private struct AgentWindowContent: View, Equatable {
             .frame(maxWidth: .infinity, alignment: .leading)
             VStack(spacing: 0) {
                 HStack(spacing: 6) {
-                    Circle().fill(Theme.color(for: live.shownState)).frame(width: 8, height: 8)
+                    if inputs.offline != nil { HollowDot() } else { Circle().fill(Theme.color(for: live.shownState)).frame(width: 8, height: 8) }
                     Text(name)
                         .font(.headline)
                         .foregroundStyle(Theme.ink)
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }
-                AgentCodeLine(line: live.headerLine(place: computerLine ?? live.workspaceLabel), pullRequest: live.pullRequest)
+                AgentCodeLine(line: inputs.isReconnecting ? computerLine : live.headerLine(place: computerLine ?? live.workspaceLabel), pullRequest: live.pullRequest)
             }
             .layoutPriority(1)
             .accessibilityElement(children: .combine)
-            .accessibilityLabel([name, Theme.word(for: live.shownState), live.codeLine].compactMap { $0 }.joined(separator: ", "))
+            .accessibilityLabel([name, inputs.offline == nil ? Theme.word(for: live.shownState) : nil, live.codeLine].compactMap { $0 }.joined(separator: ", "))
             .accessibilityIdentifier("agentScreen.header")
             HStack(spacing: 2) {
                 if let onClose = pane.onClose {
@@ -594,6 +666,10 @@ private struct AgentWindowContent: View, Equatable {
 
     // MARK: - Terminal
 
+    /// The computer turned this phone down: neither its chat nor its terminal is shown.
+    private var turnedDown: OfflineLine? { inputs.offline.flatMap { $0.hidesKept ? $0 : nil } }
+    private var coversTerminal: Bool { showsChat || turnedDown != nil }
+
     /// The terminal, and the chat over it. The terminal stays connected at the size it had: another
     /// height, from the key bar or the keyboard, would resize the pane on the computer.
     private var terminalOrChat: some View {
@@ -601,17 +677,20 @@ private struct AgentWindowContent: View, Equatable {
             .overlay(alignment: .top) {
                 terminal
                     .frame(height: showsChat ? terminalHeight.value : nil)
-                    .opacity(showsChat ? 0 : 1)
-                    .allowsHitTesting(!showsChat)
+                    .opacity(coversTerminal ? 0 : 1)
+                    .allowsHitTesting(!coversTerminal)
             }
             .overlay {
-                if showsChat {
+                if let turnedDown {
+                    TurnedDownPage(line: turnedDown) { act(on: $0) }
+                } else if showsChat {
                     AgentChatView(
-                        chat: window.chat, source: model.agentChatSource(paneID: agent.paneID, computer: computer), agent: name,
-                        isWorking: live.state == .working, needsTerminal: needsTerminal, terminalShows: window.hasScreen,
+                        chat: window.chat, source: model.keptChatSource(live, computer: computer), agent: name,
+                        isWorking: live.state == .working, workingSince: live.stateSince, needsTerminal: needsTerminal, terminalShows: window.hasScreen,
                         openTerminal: { show(.terminal, remembered: false) }, noChat: { choice.noChat() }, viewOnly: live.isViewOnly,
                         files: model.browserServices(scope: .agent(paneID: agent.paneID), changesPane: nil, computer: computer),
-                        folderName: live.cwd.map(FilePath.name(of:)) ?? name, plan: model.agentPlanSource(live, computer: computer), quote: { quote($0) }
+                        folderName: live.cwd.map(FilePath.name(of:)) ?? name, plan: inputs.offline == nil ? model.agentPlanSource(live, computer: computer) : nil,
+                        offline: inputs.offline, computer: inputs.computerName, offlineHeight: offlineHeight, quote: { quote($0) }
                     )
                 }
             }
@@ -636,12 +715,12 @@ private struct AgentWindowContent: View, Equatable {
     }
 
     private static func needsTerminal(_ inputs: AgentWindowInputs) -> Bool {
-        !inputs.justAnswered && !inputs.live.isViewOnly && inputs.live.shownState == .blocked && inputs.approval == nil && inputs.live.lastBlock?.answered != true
+        !inputs.justAnswered && inputs.offline == nil && !inputs.isKept && !inputs.live.isViewOnly && inputs.live.shownState == .blocked && inputs.approval == nil && inputs.live.lastBlock?.answered != true
     }
 
     private var terminal: some View {
         ZStack(alignment: .bottomTrailing) {
-            TerminalHost(surface: window.surface, covered: showsChat)
+            TerminalHost(surface: window.surface, covered: coversTerminal)
                 .padding(.horizontal, 6)
                 .padding(.top, 4)
                 .opacity(state.showsSkeleton ? 0 : 1)
@@ -718,11 +797,11 @@ private struct AgentWindowContent: View, Equatable {
     private var controls: some View {
         VStack(alignment: .leading, spacing: 8) {
             if !showsChat {
-                KeyBar(window: window, onMore: { showsMoreKeys = true })
+                KeyBar(window: window, agent: live, question: approval.flatMap { $0.isSettled ? nil : $0.pending.id }, onMore: { showsMoreKeys = true })
                     .dynamicTypeSize(...(coordinator == nil ? DynamicTypeSize.accessibility5 : .xxxLarge))
             }
             if coordinator == nil, let held = live.heldMessage {
-                HeldMessageCard(held: held, busy: window.sending) { act(on: held, $0) }
+                HeldMessageCard(held: held, busy: window.sending, isOffline: inputs.offline != nil) { act(on: held, $0) }
             }
             callBar
             if window.typing {
@@ -731,20 +810,31 @@ private struct AgentWindowContent: View, Equatable {
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("agentScreen.typingHint")
             } else {
-                if inputs.holdOffered, live.state == .working {
+                if let fieldNote {
+                    Text(fieldNote.text)
+                        .font(.footnote)
+                        .foregroundStyle(fieldNote.failed ? Color(.systemRed) : Theme.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 8)
+                        .accessibilityIdentifier("agentScreen.fieldNote")
+                }
+                if inputs.holdOffered, live.state == .working, !inputs.waits {
                     SendWhenDoneButton(draft: draft, busy: window.sending || attaching, action: hold)
                 }
                 TerminalComposer(
                     text: Bindable(draft).text,
-                    placeholder: state.phase == .observing ? "Take over to type" : (coordinator?.promptPlaceholder ?? "Ask \(name)…"),
-                    enabled: window.canOperate,
+                    placeholder: inputs.isClosed ? "This agent closed" : state.phase == .observing ? "Take over to type" : (coordinator?.promptPlaceholder ?? "Ask \(name)…"),
+                    enabled: canWrite,
                     sending: window.sending,
-                    canStop: coordinator == nil && live.state == .working,
+                    // Over the terminal the key bar has Stop, where it has one for this agent.
+                    canStop: coordinator == nil && live.state == .working && inputs.isReachable && window.canOperate
+                        && (showsChat || !AgentKeys.front(kind: live.kind, state: live.state).contains(.front(.stop))),
                     focused: $promptFocused,
                     onSend: sendPrompt,
                     onStop: { window.stop(actions: inputs.actionsAvailable) },
                     fieldAccessibilityLabel: coordinator?.promptAccessibilityLabel,
                     waitsForFile: attaching,
+                    sendOff: sendOff,
                     talk: inputs.call.map { offer in
                         TalkToIt(can: offer.can, name: name) { model.calls.talk(to: live, computer: computer, from: sceneID) }
                     },
@@ -757,7 +847,7 @@ private struct AgentWindowContent: View, Equatable {
                             }, onAttached: { reply in
                                 prompt = Attachments.inserting(reply.path, into: prompt)
                             }, onBusy: { attaching = $0 })
-                            .disabled(!window.canOperate)
+                            .disabled(!window.canOperate || inputs.offline != nil || inputs.isClosed)
                             .padding(.bottom, 2)
                         }
                     }
@@ -784,15 +874,97 @@ private struct AgentWindowContent: View, Equatable {
         .padding(.bottom, 6)
         .background(Color(.systemBackground).opacity(0.001))
         .overlay(alignment: .top) { Divider() }
+        .onChange(of: notKept) { if notKept != nil { AccessibilityNotification.Announcement(Self.notKeptWords).post() } }
         .onChange(of: window.inputError) { if let error = window.inputError { AccessibilityNotification.Announcement(error).post() } }
     }
 
-    private var canSendPrompt: Bool { window.canOperate && !attaching && AgentScreenModel.canSend(prompt) }
+    /// The field is on: also without a connection, where words wait.
+    private var canWrite: Bool {
+        if inputs.isClosed || inputs.offline?.hidesKept == true { return false }
+        return inputs.waits || window.canOperate
+    }
+
+    /// Why the words in the field do not go.
+    private var sendOff: Bool {
+        guard inputs.waits else { return false }
+        return needsConnection != nil || (inputs.outbox.isFull && !draft.isEditing)
+    }
+
+    /// A command or a picture cannot wait.
+    private var needsConnection: OutboxNeeds? { inputs.waits && inputs.outbox.situation.link != .online ? OutboxNeeds(prompt) : nil }
+
+    private static let notKeptWords = "Could not keep this message. It is still in the field."
+
+    private var fieldNote: (text: String, failed: Bool)? {
+        if notKept != nil { return (Self.notKeptWords, true) }
+        guard inputs.waits else { return nil }
+        if let needsConnection { return (needsConnection.text, false) }
+        if inputs.outbox.isFull, !draft.isEditing { return ("\(AgentOutbox.limit) messages wait already. Send is off until one has gone.", false) }
+        return nil
+    }
 
     private func sendPrompt() {
-        guard canSendPrompt else { return }
-        tell(prompt.trimmingCharacters(in: .whitespacesAndNewlines))
+        guard canWrite, !sendOff, !attaching, AgentScreenModel.canSend(prompt) else { return }
+        let words = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        if OutboxNeeds(words) == nil, draft.isEditing || inputs.waits { wait(words) } else { tell(words) }
     }
+
+    /// The words wait for the connection, or behind those that wait already. What the phone cannot write
+    /// down stays in the field.
+    private func wait(_ words: String) {
+        let place = OutboxPlace(computer: computer ?? model.currentComputerID, agent: live)
+        let outboxes = model.offline.outboxes
+        pane?.onInteract?()
+        do {
+            if draft.isEditing {
+                try outboxes.finishEdit(words, at: place)
+                draft.endEdit()
+            } else {
+                try outboxes.add(words, to: place)
+                draft.clear(sent: words)
+            }
+            notKept = nil
+            Haptics.tap()
+            // The chat is where it waits.
+            if !showsChat { show(.chat, remembered: false) }
+        } catch AgentOutboxes.Refusal.full, AgentOutboxes.Refusal.needs {
+            // Said over the field.
+        } catch {
+            notKept = words
+            Haptics.answerFailed()
+        }
+    }
+
+    /// The message that was in the field is again as it was.
+    private func endEdit() {
+        guard draft.isEditing else { return }
+        draft.endEdit()
+        model.offline.outboxes.cancelEdit(at: OutboxPlace(computer: computer ?? model.currentComputerID, agent: live))
+    }
+
+    /// A button under a waiting message.
+    private func act(on id: String, _ button: OutboxRow.Button) {
+        let outboxes = model.offline.outboxes
+        switch button {
+        case .send, .sendAgain, .tryAgain:
+            outboxes.send(id)
+            Haptics.tap()
+        case .terminal:
+            show(.terminal, remembered: false)
+        case .edit:
+            guard let words = outboxes.edit(id) else { return }
+            window.setTyping(false)
+            draft.beginEdit(words)
+            promptFocused = true
+        case .copy:
+            UIPasteboard.general.string = window.chat.outbox.waiting.first { $0.id == id }?.text
+            Haptics.tap()
+        case .delete:
+            if outboxes.delete(id) { Haptics.tap() } else { Haptics.answerFailed() }
+        }
+    }
+
+    private func act(on action: LinkPresentation.Action) { model.perform(action, on: computer ?? model.currentComputerID) }
 
     /// Words the user types to the agent: from the field, or a pick in the ⋯ menu.
     private func tell(_ text: String) {
@@ -855,196 +1027,6 @@ private struct AgentWindowContent: View, Equatable {
     }
 }
 
-// MARK: - Pieces
-
-/// The iPhone window's title: the name, the state chip and, under them, where
-/// the code stands and, with several computers, the computer line. From values only, so it stays still
-/// while the session or the terminal changes anything else.
-private struct AgentWindowHeader: View, Equatable {
-    let name: String
-    let state: Agent.State
-    let line: String?
-    let pullRequest: Agent.PullRequest?
-
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Text(name)
-                    .font(.headline)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                StateChip(state: state)
-            }
-            AgentCodeLine(line: line, pullRequest: pullRequest)
-        }
-        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("agentScreen.header")
-    }
-}
-
-/// The line under an open agent's name, and its pull request, which opens in
-/// the browser. Where both do not fit, the line is cut.
-private struct AgentCodeLine: View {
-    let line: String?
-    let pullRequest: Agent.PullRequest?
-
-    var body: some View {
-        HStack(spacing: 6) {
-            if let line {
-                Text(line)
-                    .foregroundStyle(Theme.muted)
-                    .accessibilityIdentifier("computerLabel.window")
-            }
-            if let pullRequest, let link = pullRequest.link {
-                Link(destination: link) {
-                    Text(pullRequest.line)
-                        .foregroundStyle(Theme.primaryText)
-                        // A finger needs more than the height of the words.
-                        .padding(.vertical, 12)
-                        .contentShape(Rectangle())
-                }
-                .padding(.vertical, -12)
-                .layoutPriority(1)
-                .accessibilityIdentifier("agentScreen.pullRequest")
-            }
-        }
-        .font(.caption)
-        .lineLimit(1)
-    }
-}
-
-/// The state dot and word.
-private struct StateChip: View {
-    let state: Agent.State
-
-    var body: some View {
-        HStack(spacing: 4) {
-            Circle().fill(Theme.color(for: state)).frame(width: 7, height: 7)
-            Text(Theme.word(for: state))
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(Theme.textColor(for: state))
-        }
-        .padding(.horizontal, 7)
-        .padding(.vertical, 3)
-        .background(Theme.color(for: state).opacity(0.14), in: Capsule())
-        .accessibilityIdentifier("agentScreen.state")
-    }
-}
-
-/// The one slim line under the header.
-struct NoticeBar: View {
-    let notice: AgentWindowState.Notice
-    let text: String
-    var actionTitle: String? = nil
-    let fill: Color
-    let action: (() -> Void)?
-
-    private var symbol: String {
-        switch notice {
-        case .otherDevice: return "eye"
-        case .gone, .notTracked: return "xmark.circle"
-        case .herdrDown: return "exclamationmark.triangle"
-        case .snapshotOnly: return "camera.viewfinder"
-        case .tooMany: return "square.stack.3d.up"
-        case .reconnecting: return "arrow.triangle.2.circlepath"
-        case .shellOff: return "lock"
-        case .shellFolder: return "folder.badge.questionmark"
-        case .shellClosed: return "xmark.circle"
-        }
-    }
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            label
-            Spacer(minLength: 4)
-            button
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(fill)
-        .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("agentScreen.notice")
-    }
-
-    private var label: some View {
-        Label(text, systemImage: symbol)
-            .font(.footnote)
-            .foregroundStyle(notice == .herdrDown ? Theme.blockedText : .primary)
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("agentScreen.notice.text")
-    }
-
-    @ViewBuilder private var button: some View {
-        if let action, let title = actionTitle ?? notice.action {
-            Button(title, action: action)
-                .font(.footnote.weight(.semibold))
-                .fixedSize()
-                .foregroundStyle(Theme.primaryText)
-                .accessibilityIdentifier("agentScreen.notice.action")
-        }
-    }
-}
-
-/// "Connecting…": a few placeholder rows where the terminal will be.
-struct TerminalSkeleton: View {
-    let name: String
-    let reduceMotion: Bool
-    var message: String?
-    @State private var dim = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ForEach(Array([0.7, 0.45, 0.85, 0.3, 0.6].enumerated()), id: \.offset) { _, width in
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .fill(Color(.tertiarySystemFill))
-                    .frame(height: 10)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .scaleEffect(x: width, y: 1, anchor: .leading)
-            }
-            Text(message ?? "Connecting to \(name)…")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .padding(.top, 6)
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .opacity(dim ? 0.5 : 1)
-        .onAppear {
-            guard !reduceMotion, !debugNoAnimations else { return }
-            withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { dim = true }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(message ?? "Connecting to \(name)")
-        .accessibilityIdentifier("agentScreen.connecting")
-    }
-}
-
-/// The renderer's view in SwiftUI. Its accessibility value (the visible
-/// text) is set by the window's controller, at most twice a second, not
-/// through SwiftUI.
-struct TerminalHost: UIViewRepresentable {
-    let surface: SwiftTermSurface
-    /// Hidden from VoiceOver. Not by `.accessibilityHidden`: even with false it stretched the terminal's
-    /// accessibility frame under the iPad's sidebar.
-    var covered = false
-
-    func makeUIView(context: Context) -> UIView {
-        let view = surface.view
-        view.accessibilityIdentifier = "agentScreen.terminal"
-        return view
-    }
-
-    func updateUIView(_ view: UIView, context: Context) { view.accessibilityElementsHidden = covered }
-
-    static func dismantleUIView(_ view: UIView, coordinator: ()) {
-        view.removeFromSuperview()
-    }
-}
-
 extension Color {
     init(_ rgb: TerminalRGB) {
         self.init(red: Double(rgb.r) / 255, green: Double(rgb.g) / 255, blue: Double(rgb.b) / 255)
@@ -1058,26 +1040,6 @@ extension Color {
 @Observable
 private final class TerminalHeight {
     var value: CGFloat?
-}
-
-/// Builds an `AgentWindowController` on first use and keeps it in the
-/// view's `@State`. `@StateObject` took an autoclosure and ran it once;
-/// a `@State` initial value is built on every `init` of the view, and a
-/// controller owns a terminal surface, so only this small box is.
-@MainActor
-final class LazyWindow {
-    private var make: (() -> AgentWindowController)?
-    private var built: AgentWindowController?
-
-    init(_ make: @escaping () -> AgentWindowController) { self.make = make }
-
-    var controller: AgentWindowController {
-        if let built { return built }
-        let controller = make!()
-        built = controller
-        make = nil
-        return controller
-    }
 }
 
 /// Runs one window: holds the surface and the `AgentWindowState`, opens and
@@ -1099,7 +1061,10 @@ final class AgentWindowController {
     /// The agent's chat, made when it is first shown.
     @ObservationIgnored private(set) lazy var chat = AgentChatController()
     private(set) var state: AgentWindowState {
-        didSet { surface.pasteEnabled = state.takesRawInput }
+        didSet {
+            surface.pasteEnabled = state.takesRawInput
+            if oldValue.takesRawInput, !state.takesRawInput { keys.end() }
+        }
     }
     /// The `screen` snapshot path's model. Not published: it changes with
     /// every frame; the views read `snapshotUsable` instead.
@@ -1124,8 +1089,10 @@ final class AgentWindowController {
     var lastReply: String?
     /// The web address tapped in the terminal, while the window asks about it.
     var tappedLink: URL?
-    /// The key bar's one-shot Ctrl and Alt.
+    /// The key bar's Ctrl and Alt.
     var modifiers = KeyModifiers()
+    /// Whether a key counts now.
+    @ObservationIgnored let keys = KeyPad()
     /// Typing mode: the system keyboard types into the pane.
     var typing = false
 
@@ -1161,6 +1128,7 @@ final class AgentWindowController {
         surface.onReply = { [weak self] bytes in self?.replied(bytes) }
         surface.onFontSizeChange = { [weak self] size in self?.fontChanged(size) }
         surface.onContentChange = { [weak self] in self?.contentChanged() }
+        keys.window = self
     }
 
     // MARK: Lifecycle
@@ -1187,6 +1155,7 @@ final class AgentWindowController {
     }
 
     func detach() {
+        keys.end()
         onEnded = nil
         run(mutate { $0.disappeared() })
         // So that the window attaches again when the page pushed over it goes away; a shell would start anew.
@@ -1196,6 +1165,7 @@ final class AgentWindowController {
     }
 
     func enteredBackground() {
+        keys.end()
         if model != nil { run(mutate { $0.enteredBackground() }) }  // detached: closed already, and stays so
         hub?.disconnectIfIdle()
     }
@@ -1221,10 +1191,11 @@ final class AgentWindowController {
 
     /// A key-bar key: raw bytes on a live channel, else the daemon's
     /// allow-listed keys.
-    func send(key: AgentKey) {
+    func send(key: AgentKey, pressed: Int? = nil) {
         onActivity?()
+        guard keys.lets(key.bytes, pressed: pressed) else { return }
         if state.takesRawInput {
-            sendRaw(key.bytes)
+            sendRaw(key.bytes, pressed: pressed)
             Haptics.tap()
             return
         }
@@ -1259,11 +1230,12 @@ final class AgentWindowController {
         }
     }
 
-    func sendRaw(_ bytes: [UInt8]) {
+    /// The one way into the live terminal for what the user types. `sent`: the computer has it.
+    func sendRaw(_ bytes: [UInt8], pressed: Int? = nil, sent: (() -> Void)? = nil) {
         onActivity?()
-        guard state.takesRawInput, let channel, let hub else { return }
+        guard state.takesRawInput, let channel, let hub, keys.lets(bytes, pressed: pressed) else { return }
         run(mutate { $0.willSendInput() })
-        hub.send(input: bytes, ch: channel)
+        hub.send(input: bytes, ch: channel, sent: sent)
     }
 
     /// The terminal answered the program. Nobody typed: the view stays where it is.
@@ -1332,7 +1304,7 @@ final class AgentWindowController {
     private func tapped(col: Int, row: Int) {
         onActivity?()
         // A line from the history is not on the program's screen.
-        guard state.takesRawInput, !state.readsBack, let channel else { return }
+        guard state.takesRawInput, !state.readsBack, let channel, keys.lets([]) else { return }
         hub?.click(ch: channel, col: col, row: row)
     }
 
@@ -1361,6 +1333,7 @@ final class AgentWindowController {
         screenText = text
         surface.view.accessibilityValue = text
         if hasScreen == text.isEmpty { hasScreen = !text.isEmpty }
+        keys.screenChanged(surface.readsBack ? [] : surface.accessibilityLines)
     }
 
 
@@ -1414,7 +1387,11 @@ final class AgentWindowController {
     private func handle(_ event: TermSocket.Event) {
         switch event {
         case let .state(socketState):
-            if socketState == .reconnecting { run(mutate { $0.connectionLost() }) }
+            if socketState == .reconnecting {
+                // The line may stand again by itself: a key that is held or on does not wait for it.
+                keys.end()
+                run(mutate { $0.connectionLost() })
+            }
         case let .opened(_, opened):
             if isShell { shellPane = opened.paneID }
             // herdr-core sends the program's own output: what an earlier

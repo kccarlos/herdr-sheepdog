@@ -1,0 +1,38 @@
+
+● word0 word1 word2
+
+∷ Interrupted · What should Claude do instead?
+
+❯ runsleep
+
+  Ran 1 shell command
+
+● All done. Hello from the local stand-in.
+
+✻ Worked for 4s · done 6:01 PM
+
+❯ maketasks
+
+  No result recorded for 1 call
+  ⎿  $ sleep 45 && echo finished
+  ⎿  Interrupted · What should Claude do instead?
+▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔▔
+  Rewind
+
+  Restore the code and/or conversation to the point before…
+
+    sayhello
+    No code changes
+
+    slowwords
+    No code changes
+
+    runsleep
+    No code changes
+
+    maketasks
+    No code changes
+
+  ❯ (current)
+
+  ↑/↓ to navigate · enter to continue · esc to cancel

@@ -74,7 +74,7 @@ struct IPadRootView: View {
                                     ShellWindowView(route: route)
                                 }
                                 .navigationDestination(for: AgentWindowRoute.self) { route in
-                                    if let agent = model.agent(for: route) {
+                                    if let agent = model.shownAgent(for: route) {
                                         AgentScreenView(agent: agent, computer: route.computer).id(route)
                                     } else {
                                         AgentGoneView()
@@ -140,23 +140,35 @@ struct IPadSidebar: View {
     @Environment(SceneUI.self) private var ui
     private let scenes = SceneCoordinator.shared
     @Environment(\.sceneID) private var sceneID
+    @State private var hold = ListHold()
+    @AccessibilityFocusState private var voiceOver: String?
 
     private var menus: SessionMenus { SessionMenus(model: model, ui: ui, scenes: scenes, sceneID: sceneID) }
 
     /// Every computer in the store's order, the current one in its place
     /// (several computers only; with one there is no computer level).
-    private var sections: SidebarSections {
+    private var liveSections: SidebarSections {
         SidebarSections(snapshots: model.computerSnapshots, currentID: model.currentComputerID,
                         currentName: model.currentComputerName, currentAgents: model.flock.all,
                         currentFactoryHeads: model.fleet.current?.factoryHeads ?? [],
                         currentQuestions: model.agentsModel.questions)
     }
 
+    private var live: ListShown {
+        var shown = model.listShown(model.computerSnapshots)
+        shown.sidebar = liveSections
+        return shown
+    }
+    /// The list as it is drawn: while a finger is on it, as it stood then.
+    private var drawn: ListShown { hold.drawn ?? live }
+    private var sections: SidebarSections { drawn.sidebar ?? liveSections }
+
     private var paneState: FlockPaneState {
         model.flockPaneState(hasAgents: !model.agentsModel.factoryList.isEmpty)
     }
 
     var body: some View {
+        let _ = hold.take(live)
         VStack(spacing: 0) {
             header
             ScrollView {
@@ -170,6 +182,12 @@ struct IPadSidebar: View {
                 .padding(.vertical, 4)
             }
             .scrollBounceBehavior(.basedOnSize)
+            .standsStill(hold, moves: model.rowMoves, drawn: drawn, cards: { [:] })
+            .onChange(of: model.currentComputerID) { hold.end() }
+            .onChange(of: live.turnedDown) { if !live.turnedDown.isEmpty { hold.end() } }
+            .onChange(of: voiceOver) { _, row in
+                if row != nil { hold.focusMoved(drawn, cards: { [:] }) }
+            }
             // Outside the scroll view (hold to talk); it rides above the
             // terminal's keyboard and the list scrolls above it.
             if IPadCapsulePlace.sidebarDocks(rootTakesCapsule: IPadDetailView.rootTakesCapsule(ui.detail, model: model),
@@ -265,7 +283,7 @@ struct IPadSidebar: View {
 
     @ViewBuilder
     private var agentRows: some View {
-        let projects = model.projectsList
+        let projects = drawn.projects
         if projects.isOffered {
             ProjectsSidebarSection(projects: projects, selected: selectedProject) { select(.project($0)) }
         }
@@ -273,13 +291,19 @@ struct IPadSidebar: View {
         ForEach(sections.computers) { computer in
             let remote = computer.id != model.currentComputerID
             if model.showsComputerHeader {
-                ComputerHeaderRow(id: computer.id, style: .sidebar)
+                ComputerHeaderRow(id: computer.id, style: .sidebar).keepsHeight("computer.\(computer.id)")
             }
-            if sections.computers.count == 1, !computer.hasContent {
+            let kept = drawn.kept[computer.id]
+            if kept == nil, sections.computers.count == 1, !computer.hasContent {
                 emptyRow
                     .padding(.top, model.showsComputerHeader ? 8 : 16)
             }
-            if model.isComputerExpanded(computer.id) {
+            if let kept, model.isComputerExpanded(computer.id) {
+                ForEach(SidebarSections.Computer.computer(id: computer.id, name: computer.name, agents: kept.agents).spaces) { space in
+                    spaceHeading(space, linked: false)
+                    ForEach(space.agents) { keptRow($0, on: remote ? computer.id : nil) }
+                }
+            } else if model.isComputerExpanded(computer.id) {
                 if let detail = computer.factorySectionDetail {
                     HStack(spacing: 4) {
                         Text("Factory projects")
@@ -302,11 +326,12 @@ struct IPadSidebar: View {
                 ForEach(computer.spaces) { space in
                     spaceHeading(space, linked: !remote && model.agentActionsAvailable)
                     ForEach(space.agents) { agent in
+                        let row = hold.row(agent, on: remote ? computer.id : nil)
                         if remote {
-                            agentRow(agent, remote: true).contextMenu { moveItems(agent, computer: computer.id) }
+                            agentRow(row, on: computer.id).contextMenu { if !row.isClosed { moveItems(row.agent, computer: computer.id) } }
                         } else {
-                            agentRow(agent)
-                                .contextMenu { moveItems(agent, computer: nil) }
+                            agentRow(row)
+                                .contextMenu { if !row.isClosed { moveItems(row.agent, computer: nil) } }
                                 // Drag it beside the current pane, or out of the
                                 // app for a window of its own.
                                 .draggable(AgentWindowRoute(paneID: agent.paneID)) {
@@ -321,7 +346,7 @@ struct IPadSidebar: View {
                 }
             }
         }
-        MovedFoot(plain: true)
+        MovedFoot(moved: drawn.moved, plain: true)
         if paneState != .loading, paneState != .reconnecting {
             AddComputerRow(identifier: "sidebar.addComputer").padding(.horizontal, 10).padding(.top, 12)
         }
@@ -412,12 +437,17 @@ struct IPadSidebar: View {
         .accessibilityIdentifier("sidebar.factory.\(item.id)")
     }
 
-    private func agentRow(_ agent: Agent, remote: Bool = false) -> some View {
+    /// `computer` is another computer's id.
+    private func agentRow(_ row: StillRow, on computer: String? = nil) -> some View {
+        let agent = row.agent, remote = computer != nil, key = RowMoves.key(agent.paneID, computer)
         let selected = !remote && ui.detail.panes.contains(agent.paneID)
-        let blocked = agent.shownState == .blocked
-        let onCall = model.calls.isOnCall(with: agent.paneID, computer: remote ? "" : nil)
-        let step = agent.shownPlan.map { ", step \($0.count)" } ?? ""
+        let blocked = !row.isClosed && agent.shownState == .blocked
+        let onCall = !row.isClosed && model.calls.isOnCall(with: agent.paneID, computer: remote ? "" : nil)
+        let step = row.isClosed ? "" : agent.shownPlan.map { ", step \($0.count)" } ?? ""
+        let state = row.isClosed ? StillRow.closed : blocked ? "waiting on you" : Theme.word(for: agent.shownState)
         return Button {
+            // Another agent has its pane by now: that one was not tapped.
+            guard !row.isReplaced else { return }
             withAnimation(Theme.ease) {
                 if remote {
                     // Another computer's agent: All agents shows it, with Talk to.
@@ -433,15 +463,18 @@ struct IPadSidebar: View {
                 if onCall {
                     AgentSquare(name: agent.displayName, size: 22)
                 } else {
-                    Circle().fill(Theme.color(for: agent.shownState)).frame(width: 8, height: 8)
+                    Circle().fill(row.isClosed ? Color.clear : Theme.color(for: agent.shownState)).frame(width: 8, height: 8)
+                        .overlay { if row.isClosed { Circle().strokeBorder(Theme.muted, lineWidth: 1.5) } }
                         .padding(.horizontal, 7)
                 }
                 Text(agent.alias)
                     .font(.body.weight(selected || onCall ? .semibold : .regular))
-                    .foregroundStyle(Theme.ink)
+                    .foregroundStyle(row.isClosed ? Theme.muted : Theme.ink)
                     .lineLimit(2)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if onCall {
+                if row.isClosed {
+                    Text(StillRow.closed).font(.caption).foregroundStyle(Theme.muted)
+                } else if onCall {
                     Text(VoiceCallWords.onACall.lowercased())
                         .font(.caption)
                         .foregroundStyle(Theme.muted)
@@ -454,7 +487,7 @@ struct IPadSidebar: View {
                         .foregroundStyle(Theme.blockedText)
                 } else {
                     if let plan = agent.shownPlan { Text(plan.count).font(.caption).foregroundStyle(Theme.muted) }
-                    TimelineView(.periodic(from: .now, by: 30)) { context in
+                    TimelineView(.minutes(since: agent.stateSince)) { context in
                         Text(agent.timeInState(at: DemoClock.shifted(context.date)) ?? Theme.word(for: agent.shownState))
                             .font(.caption)
                             .foregroundStyle(Theme.muted)
@@ -464,6 +497,7 @@ struct IPadSidebar: View {
             }
             .padding(.horizontal, 10)
             .frame(minHeight: 44)
+            .keepsHeight("agent.\(key)")
             .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(onCall ? Theme.Call.ground : selected ? Theme.line : .clear))
             .contentShape(.hoverEffect, RoundedRectangle(cornerRadius: 10, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -472,9 +506,48 @@ struct IPadSidebar: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(agent.alias), \(onCall ? "on a call, " : "")\(blocked ? "waiting on you" : Theme.word(for: agent.shownState))\(step)")
+        .accessibilityLabel("\(agent.alias), \(onCall ? "on a call, " : "")\(state)\(step)")
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier(remote ? "computerLabel.sidebarAgent.\(agent.alias)" : "sidebar.agent.\(agent.alias)")
+        .accessibilityFocused($voiceOver, equals: key)
+    }
+
+    /// An agent as it was last seen (`KeptFlock`): to look at.
+    private func keptRow(_ agent: Agent, on computer: String?) -> some View {
+        let remote = computer != nil, key = RowMoves.key(agent.paneID, computer)
+        let selected = !remote && ui.detail.panes.contains(agent.paneID)
+        let word = agent.shownState == .blocked ? "waiting" : Theme.word(for: agent.shownState).lowercased()
+        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        return Button {
+            guard !hold.row(agent, on: computer).isReplaced else { return }
+            withAnimation(Theme.ease) {
+                if remote { ui.detail = .allAgents } else { ui.show(agent.paneID) }
+                ui.detailPath = NavigationPath()
+                if portrait { ui.columns = .detailOnly }
+            }
+        } label: {
+            HStack(spacing: 10) {
+                HollowDot().padding(.horizontal, 7)
+                Text(agent.alias)
+                    .font(.body.weight(selected ? .semibold : .regular))
+                    .lineLimit(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(word).font(.caption)
+            }
+            .foregroundStyle(Theme.muted)
+            .padding(.horizontal, 10)
+            .frame(minHeight: 44)
+            .keepsHeight("agent.\(key)")
+            .background(shape.fill(selected ? Theme.line : .clear))
+            .contentShape(shape)
+            .hoverEffect(.highlight)
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Offline. \(agent.alias), was \(word).")
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityIdentifier("sidebar.kept.\(agent.alias)")
+        .accessibilityFocused($voiceOver, equals: key)
     }
 
     private func emptyMessage(_ text: String) -> some View {

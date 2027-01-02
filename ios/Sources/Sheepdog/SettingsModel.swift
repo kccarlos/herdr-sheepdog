@@ -133,7 +133,7 @@ final class SettingsModel {
                 #endif
                 self.providerError = error.message
             } catch {
-                self.providerError = error.localizedDescription
+                self.providerError = error.plainWords
             }
             guard self.generation == gen else { return }
             await session.refreshState(quiet: true)
@@ -168,7 +168,7 @@ final class SettingsModel {
                 #endif
                 self.providerError = error.message
             } catch {
-                self.providerError = error.localizedDescription
+                self.providerError = error.plainWords
             }
             guard self.generation == gen else { return }
             await session.refreshState(quiet: true)
@@ -216,7 +216,7 @@ final class SettingsModel {
             brainError = error.message
         } catch {
             orchestratorOff = nil
-            brainError = error.localizedDescription
+            brainError = error.plainWords
         }
     }
 
@@ -241,7 +241,7 @@ final class SettingsModel {
             } catch let error as DaemonError {
                 self.brainError = error.message
             } catch {
-                self.brainError = error.localizedDescription
+                self.brainError = error.plainWords
             }
             guard self.generation == gen else { return }
             await session.refreshState(quiet: true)
@@ -265,7 +265,7 @@ final class SettingsModel {
             daemonSettings = nil
             settingsError = error.message
         } catch {
-            settingsError = error.localizedDescription
+            settingsError = error.plainWords
         }
     }
 
@@ -285,7 +285,7 @@ final class SettingsModel {
             } catch let error as DaemonError {
                 self.settingsError = error.message
             } catch {
-                self.settingsError = error.localizedDescription
+                self.settingsError = error.plainWords
             }
         }
     }
@@ -315,7 +315,7 @@ final class SettingsModel {
                 // Back to what the daemon has, then say why it refused.
                 await self.loadDaemonSettings()
                 guard self.generation == gen else { return }
-                self.settingsError = (error as? DaemonError)?.message ?? error.localizedDescription
+                self.settingsError = (error as? DaemonError)?.message ?? error.plainWords
             }
         }
     }
@@ -333,7 +333,7 @@ final class SettingsModel {
         } catch where Self.isSuperseded(error) || generation != gen {
             return nil
         } catch {
-            return (error as? DaemonError)?.message ?? error.localizedDescription
+            return (error as? DaemonError)?.message ?? error.plainWords
         }
     }
 
@@ -357,7 +357,7 @@ final class SettingsModel {
             } catch {
                 await self.loadDaemonSettings()
                 guard self.generation == gen else { return }
-                self.settingsError = (error as? DaemonError)?.message ?? error.localizedDescription
+                self.settingsError = (error as? DaemonError)?.message ?? error.plainWords
             }
         }
     }

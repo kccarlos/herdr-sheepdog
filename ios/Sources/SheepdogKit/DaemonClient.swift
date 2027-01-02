@@ -193,7 +193,7 @@ public enum DaemonError: Error, Equatable, Sendable {
         case let .http(status, endpoint):
             return "\(endpoint) answered \(status). Check the daemon's log."
         case let .malformed(what):
-            return "The daemon sent something the app could not read (\(what))."
+            return what.isEmpty ? "The daemon sent something the app could not read." : "The daemon sent something the app could not read (\(what))."
         case .pendingGone:
             return ApprovalFlow.goneMessage
         case .editChanged:
@@ -222,6 +222,27 @@ public enum DaemonError: Error, Equatable, Sendable {
             return nil
         }
     }
+}
+
+/// So that `localizedDescription` has the words above too.
+extension DaemonError: LocalizedError {
+    public var errorDescription: String? { message }
+
+    /// Any error of a request: the one it is, or an answer nobody could read.
+    public init(_ error: any Error) { self = error as? DaemonError ?? .malformed(error.ownWords ?? "") }
+}
+
+extension Error {
+    /// What an error says itself. Nil where it has no words: then the system makes up
+    /// "(SheepdogKit.DaemonError error 0.)", which nobody should read.
+    var ownWords: String? {
+        if let own = self as? any LocalizedError { return own.errorDescription?.trimmed.nonEmpty }
+        let words = localizedDescription
+        return words.contains((self as NSError).domain) ? nil : words.trimmed.nonEmpty
+    }
+
+    /// What a person reads of an error.
+    public var plainWords: String { ownWords ?? "Something went wrong." }
 }
 
 /// The daemon's HTTP surface: `/api/hello`, `/api/state`, and the `/events`

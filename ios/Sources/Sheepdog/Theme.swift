@@ -89,6 +89,9 @@ enum Theme {
     /// The app's one easing, cubic-bezier(.2, .8, .2, 1) over 200 ms.
     static let ease = Animation.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.2)
 
+    /// The same curve for the rows of a list that all move at once.
+    static let rows = Animation.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.25)
+
     /// The easing, or a plain fade-length animation under Reduce Motion
     /// (callers swap movement for opacity there).
     static func ease(reduceMotion: Bool) -> Animation {
@@ -159,5 +162,12 @@ enum Theme {
         case .connecting, .reconnecting: return "arrow.triangle.2.circlepath"
         case .disconnected: return "waveform"
         }
+    }
+}
+
+extension View {
+    /// A list or form on the app's paper, not the system's grey. Its rows take `listRowBackground(Theme.card)`.
+    func onPaper() -> some View {
+        scrollContentBackground(.hidden).background(Theme.surface.ignoresSafeArea())
     }
 }

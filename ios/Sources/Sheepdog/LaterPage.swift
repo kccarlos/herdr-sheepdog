@@ -12,13 +12,17 @@ enum MovedPage: String, Equatable {
 /// The foot of the list: "Later (2)" with the next time and "Put away (5)", each only when
 /// there is one.
 struct MovedFoot: View {
+    /// As its list shows them, which can be held still.
+    let moved: [MovedPage: [MovedAgent]]
     /// The iPad's sidebar has no cards.
     var plain = false
     @EnvironmentObject private var model: SessionViewModel
     @Environment(\.sceneID) private var sceneID
+    /// The two icons are not equally wide; the words begin at one place.
+    @ScaledMetric(relativeTo: .subheadline) private var icon: CGFloat = 20
 
     var body: some View {
-        let later = model.movedAgents(.later), away = model.movedAgents(.putAway)
+        let later = moved[.later] ?? [], away = moved[.putAway] ?? []
         if !later.isEmpty || !away.isEmpty {
             VStack(spacing: 0) {
                 if !later.isEmpty {
@@ -27,7 +31,7 @@ struct MovedFoot: View {
                         row(.later, later.count, LaterWords.next(later.compactMap(\.agent.attention?.later), now: context.date))
                     }
                 }
-                if !later.isEmpty, !away.isEmpty, !plain { Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 44) }
+                if !later.isEmpty, !away.isEmpty, !plain { Rectangle().fill(Theme.line).frame(height: 1).padding(.leading, 24 + icon) }
                 if !away.isEmpty { row(.putAway, away.count, nil) }
             }
             .background {
@@ -46,7 +50,7 @@ struct MovedFoot: View {
             model.presentation.present(.movedAgents(page))
         } label: {
             HStack(spacing: 10) {
-                Image(systemName: page.symbol).font(.subheadline).frame(minWidth: 18)
+                Image(systemName: page.symbol).font(.subheadline).frame(width: icon)
                 Text("\(page.title) (\(count))").font(.subheadline)
                 Spacer(minLength: 8)
                 if let next { Text(next).font(.footnote).multilineTextAlignment(.trailing) }
@@ -80,7 +84,9 @@ struct MovedAgentsSheet: View {
                 } footer: {
                     if !moved.isEmpty { Text(page == .later ? LaterWords.laterFoot : LaterWords.putAwayFoot) }
                 }
+                .listRowBackground(Theme.card)
             }
+            .onPaper()
             .overlay {
                 if moved.isEmpty {
                     ContentUnavailableView(page == .later ? "No question is put off" : "No agent is put away", systemImage: page.symbol)

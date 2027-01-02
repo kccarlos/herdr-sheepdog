@@ -8,6 +8,8 @@ import SwiftUI
 /// itself floats above the capsule.
 struct AgentStrip: View {
     let agents: [Agent]
+    /// Their computer cannot be reached: nobody can answer them now.
+    var isOffline = false
     /// The open question, if any: a blocked agent's chip names what it needs.
     let pending: PendingAction?
     /// How many computers are paired, and the computer a chip's agent runs
@@ -31,6 +33,7 @@ struct AgentStrip: View {
                         NavigationLink(value: AgentWindowRoute(paneID: agent.paneID)) {
                             AgentChip(
                                 agent: agent,
+                                isOffline: isOffline,
                                 subtitle: agent.chipSubtitle(pending: pending),
                                 computer: AgentStripLabel.computer(
                                     state: agent.shownState,
@@ -68,16 +71,18 @@ struct AgentStrip: View {
 /// sizes the chip grows taller with its text.
 struct AgentChip: View {
     let agent: Agent
+    var isOffline = false
     let subtitle: String?
     /// Another computer's name (several computers only).
     var computer: String?
 
-    private var isBlocked: Bool { agent.shownState == .blocked }
+    private var isBlocked: Bool { agent.shownState == .blocked && !isOffline }
 
     var body: some View {
         HStack(spacing: 6) {
             Circle()
-                .fill(Theme.color(for: agent.shownState))
+                .fill(isOffline ? .clear : Theme.color(for: agent.shownState))
+                .overlay { if isOffline { Circle().strokeBorder(Theme.muted, lineWidth: 1.5) } }
                 .frame(width: 7, height: 7)
                 .doneFlash(agent.shownState)
                 .animation(Theme.ease, value: agent.shownState)

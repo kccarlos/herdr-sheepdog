@@ -59,6 +59,30 @@ final class QuestionPresentationTests: XCTestCase {
         XCTAssertEqual(current, .compact)
     }
 
+    /// Regression: a change stands behind "Answer" though its card fits, or fits with fewer lines;
+    /// and a card at the largest text though Yes and No fit under its question.
+    func testAnAgentsPageKeepsTheAnswersInView() {
+        func page(_ height: Double, least: Double? = nil, room: Double = 620, edit: Bool = true, large: Bool = false, pinned: Double = 0) -> P.Input {
+            .init(cardHeights: [height], area: 726, largestText: large, showsEdit: edit, leastHeights: least.map { [$0] }, room: room, pinnedHeight: pinned)
+        }
+        let cases: [(name: String, input: P.Input, current: P?, want: P, give: Double)] = [
+            ("a change that fits", page(560), nil, .inline, 0),
+            ("one that fits with fewer lines", page(590.8, least: 415), nil, .inline, 10),
+            ("the same when the keyboard has gone", page(590.8, least: 415), .compact, .inline, 10),
+            ("its answers alone are too high", page(700, least: 600), nil, .compact, 119.2),
+            ("the key bar takes more than the share leaves", page(560, least: 415, room: 500), nil, .inline, 60),
+            ("no change: half the page as before", page(450, edit: false), nil, .compact, 50.7),
+            ("the largest text, and it fits", page(300, edit: false, large: true, pinned: 250), nil, .inline, 0),
+            ("the largest text", page(960, edit: false, large: true, pinned: 456), nil, .pinned, 560.7),
+            ("the largest text, no room for question, Yes and No", page(960, room: 400, edit: false, large: true, pinned: 456), nil, .compact, 560.7),
+            ("the largest text, no plain Yes and No", page(960, edit: false, large: true), nil, .compact, 560.7),
+        ]
+        for c in cases {
+            XCTAssertEqual(P.decide(c.input, current: c.current), c.want, c.name)
+            XCTAssertEqual(c.input.give, c.give, accuracy: 0.01, c.name)
+        }
+    }
+
     func testNaturalHeightAddsTheGaps() {
         XCTAssertEqual(P.Input(cardHeights: [100, 100, 100], spacing: 8, area: 720).natural, 316)
         XCTAssertEqual(P.budget(area: 1000), 550)

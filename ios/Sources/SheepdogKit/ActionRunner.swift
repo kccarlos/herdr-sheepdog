@@ -30,11 +30,15 @@ public final class ActionRunner {
         /// Send an `Idempotency-Key`, and retry once with the same key on a
         /// daemon that honours it.
         public var keyed: Bool
+        /// False: one request, whatever becomes of it. The daemon forgets its keys when it restarts, so
+        /// a repeat could do the action twice.
+        public var repeats: Bool
 
-        public init(timeout: TimeInterval, idempotent: Bool = false, keyed: Bool = false) {
+        public init(timeout: TimeInterval, idempotent: Bool = false, keyed: Bool = false, repeats: Bool = true) {
             self.timeout = timeout
             self.idempotent = idempotent
             self.keyed = keyed
+            self.repeats = repeats
         }
 
         /// `POST /api/pending/answer`.
@@ -46,6 +50,8 @@ public final class ActionRunner {
         public static let newAgent = Kind(timeout: 60, keyed: true)
         /// `POST /api/agents/{pane}/input`.
         public static let input = Kind(timeout: 5, keyed: true)
+        /// The same route for a message that waited (`AgentOutboxes`): one try.
+        public static let waited = Kind(timeout: 5, keyed: true, repeats: false)
         /// A Spaces action (new space, run, open a worktree, rename…).
         public static let space = Kind(timeout: 30, keyed: true)
         /// An agent action (rename, stop, close).
@@ -62,6 +68,8 @@ public final class ActionRunner {
         public static func typedLine(_ computer: String) -> String { "utter:\(computer)" }
         public static func newAgent(_ computer: String, _ sheet: String) -> String { "spawn:\(computer):\(sheet)" }
         public static func input(_ computer: String, _ pane: String) -> String { "input:\(computer):\(pane)" }
+        /// Two messages to one agent are two runs, so the message's id is in it.
+        public static func waited(_ computer: String, _ pane: String, _ message: String) -> String { "waited:\(computer):\(pane):\(message)" }
         public static func space(_ computer: String, _ what: String) -> String { "space:\(computer):\(what)" }
         public static func agent(_ computer: String, _ pane: String, _ what: String) -> String { "agent:\(computer):\(pane):\(what)" }
     }
@@ -138,6 +146,7 @@ public final class ActionRunner {
     /// One retry, with the same key: an idempotent action, or a keyed one
     /// on a daemon that keeps the first reply.
     private func canRetry(_ kind: Kind) -> Bool {
+        guard kind.repeats else { return false }
         if kind.idempotent { return true }
         return kind.keyed && model?.hello?.idempotencyKeys == true
     }

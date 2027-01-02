@@ -1,0 +1,548 @@
+{
+ "about": "The keys a bar begins with (web/voice/keys.js, ios/Sources/SheepdogKit/AgentKeys.swift). The tests of both read this file. A key without \"proved\", the version of the agent it was tried in, is not shown; esc is today's key and needs none.",
+ "keys": {
+  "stop": {
+   "word": "Stop",
+   "name": "esc",
+   "bytes": [
+    27
+   ],
+   "spoken": "Stop, escape"
+  },
+  "background": {
+   "word": "Background",
+   "name": "⌃B",
+   "bytes": [
+    2
+   ],
+   "spoken": "Background, Control B"
+  },
+  "tasks": {
+   "word": "Tasks",
+   "name": "⌃T",
+   "bytes": [
+    20
+   ],
+   "spoken": "Tasks, Control T"
+  },
+  "details": {
+   "word": "Details",
+   "name": "⌃O",
+   "bytes": [
+    15
+   ],
+   "spoken": "Details, Control O"
+  },
+  "rewind": {
+   "word": "Rewind",
+   "name": "esc esc",
+   "bytes": [
+    27,
+    27
+   ],
+   "spoken": "Rewind, escape twice"
+  }
+ },
+ "table": [
+  {
+   "agent": "claude",
+   "state": "works",
+   "front": [
+    {
+     "key": "stop",
+     "proved": "2.1.358",
+     "proof": [
+      "testdata/herdr/claude-keys/stop-before.screen.txt",
+      "testdata/herdr/claude-keys/stop-after.screen.txt"
+     ]
+    },
+    {
+     "key": "background",
+     "proved": "2.1.358",
+     "proof": [
+      "testdata/herdr/claude-keys/background-before.screen.txt",
+      "testdata/herdr/claude-keys/background-after.screen.txt"
+     ]
+    },
+    {
+     "key": "tasks",
+     "proved": "2.1.358",
+     "proof": [
+      "testdata/herdr/claude-keys/tasks-before.screen.txt",
+      "testdata/herdr/claude-keys/tasks-after.screen.txt"
+     ]
+    }
+   ]
+  },
+  {
+   "agent": "claude",
+   "state": "waits",
+   "front": [
+    {
+     "key": "details",
+     "proved": "2.1.358",
+     "proof": [
+      "testdata/herdr/claude-keys/details-before.screen.txt",
+      "testdata/herdr/claude-keys/details-after.screen.txt"
+     ]
+    },
+    {
+     "key": "esc"
+    },
+    {
+     "key": "rewind",
+     "proved": "2.1.358",
+     "proof": [
+      "testdata/herdr/claude-keys/rewind-before.screen.txt",
+      "testdata/herdr/claude-keys/rewind-after.screen.txt"
+     ]
+    }
+   ]
+  },
+  {
+   "agent": "codex",
+   "state": "works",
+   "front": [
+    {
+     "key": "stop",
+     "proved": "0.154.0",
+     "proof": [
+      "testdata/herdr/codex-after-approval.screen.txt"
+     ]
+    }
+   ]
+  },
+  {
+   "agent": "agy",
+   "state": "works",
+   "front": [
+    {
+     "key": "details",
+     "proved": null,
+     "proof": []
+    }
+   ]
+  },
+  {
+   "agent": "agy",
+   "state": "waits",
+   "front": [
+    {
+     "key": "details",
+     "proved": "1.6.4",
+     "proof": [
+      "testdata/herdr/agy-1.6.4-idle.screen.txt"
+     ]
+    }
+   ]
+  }
+ ],
+ "fronts": [
+  {
+   "kind": "claude",
+   "state": "working",
+   "front": [
+    "stop",
+    "background",
+    "tasks"
+   ]
+  },
+  {
+   "kind": "claude",
+   "state": "idle",
+   "front": [
+    "details",
+    "esc",
+    "rewind"
+   ]
+  },
+  {
+   "kind": "claude",
+   "state": "done",
+   "front": [
+    "details",
+    "esc",
+    "rewind"
+   ]
+  },
+  {
+   "kind": "claude",
+   "state": "working",
+   "asks": true,
+   "front": []
+  },
+  {
+   "kind": "claude",
+   "state": "blocked",
+   "front": []
+  },
+  {
+   "kind": "claude",
+   "state": "unknown",
+   "front": []
+  },
+  {
+   "kind": "codex",
+   "state": "working",
+   "front": [
+    "stop"
+   ]
+  },
+  {
+   "kind": "codex",
+   "state": "idle",
+   "front": []
+  },
+  {
+   "kind": "agy",
+   "state": "working",
+   "front": []
+  },
+  {
+   "kind": "agy",
+   "state": "done",
+   "front": [
+    "details"
+   ]
+  },
+  {
+   "kind": "agy",
+   "state": "done",
+   "asks": true,
+   "front": []
+  },
+  {
+   "kind": "grok",
+   "state": "working",
+   "front": []
+  },
+  {
+   "kind": null,
+   "state": "working",
+   "front": []
+  }
+ ],
+ "bars": [
+  {
+   "what": "Claude Code works",
+   "front": [
+    "stop",
+    "background",
+    "tasks"
+   ],
+   "bar": [
+    "stop",
+    "background",
+    "tasks",
+    "tab",
+    "up",
+    "down",
+    "enter"
+   ]
+  },
+  {
+   "what": "Claude Code waits",
+   "front": [
+    "details",
+    "esc",
+    "rewind"
+   ],
+   "bar": [
+    "details",
+    "esc",
+    "rewind",
+    "tab",
+    "up",
+    "down",
+    "enter"
+   ]
+  },
+  {
+   "what": "Codex works",
+   "front": [
+    "stop"
+   ],
+   "bar": [
+    "stop",
+    "tab",
+    "up",
+    "down",
+    "enter"
+   ]
+  },
+  {
+   "what": "Antigravity",
+   "front": [
+    "details"
+   ],
+   "bar": [
+    "details",
+    "esc",
+    "tab",
+    "up",
+    "down",
+    "enter"
+   ]
+  },
+  {
+   "what": "a question",
+   "front": [],
+   "bar": [
+    "esc",
+    "tab",
+    "up",
+    "down",
+    "enter"
+   ]
+  },
+  {
+   "what": "typing",
+   "front": [
+    "stop",
+    "background",
+    "tasks"
+   ],
+   "typing": true,
+   "bar": [
+    "esc",
+    "tab",
+    "up",
+    "down",
+    "ctrl",
+    "enter"
+   ]
+  },
+  {
+   "what": "a shell",
+   "front": [],
+   "shell": true,
+   "bar": [
+    "esc",
+    "tab",
+    "up",
+    "down",
+    "ctrl+c",
+    "enter"
+   ]
+  }
+ ],
+ "large": [
+  {
+   "what": "Claude Code works",
+   "front": [
+    "stop",
+    "background",
+    "tasks"
+   ],
+   "words": [
+    "stop",
+    "background",
+    "tasks"
+   ],
+   "keys": [
+    "tab",
+    "up",
+    "down",
+    "enter"
+   ]
+  },
+  {
+   "what": "Claude Code waits",
+   "front": [
+    "details",
+    "esc",
+    "rewind"
+   ],
+   "words": [
+    "details",
+    "esc",
+    "rewind"
+   ],
+   "keys": [
+    "tab",
+    "up",
+    "down",
+    "enter"
+   ]
+  },
+  {
+   "what": "Antigravity",
+   "front": [
+    "details"
+   ],
+   "words": [
+    "details",
+    "esc"
+   ],
+   "keys": [
+    "tab",
+    "up",
+    "down",
+    "enter"
+   ]
+  },
+  {
+   "what": "a question",
+   "front": [],
+   "words": [
+    "esc",
+    "enter"
+   ],
+   "keys": [
+    "tab",
+    "up",
+    "down"
+   ]
+  },
+  {
+   "what": "typing",
+   "front": [
+    "stop",
+    "background",
+    "tasks"
+   ],
+   "typing": true,
+   "words": [
+    "stop",
+    "background",
+    "tasks"
+   ],
+   "keys": [
+    "tab",
+    "up",
+    "down",
+    "ctrl"
+   ]
+  },
+  {
+   "what": "typing at a question",
+   "front": [],
+   "typing": true,
+   "words": [
+    "esc",
+    "ctrl"
+   ],
+   "keys": [
+    "tab",
+    "up",
+    "down"
+   ]
+  },
+  {
+   "what": "a shell",
+   "front": [],
+   "shell": true,
+   "words": [
+    "esc",
+    "enter"
+   ],
+   "keys": [
+    "tab",
+    "up",
+    "down",
+    "ctrl+c"
+   ]
+  }
+ ],
+ "lines": [
+  {
+   "what": "after Stop",
+   "screen": [
+    "∷ Interrupted · What should Claude do instead?",
+    "",
+    "────────────────────────────────────────────────────────────────────────────────────────────────────",
+    "❯ ",
+    "────────────────────────────────────────────────────────────────────────────────────────────────────",
+    "  ⏸ manual mode on · ? for shortcuts"
+   ],
+   "empty": true
+  },
+  {
+   "what": "tasks above it",
+   "screen": [
+    "  ◻ Fix the webhook",
+    "",
+    "────────────────────────────────────────────────────────────────────────────────────────────────────",
+    "❯ ",
+    "────────────────────────────────────────────────────────────────────────────────────────────────────",
+    "  ⏸ manual mode on · 1 shell · ctrl+t to hide tasks · ↓ to manage"
+   ],
+   "empty": true
+  },
+  {
+   "what": "words in it",
+   "screen": [
+    "  ◻ Fix the webhook",
+    "",
+    "────────────────────────────────────────────────────────────────────────────────────────────────────",
+    "❯ my draft words",
+    "────────────────────────────────────────────────────────────────────────────────────────────────────",
+    "  ⏸ manual mode on · 1 shell"
+   ],
+   "empty": false
+  },
+  {
+   "what": "the detailed transcript",
+   "screen": [
+    "● word0 word1 word2",
+    "",
+    "∷ Interrupted · What should Claude do instead?",
+    "",
+    "────────────────────────────────────────────────────────────────────────────────────────────────────",
+    "  Showing detailed transcript · ctrl+o to toggle · ? for shortcuts                          verbose"
+   ],
+   "empty": null
+  },
+  {
+   "what": "the page Rewind",
+   "screen": [
+    "    slowwords",
+    "    No code changes",
+    "",
+    "    runsleep",
+    "    No code changes",
+    "",
+    "    maketasks",
+    "    No code changes",
+    "",
+    "  ❯ (current)",
+    "",
+    "  ↑/↓ to navigate · enter to continue · esc to cancel"
+   ],
+   "empty": null
+  },
+  {
+   "what": "two lines of words, the first is empty",
+   "screen": [
+    "────────────────────────────────────────",
+    "❯ ",
+    "  more words",
+    "────────────────────────────────────────"
+   ],
+   "empty": null
+  },
+  {
+   "what": "an earlier message, no line",
+   "screen": [
+    "❯ sayhello",
+    "",
+    "● All done."
+   ],
+   "empty": null
+  },
+  {
+   "what": "nothing",
+   "screen": [],
+   "empty": null
+  },
+  {
+   "what": "another agent",
+   "screen": [
+    "────────────────────────────────────────",
+    ">",
+    "────────────────────────────────────────"
+   ],
+   "empty": null
+  }
+ ]
+}

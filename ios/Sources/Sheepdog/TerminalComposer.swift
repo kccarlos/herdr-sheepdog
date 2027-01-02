@@ -24,6 +24,8 @@ struct TerminalComposer<Leading: View>: View {
     var onVoice: (() -> Void)? = nil
     /// A file is on its way: without its path the message would go without it.
     var waitsForFile = false
+    /// The words in the field cannot be sent now; the field stays on.
+    var sendOff = false
     /// In the blank field: words take its place.
     var talk: TalkToIt? = nil
     @ViewBuilder var leading: () -> Leading
@@ -32,7 +34,7 @@ struct TerminalComposer<Leading: View>: View {
     private var draft: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var showsStop: Bool { draft.isEmpty && canStop && enabled }
     private var showsTalk: Bool { talk != nil && draft.isEmpty && !sending }
-    private var canSend: Bool { enabled && !waitsForFile && AgentScreenModel.canSend(text) }
+    private var canSend: Bool { enabled && !sendOff && !waitsForFile && AgentScreenModel.canSend(text) }
     private var wrapsPrompt: Bool { fieldAccessibilityLabel != nil && dynamicTypeSize.isAccessibilitySize }
     private var prompt: Text? {
         guard fieldAccessibilityLabel != nil else { return nil }
@@ -175,18 +177,20 @@ extension TerminalComposer where Leading == EmptyView {
 extension AgentWindowController {
     /// A key from the bar or the more-keys sheet, with the latched
     /// modifiers: raw bytes on a live channel, else the daemon's
-    /// allow-listed key (the snapshot window), else nothing.
-    func send(termKey key: TermKey) {
+    /// allow-listed key (the snapshot window), else nothing. `pressed`: when
+    /// it came down, for a question that came meanwhile.
+    func send(termKey key: TermKey, pressed: Int? = nil) {
         if state.takesRawInput {
+            guard keys.lets(key.bytes, pressed: pressed) else { return }
             var mods = modifiers
             let bytes = mods.apply(to: key.bytes)
             modifiers = mods
-            sendRaw(bytes)
+            sendRaw(bytes, pressed: pressed)
             Haptics.tap()
             return
         }
         modifiers = KeyModifiers()
-        if let allowed = key.allowListed { send(key: allowed) }
+        if let allowed = key.allowListed { send(key: allowed, pressed: pressed) }
     }
 
     /// Whether `key` can be sent now (the snapshot window has only the
@@ -198,6 +202,7 @@ extension AgentWindowController {
     /// Text typed on the system keyboard in typing mode (IME and
     /// dictation commit through SwiftTerm), with the latched modifiers.
     func typed(_ bytes: [UInt8]) {
+        guard keys.letsTyped(bytes) else { return }
         guard !modifiers.isEmpty else { sendRaw(bytes); return }
         var mods = modifiers
         let out = mods.apply(to: bytes)
@@ -207,11 +212,11 @@ extension AgentWindowController {
 
     /// Typing mode: the system keyboard types straight into the pane.
     func setTyping(_ on: Bool) {
-        let on = on && state.takesRawInput
+        let on = on && state.takesRawInput && isReachable
+        if !on { keys.end() }
         guard on != typing else { return }
         typing = on
         surface.setTyping(on)
-        if !on { modifiers = KeyModifiers() }
     }
 
     /// Text into the pane as typed (a snippet in typing mode), no Enter.
@@ -222,7 +227,7 @@ extension AgentWindowController {
     /// Stop: the daemon's checked interrupt when it has agent actions,
     /// else Ctrl-C.
     func stop(actions: Bool) {
-        guard let model else { return }
+        guard let model, isReachable else { return }
         guard actions else {
             send(termKey: .ctrl("c"))
             return

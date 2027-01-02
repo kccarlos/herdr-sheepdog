@@ -3,16 +3,15 @@ package factory
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"fmt"
 	"maps"
-	"math"
 	"os"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/kccarlos/herdr-sheepdog/internal/cli"
 	"github.com/kccarlos/herdr-sheepdog/internal/factory/flow"
 	"github.com/kccarlos/herdr-sheepdog/internal/factory/world"
 )
@@ -39,75 +38,20 @@ type cachedPool struct {
 	reading poolReading
 }
 
-type codexBarWindow struct {
-	UsedPercent   *float64 `json:"usedPercent"`
-	WindowMinutes int      `json:"windowMinutes"`
-	ResetsAt      string   `json:"resetsAt"`
-}
-
-func antigravityFamily(s string) string {
-	if low := strings.ToLower(s); strings.Contains(low, "gemini") {
-		return "gemini"
-	} else if strings.Contains(low, "3p") || strings.Contains(low, "claude") || strings.Contains(low, "gpt") {
-		return "3p"
-	}
-	return ""
-}
-
-// parsePool decodes `codexbar usage --provider <p> --json` output into quota
-// windows; antigravity windows are scoped by model family (gemini vs 3p).
+// parsePool turns CodexBar's output into quota windows; antigravity windows are
+// scoped by model family (gemini vs 3p), and one of neither does not count.
 func parsePool(provider string, out CommandOutput) poolReading {
 	if out.Err != nil || out.TimedOut || out.Exit != 0 {
 		return poolReading{}
 	}
-	var entries []struct {
-		Provider         string            `json:"provider"`
-		RateWindowLabels map[string]string `json:"rateWindowLabels"`
-		Usage            *struct {
-			Primary, Secondary *codexBarWindow
-			ExtraRateWindows   []struct {
-				ID, Title string
-				Window    *codexBarWindow
-			}
+	q, _ := cli.ParseCodexBar(provider, out.Stdout)
+	var wins []poolWindow
+	for _, w := range q.Windows {
+		if w.Family != "" || !strings.EqualFold(provider, "antigravity") {
+			wins = append(wins, poolWindow{Minutes: w.Minutes, Left: w.Left, Reset: w.Reset, Family: w.Family})
 		}
 	}
-	if json.Unmarshal([]byte(out.Stdout), &entries) != nil {
-		return poolReading{}
-	}
-	for _, ent := range entries {
-		if !strings.EqualFold(ent.Provider, provider) || ent.Usage == nil {
-			continue
-		}
-		var wins []poolWindow
-		add := func(raw *codexBarWindow, fam string) bool {
-			if raw == nil || raw.UsedPercent == nil || math.IsNaN(*raw.UsedPercent) || math.IsInf(*raw.UsedPercent, 0) {
-				return false
-			}
-			reset, _ := time.Parse(time.RFC3339Nano, raw.ResetsAt)
-			wins = append(wins, poolWindow{Minutes: raw.WindowMinutes, Left: max(0, min(100, int(math.Round(100-*raw.UsedPercent)))), Reset: reset, Family: fam})
-			return true
-		}
-		if strings.EqualFold(provider, "antigravity") {
-			seen := map[string]bool{}
-			for _, ew := range ent.Usage.ExtraRateWindows {
-				if fam := cmp.Or(antigravityFamily(ew.ID), antigravityFamily(ew.Title)); fam != "" && add(ew.Window, fam) {
-					seen[fam] = true
-				}
-			}
-			for k, raw := range map[string]*codexBarWindow{"primary": ent.Usage.Primary, "secondary": ent.Usage.Secondary} {
-				if fam := antigravityFamily(ent.RateWindowLabels[k]); fam != "" && !seen[fam] {
-					add(raw, fam)
-				}
-			}
-		} else {
-			add(ent.Usage.Primary, "")
-			add(ent.Usage.Secondary, "")
-		}
-		if len(wins) > 0 {
-			return poolReading{Known: true, Windows: wins}
-		}
-	}
-	return poolReading{}
+	return poolReading{Known: len(wins) > 0, Windows: wins}
 }
 
 func poolFamily(c flow.Candidate) string {

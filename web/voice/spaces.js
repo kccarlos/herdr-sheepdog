@@ -4,11 +4,11 @@
 
 import { esc } from '../static/markdown.js';
 import { newIdempotencyKey } from './approvals.js';
-import { clock } from './model.js';
 import { avatar, h2, put } from './screens.js';
+import { SETTLE_MS } from './ui.js';
+import { usageLine } from './usage.js';
 
 const $ = (id) => document.getElementById(id);
-const SETTLE_MS = 700; // a second tap this soon is not a yes
 const WAIT_MS = 100_000; // the computer gives an agent 60 s to start, and all of it 90 s
 const TYPED = '/'; // the Model option for a name of your own; no model name is only a slash
 const remembered = (kind) => 'newAgent.model.' + kind;
@@ -35,22 +35,6 @@ export function closeText(s, removed = false) {
 /** The computer's own words, without the name of the error before them. */
 const plain = (error) => { const t = error.replace(/^(bad request|not permitted|an agent is busy there): /, ''); return t[0].toUpperCase() + t.slice(1); };
 const busyIn = (s) => s.agents.filter((a) => /^(working|blocked)$/.test(a.state)).map((a) => a.name);
-
-const WINDOWS = { 300: '5 hours', 10080: 'Week' }; // by their minutes
-/** " · as of 3 hours ago" for numbers of an hour ago or more, else "". */
-function asOf(at, now) {
-  const hours = Math.floor((now - Date.parse(at)) / 3_600_000), days = Math.floor(hours / 24);
-  const ago = (n, unit) => ' · as of ' + n + ' ' + unit + (n === 1 ? '' : 's') + ' ago';
-  return days > 0 ? ago(days, 'day') : hours > 0 ? ago(hours, 'hour') : '';
-}
-/** "5 hours: 62% left, resets 3:45 PM · Week: 81% left, resets Mon": what the computer says is left of a subscription. A limit of one model shows only when that model is picked. */
-export function usageLine(got, model, now) {
-  const line = (got?.windows || []).filter((w) => WINDOWS[w.minutes] && Date.parse(w.resets_at) > now && (!w.model || model.toLowerCase().includes(w.model.toLowerCase()))).map((w) => {
-    const at = Date.parse(w.resets_at);
-    return WINDOWS[w.minutes] + (w.model ? ', ' + w.model : '') + ': ' + w.left + '% left, resets ' + (at - now < 86_400_000 ? clock(at) : new Date(at).toLocaleDateString([], { weekday: 'short' }));
-  }).join(' · ');
-  return line && line + asOf(got.windows[0].as_of, now);
-}
 
 const noAccess = (list = []) => {
   const denied = list.filter((b) => b.reason !== 'slow').map((b) => b.path);

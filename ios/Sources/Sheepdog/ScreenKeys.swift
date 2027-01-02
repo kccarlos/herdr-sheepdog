@@ -1,5 +1,6 @@
 import RemoteDesktopCore
 import RemoteDesktopInteraction
+import SheepdogKit
 import SwiftUI
 
 /// The Mac keys of a screen session: modifiers latch through `ModifierLatch`
@@ -216,24 +217,30 @@ struct ScreenKeyCap: View {
     }
 }
 
-/// A modifier key: orange while latched; a locked one also gets a bar under
+/// A modifier key: ink while latched; a locked one also gets a line under
 /// its glyph, so the two states differ without colour.
 struct ScreenModifierCap: View {
     let sender: ScreenKeySender, modifier: ModifierLatch.Modifier
     var body: some View {
         let state = sender.keys.state(of: modifier)
-        KeyCap(label: modifier.symbol, accessibility: sender.keys.accessibilityLabel(for: modifier), enabled: sender.isConnected, latched: state != .off) {
+        KeyCap(label: modifier.symbol, accessibility: sender.keys.accessibilityLabel(for: modifier), enabled: sender.isConnected, latch: state.keyLatch) {
             sender.tap(modifier)
             Haptics.tap()
         }
         .frame(minWidth: 36)
-        .overlay(alignment: .bottom) {
-            if state == .locked {
-                Capsule().fill(Color.white).frame(width: 14, height: 3).padding(.bottom, 4).accessibilityHidden(true)
-            }
-        }
+        .accessibilityValue("") // the label says it
         .accessibilityHint("Tap for the next key, tap again to lock")
         .accessibilityIdentifier("screen.key.\(ScreenKeys.name(of: modifier))")
+    }
+}
+
+private extension ModifierLatch.State {
+    var keyLatch: KeyLatch {
+        switch self {
+        case .off: .off
+        case .oneShot: .once
+        case .locked: .locked
+        }
     }
 }
 

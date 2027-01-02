@@ -38,7 +38,7 @@ func TestCodexUsageIsReadFromTheNewestRecord(t *testing.T) {
 	}
 	check := func(what string, want ...UsageWindow) {
 		t.Helper()
-		if got := r.Usage(t.Context(), Codex); !reflect.DeepEqual(got, want) {
+		if got, _ := r.Usage(t.Context(), Codex); !reflect.DeepEqual(got, want) {
 			t.Errorf("%s: %+v, want %+v", what, got, want)
 		}
 	}

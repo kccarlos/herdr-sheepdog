@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/kccarlos/herdr-sheepdog/internal/config"
 	"github.com/kccarlos/herdr-sheepdog/internal/herdr"
@@ -123,11 +124,14 @@ func (s *Server) handleAgentMisread(w http.ResponseWriter, r *http.Request) {
 }
 
 // agentInputRequest is the body of POST /api/agents/{pane_id}/input:
-// exactly one of Text (with Submit, default true) or Keys.
+// exactly one of Text (with Submit, default true) or Keys. FirstSeen, with
+// Text, is the agent the words are for.
 type agentInputRequest struct {
 	Text   *string  `json:"text"`
 	Submit *bool    `json:"submit"`
 	Keys   []string `json:"keys"`
+
+	FirstSeen time.Time `json:"first_seen"`
 }
 
 // handleAgentInput is the user operating a tracked agent's window: a
@@ -164,7 +168,11 @@ func (s *Server) handleAgentInput(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.log.Log(logSource, "web.agent_input", pane, map[string]any{"kind": "prompt", "len": len(strings.TrimSpace(*req.Text))})
-		res, err = s.deps.Supervisor.WindowPrompt(ctx, pane, *req.Text)
+		if req.FirstSeen.IsZero() {
+			res, err = s.deps.Supervisor.WindowPrompt(ctx, pane, *req.Text)
+		} else {
+			res, err = s.deps.Supervisor.WindowPromptTo(ctx, pane, *req.Text, req.FirstSeen)
+		}
 	default:
 		s.log.Log(logSource, "web.agent_input", pane, map[string]any{"kind": "keys", "keys": req.Keys})
 		res, err = s.deps.Supervisor.WindowKeys(ctx, pane, req.Keys)
@@ -190,7 +198,7 @@ func windowStatus(err error) int {
 		return http.StatusNotFound
 	case errors.Is(err, supervisor.ErrWindowInput), errors.Is(err, supervisor.ErrNoSuchOption):
 		return http.StatusBadRequest
-	case errors.Is(err, herdr.ErrAgentBlocked), errors.Is(err, supervisor.ErrPendingGone), errors.Is(err, supervisor.ErrTerminalTyping), errors.Is(err, supervisor.ErrMenuOnScreen), errors.Is(err, supervisor.ErrNoInputLine):
+	case errors.Is(err, herdr.ErrAgentBlocked), errors.Is(err, supervisor.ErrPendingGone), errors.Is(err, supervisor.ErrTerminalTyping), errors.Is(err, supervisor.ErrMenuOnScreen), errors.Is(err, supervisor.ErrNoInputLine), errors.Is(err, supervisor.ErrOtherAgent):
 		return http.StatusConflict
 	case errors.Is(err, supervisor.ErrNotSent):
 		return http.StatusBadGateway

@@ -53,7 +53,10 @@ struct AgentChatRowView: View {
         case let .notice(item):
             notice(item)
         case .working:
-            AgentChatWorking()
+            AgentChatWorking(since: chat.workingSince)
+        case let .waiting(row):
+            OutboxBubble(row: row, chat: chat)
+                .padding(.top, 18)
         case let .project(part):
             if let actions = chat.projectActions {
                 ProjectRowView(row: part, actions: actions) { chat.toggle(row.id) }
@@ -311,22 +314,30 @@ private struct AgentChatToolDetails: View {
 
 /// The agent is at it: a quiet row that stays the last one.
 private struct AgentChatWorking: View {
+    let since: Date?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        // Turns with the time on the agent's card.
+        TimelineView(.minutes(since: since)) { context in
+            line(Agent.workingWords(since: since, now: DemoClock.shifted(context.date)))
+        }
+    }
+
+    private func line(_ words: String) -> some View {
         HStack(spacing: 8) {
             Group {
                 if reduceMotion { Image(systemName: "ellipsis") } else { ProgressView().controlSize(.mini) }
             }
             .frame(minWidth: 20)
-            Text("Working…")
+            Text(words)
         }
         .font(.footnote)
         .foregroundStyle(Theme.muted)
         .frame(minHeight: 36)
         .padding(.top, 4)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Working")
+        .accessibilityLabel(words)
         .accessibilityIdentifier("agentChat.working")
     }
 }

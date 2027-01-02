@@ -4,10 +4,11 @@
 
 import { esc } from '../static/markdown.js';
 import { bannerModel, startUpdate } from '../static/update-banner.js';
-import { h2, put } from './screens.js';
+import { h2, icon, put } from './screens.js';
+import { SETTLE_MS } from './ui.js';
+import { createUsage } from './usage.js';
 
 const $ = (id) => document.getElementById(id);
-const SETTLE_MS = 700; // a second tap this soon is not a yes; arrow keys pass over a choice this fast
 const READ_MS = 30000; // a model list comes from its maker
 const CHANGE_MS = 60000; // the voice must say a sentence first
 
@@ -61,7 +62,7 @@ function callsPart({ awake, me }, want, line) {
 
 /** The page. data: what each part read, {failed} when it could not.
  * want: a choice on its way. said: how the last one ended. */
-export function settingsPage({ data, want = {}, said = {}, app, host, local = false, asking = false, alerts }) {
+export function settingsPage({ data, want = {}, said = {}, app, host, local = false, asking = false, alerts, usage = false }) {
   const line = (key) => (want[key] !== undefined ? '<p class="mu sm">Changing</p>' : said[key] ? `<p class="bad sm">${esc(said[key])}</p>` : '');
   const select = (key, label, options, note = '') => `<label class="set"><span${key.startsWith('space') ? '' : ' class="sr"'}>${esc(label)}</span><select data-set="${esc(key)}">${options}</select></label>${line(key)}${note ? `<p class="mu sm">${note}</p>` : ''}`;
   const part = (name, title, draw) => {
@@ -72,7 +73,8 @@ export function settingsPage({ data, want = {}, said = {}, app, host, local = fa
   const off = (add) => `<p class="mu">Off ${app?.demo ? 'in the demo' : 'on this computer'}.${add && !app?.demo ? ` To add one, open Setup${local ? '' : ' on ' + esc(host)}.` : ''}</p>`;
   const model = (key, label, note) => (d) => (d.providers.length ? select(key, label, modelOptions(d.providers, d, want[key] ?? pick(d.provider, d.model)), note(d)) : off(key === 'voice' ? app?.voice?.no_voice : d.key));
   const u = app?.update, news = bannerModel(u && want.update ? { ...u, state: 'installing' } : u);
-  return part('voice', 'Voice', model('voice', 'Voice', (d) => lines(['Sheepdog tries it before it changes. A call goes on with the new voice.', ...old(d.providers)])))
+  return (usage ? `<button class="row" data-go="usage"><span class="grow"><b>Usage</b></span>${icon('right')}</button>` : '')
+    + part('voice', 'Voice', model('voice', 'Voice', (d) => lines(['Sheepdog tries it before it changes. A call goes on with the new voice.', ...old(d.providers)])))
     + callsPart(data, want, line)
     + part('brain', 'Orchestrator', model('brain', 'Orchestrator', (d) => {
       const down = d.providers.find((p) => p.id === d.provider)?.down;
@@ -202,7 +204,7 @@ export function createSettings({ state, authedFetch, tell, refresh, held, notify
     const open = list?.tagName === 'SELECT' && body.contains(list) && !due.has('*') && !due.has(list.dataset.set);
     due.clear();
     if (open) return;
-    put(body, () => settingsPage({ data, want, said, app: away ? null : state.appState, host: host(), local: !$('settings-link').hidden, asking: Boolean(asking), alerts: notify?.view() }));
+    put(body, () => settingsPage({ data, want, said, app: away ? null : state.appState, host: host(), local: !$('settings-link').hidden, asking: Boolean(asking), alerts: notify?.view(), usage: state.features?.includes('usage-page') }));
   }
 
   async function unpair() {
@@ -269,5 +271,6 @@ export function createSettings({ state, authedFetch, tell, refresh, held, notify
       readAll();
     },
     paint: () => paint(),
+    usage: createUsage({ state, authedFetch, refresh, held }), // the page that its first row opens
   };
 }

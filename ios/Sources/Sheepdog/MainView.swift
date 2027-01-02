@@ -181,7 +181,7 @@ struct PhoneRootView: View {
 
                 if model.navigation.pane == .conversation, !ownAgents.isEmpty || showsNoAgents || !model.blockedElsewhere.isEmpty {
                     // Another computer's chip names it (several computers only).
-                    AgentStrip(agents: ownAgents, pending: model.agentsModel.pendingAction, computers: model.computerCount,
+                    AgentStrip(agents: ownAgents, isOffline: model.isAway(model.currentComputerID), pending: model.agentsModel.pendingAction, computers: model.computerCount,
                                elsewhere: model.blockedElsewhere, showElsewhere: { model.navigation.pane = .flock })
                         // Chrome: the chips grow up to the first
                         // accessibility size, then the strip stays one row.
@@ -253,7 +253,7 @@ struct PhoneRootView: View {
             .navigationDestination(for: ProjectRoute.self) { ProjectPageView(route: $0).id($0) }
             .navigationDestination(for: AgentWindowRoute.self) { route in
                 Group {
-                    if let agent = model.agent(for: route) {
+                    if let agent = model.shownAgent(for: route) {
                         // Another route in the same place (`.next`) is another window, with no state of this one.
                         AgentScreenView(agent: agent, computer: route.computer).id(route)
                     } else {
@@ -564,17 +564,20 @@ struct SessionMenus {
     struct BarValue: Equatable {
         var actionsAvailable: Bool
         var shellShown: Bool
+        /// The computer has the page Usage.
+        var usageShown = false
     }
 
     var barValue: BarValue {
         BarValue(
             actionsAvailable: model.agentActionsAvailable,
-            shellShown: model.shellEntryShown
+            shellShown: model.shellEntryShown,
+            usageShown: model.usagePageAvailable
         )
     }
 
     enum NewItem: Equatable { case agent, factoryProject, shell }
-    enum MoreItem: Equatable { case spaces, settings }
+    enum MoreItem: Equatable { case spaces, usage, settings }
 
     /// `+`: make something on this computer.
     static func newEntries(_ value: BarValue) -> [MenuEntry<NewItem>] {
@@ -587,13 +590,15 @@ struct SessionMenus {
         ]
     }
 
-    /// `⋯`: places only, Spaces and Settings. The voice session's
+    /// `⋯`: places only, Spaces, Usage and Settings. The voice session's
     /// controls are in the capsule's menu (`voiceEntries`).
     static func moreEntries(_ value: BarValue) -> [MenuEntry<MoreItem>] {
-        [
+        var entries: [MenuEntry<MoreItem>] = [
             .button(.spaces, title: "Spaces", image: "square.stack", id: "toolbar.spaces", enabled: value.actionsAvailable),
-            .button(.settings, title: "Settings", image: "gearshape", id: "toolbar.settings"),
         ]
+        if value.usageShown { entries.append(.button(.usage, title: "Usage", image: "gauge.with.needle", id: "toolbar.usage")) }
+        entries.append(.button(.settings, title: "Settings", image: "gearshape", id: "toolbar.settings"))
+        return entries
     }
 
     /// New shell opens in this layout's way (`openAgentWindow`); with the
@@ -614,6 +619,7 @@ struct SessionMenus {
                 model.navigation.spacePane = nil // the list, not a space link left over
                 model.presentation.present(.spaces)
             }
+        case .usage: here { model.presentation.present(.usage) }
         case .settings: here { model.presentation.present(.settings) }
         }
     }
@@ -733,6 +739,8 @@ struct SessionChrome: ViewModifier {
             WholeMessageSheet(paneID: pane, alias: alias, computerID: computerID).presentationSizing(.page)
         case .spaces:
             SpacesSheet().presentationSizing(.form)
+        case .usage:
+            UsageSheet().presentationSizing(.form)
         case .connection:
             ConnectionDetailView(
                 showSettings: {

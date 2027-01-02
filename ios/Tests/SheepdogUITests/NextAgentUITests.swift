@@ -53,6 +53,78 @@ final class NextAgentUITests: UITestCase {
         XCTAssertEqual(work.answerBodies().count + home.answerBodies().count, 1)
     }
 
+    /// Regression: the card did not say that others wait, or how long it has.
+    // ui-only: one tap from a real card to another agent's page, with a quick second one on that page.
+    func testTheCardShowsItsPlaceAndTheNextWithoutAnAnswer() throws {
+        let pay = StubDaemon.blocked(alias: "pay", space: "shop", pane: "w1:p1", question: "Make this edit?", created: "2026-10-23T09:00:00Z")
+        let blog = StubDaemon.blocked(alias: "blog", space: "site", pane: "h1:p1", question: "Publish the post now?", created: "2026-10-23T09:01:00Z")
+        let work = try StubDaemon(.computer(name: "Work Mac", agents: "[\(pay.agent)]", questions: "[\(pay.question)]"))
+        let home = try StubDaemon(.computer(name: "Home Mac", agents: "[\(blog.agent)]", questions: "[\(blog.question)]"))
+        work.screens = ["w1:p1": "pay waits\n"]
+        home.screens = ["h1:p1": "blog waits\n"]
+        let workHost = try work.start(), homeHost = try home.start()
+        defer { work.stop(); home.stop() }
+
+        let app = XCUIApplication()
+        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogComputers", "Work Mac=\(workHost);Home Mac=\(homeHost)"]
+        app.launch()
+        showAgentsPane(app)
+        openAgentWindow(app, alias: "pay")
+        let next = app.buttons["project.ask.next"]
+        XCTAssertTrue(next.waitForExistence(timeout: 15), "others wait")
+        XCTAssertEqual(next.label, "Show the next question")
+        // VoiceOver says the place once, as the button's value.
+        XCTAssertTrue((next.value as? String ?? "").contains("1 of 2"), "\(next.value ?? "no value")")
+        tapSettled(next, "the next question", times: 2)
+        XCTAssertTrue(app.buttons["question.blog.option.1"].waitForExistence(timeout: 15), "blog's page with its question")
+        XCTAssertTrue((app.buttons["project.ask.next"].value as? String ?? "").contains("2 of 2"), "the second tap did not go back")
+        XCTAssertEqual(work.answerBodies().count + home.answerBodies().count, 0)
+    }
+
+    /// Regression: at the largest text every question on an agent's page stood behind "Answer". Or the card
+    /// grew past the screen, under the title and over the keys, and nothing of it scrolled.
+    // ui-only: a finger has to reach every answer between the real navigation bar and the real keys.
+    func testAtTheLargestTextEveryAnswerIsInReach() throws {
+        let pay = StubDaemon.blocked(alias: "pay", space: "shop", pane: "w1:p1", question: "Run all the tests of the shop?")
+        let long = #"{"index":2,"label":"Yes, and don’t ask again for npm test commands in shop"},{"index":3,"label":"No"}"#
+        let asks = pay.question.replacingOccurrences(of: #"{"index":2,"label":"No"}"#, with: long)
+        let work = try StubDaemon(.computer(name: "Work Mac", agents: "[\(pay.agent)]", questions: "[\(asks)]"))
+        work.screens = ["w1:p1": "pay waits\n"]
+        let host = try work.start()
+        defer { work.stop() }
+
+        let app = XCUIApplication()
+        app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogComputers", "Work Mac=\(host)",
+                               "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        showAgentsPane(app)
+        openAgentWindow(app, alias: "pay")
+        let yes = app.buttons["question.pay.option.1"], no = app.buttons["question.pay.option.3"]
+        XCTAssertTrue(yes.waitForExistence(timeout: 15), "not behind Answer")
+        XCTAssertFalse(app.buttons["questions.answer"].exists)
+        XCTAssertTrue(yes.isHittable && no.isHittable, "both in reach without a scroll")
+        XCTAssertGreaterThan(yes.frame.height, 60, "the scrolling question presses it flat")
+        let question = app.descendants(matching: .any)["question.pay.summary"].firstMatch
+        XCTAssertGreaterThanOrEqual(question.frame.minY, app.navigationBars.firstMatch.frame.maxY, "the card begins under the title")
+        XCTAssertLessThanOrEqual(app.descendants(matching: .any)["agentScreen.keyBar"].firstMatch.frame.maxY, app.frame.maxY, "the keys are on the screen")
+
+        // The long answer scrolls between the question and these two, to its last line.
+        let second = app.buttons["question.pay.option.2"], rest = yes.frame
+        try XCTSkipIf(second.frame.maxY <= rest.minY, "a screen on which all of it is in view")
+        for _ in 0 ..< 4 where second.frame.maxY > rest.minY {
+            let start = question.frame.midY > 200 ? question.frame.midY : rest.minY - 60
+            let finger = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: rest.minX + 60, dy: start))
+            finger.press(forDuration: 0.05, thenDragTo: finger.withOffset(CGVector(dx: 0, dy: -150)))
+        }
+        XCTAssertLessThanOrEqual(second.frame.maxY, rest.minY, "the end of the long answer comes into view")
+        XCTAssertEqual(yes.frame, rest, "Yes stands still")
+        XCTAssertEqual(work.answerBodies().count, 0, "a scroll answers nothing")
+        second.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.9)).tap()
+        XCTAssertTrue(app.descendants(matching: .any)["approval.answered"].waitForExistence(timeout: 10))
+        XCTAssertEqual(work.answerBodies().count, 1)
+        XCTAssertTrue(app.descendants(matching: .any)["approval.answered"].label.contains("ask again"), app.descendants(matching: .any)["approval.answered"].label)
+    }
+
     /// Regression: the answers under the whole change did not say where they were given, so no next
     /// agent was named; or the whole change stayed open over the line.
     // ui-only: a cover that closes over the page on which the line has to stand.

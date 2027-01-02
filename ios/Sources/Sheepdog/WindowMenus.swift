@@ -90,7 +90,7 @@ struct AgentWindowMenu: View, Equatable {
         switch style {
         case .toolbar:
             // No `extra` here: only a pane has one (`pane?.extraMenu`), and a pane uses `.pane`.
-            BarMenuButton(entries: entries, identifier: "agentScreen.menu", perform: perform)
+            BarMenuButton(entries: entries, identifier: "agentScreen.menu", image: "ellipsis", pointSize: 17, weight: .semibold, perform: perform)
         case .pane:
             BarMenuButton(entries: entries, identifier: "agentScreen.menu", image: "ellipsis", label: "Agent actions",
                           tint: UIColor(named: "Ink"), pointSize: 17, weight: .semibold, perform: perform)
@@ -196,7 +196,7 @@ struct ShellWindowMenu: View, Equatable {
     }
 
     var body: some View {
-        BarMenuButton(entries: entries, identifier: "shell.menu", perform: perform)
+        BarMenuButton(entries: entries, identifier: "shell.menu", image: "ellipsis", pointSize: 17, weight: .semibold, perform: perform)
     }
 }
 
@@ -227,8 +227,8 @@ struct BarMenuButton<Item: Equatable>: UIViewRepresentable {
     var hint: String?
     /// The open menu's heading, if any.
     var title = ""
-    /// The symbol's colour; the app's tint if nil.
-    var tint: UIColor?
+    /// The symbol's colour: ink, never the app's tint, which means that an agent needs the user.
+    var tint = UIColor(named: "Ink")
     /// A fixed symbol size, as the SwiftUI buttons beside it; else it follows the body text style.
     var pointSize: CGFloat?
     var weight: UIImage.SymbolWeight = .regular

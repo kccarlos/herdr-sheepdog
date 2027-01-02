@@ -97,6 +97,9 @@ func (s *Supervisor) sendDueFinishes() {
 	n := due[len(due)-1]
 	if len(due) > 1 {
 		n.EventID, n.Agent, n.Text = "", "", fmt.Sprintf("%d agents finished.", len(due))
+		for _, d := range due[:len(due)-1] {
+			n.AlsoPanes = append(n.AlsoPanes, d.PaneID)
+		}
 	}
 	s.cfg.Notifier.Notify(n)
 }

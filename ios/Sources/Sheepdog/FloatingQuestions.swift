@@ -21,6 +21,12 @@ struct FloatingQuestions: View {
     /// over it (`QuestionPresentation.Input.area`): measured on the host's
     /// root view, so it shrinks with the keyboard and never with the cards.
     var area: CGFloat
+    /// What an agent's page has left for the card (`QuestionPresentation.Input.room`).
+    var room: CGFloat?
+    /// Since when the agent of a page's card waits, its place ("1 of 3") and the way to the next one.
+    var since: Date?
+    var place: String?
+    var showNext: (() -> Void)?
     /// A card from another computer: its label (by the card's id).
     var remote: (String) -> RemoteQuestion? = { _ in nil }
     /// Talk to a computer (by id).
@@ -36,6 +42,9 @@ struct FloatingQuestions: View {
 
     /// Each card's natural inline height, by question id.
     @State private var heights: [String: CGFloat] = [:]
+    /// The same with no line of its change, and of a card with Yes and No pinned (`PinnedAnswers.least`).
+    @State private var leastHeights: [String: CGFloat] = [:]
+    @State private var pinnedHeight: CGFloat = 0
     @State private var presentation: QuestionPresentation?
     @State private var contentHeight: CGFloat = 0
     /// The full question sheet, opened from the bar.
@@ -61,11 +70,22 @@ struct FloatingQuestions: View {
             largestText: dynamicTypeSize >= .accessibility3,
             // The keyboard makes the area small: the field must not go from under it.
             held: showSheet || ownWords?.drafts.typing == true || cards.contains { !$0.acceptsTaps },
-            showsEdit: showsEdit
+            showsEdit: cards.contains { $0.pending.edit != nil },
+            leastHeights: cards.map { card in
+                let id = card.pending.id
+                return Double((card.pending.edit?.head == nil ? heights[id] : leastHeights[id]) ?? 0)
+            },
+            room: room.map(Double.init),
+            pinnedHeight: measuresPinned ? Double(pinnedHeight) : 0
         )
     }
 
-    private var showsEdit: Bool { cards.contains { $0.pending.edit?.head != nil } }
+    private var measuresPinned: Bool {
+        room != nil && cards.count == 1 && dynamicTypeSize.isAccessibilitySize && !ApprovalCardView.yesAndNo(cards[0].pending, least: 2).isEmpty
+    }
+
+    /// The lines of a change give way to its answers.
+    private var give: CGFloat { shown == .inline ? CGFloat(input.give) : 0 }
 
     /// Which cards stand here and in which state: when one is answered or closes, another can come
     /// under the finger that is still tapping, so all of them settle again.
@@ -73,20 +93,26 @@ struct FloatingQuestions: View {
         SettleMark(id: cards.map { $0.pending.id + ($0.isSettled ? " settled" : "") }.joined(separator: "|"))
     }
 
-    private var compact: Bool { (presentation ?? .inline) == .compact }
+    /// The same, and how they stand: the answers can also move because the page has more or less room.
+    private var laidOut: SettleMark {
+        SettleMark(id: standing.id, state: "\(shown)", lines: String(Int(give)))
+    }
+
+    private var shown: QuestionPresentation { presentation ?? .inline }
 
     /// The inline stack's cap: the budget, so a card that fits never
     /// scrolls; "More" or an opened command may outgrow it, and then the
     /// stack scrolls from the top.
     private var cap: CGFloat {
-        max(CGFloat(QuestionPresentation.budget(area: Double(area), showsEdit: showsEdit)), 120)
+        max(CGFloat(input.limit), 120)
     }
 
     var body: some View {
         Group {
-            if compact {
-                bar
-            } else {
+            switch shown {
+            case .compact: bar
+            case .pinned: if let card = cards.first { cardView(card, index: 0, questionLines: nil, pinned: .room(room ?? area)) }
+            case .inline:
                 stack
                     .overlay {
                         RoundedRectangle(cornerRadius: Theme.Radius.large, style: .continuous)
@@ -96,7 +122,7 @@ struct FloatingQuestions: View {
                     }
             }
         }
-        .modifier(StandsStill(mark: standing))
+        .modifier(StandsStill(mark: laidOut))
         .frame(maxWidth: .infinity)
         .background(alignment: .top) { measuring }
         // On the container, not the bar: a change of presentation never
@@ -120,10 +146,11 @@ struct FloatingQuestions: View {
         }
         .onChange(of: cards.map(\.pending.id)) { _, ids in
             heights = heights.filter { ids.contains($0.key) }
+            leastHeights = leastHeights.filter { ids.contains($0.key) }
             if ids.isEmpty { showSheet = false }
         }
         .onReceive(NotificationCenter.default.publisher(for: .pulseQuestion)) { _ in
-            if compact {
+            if shown == .compact {
                 showSheet = true
             } else if !reduceMotion {
                 withAnimation(.easeOut(duration: 0.2)) { pulsing = true }
@@ -227,6 +254,7 @@ struct FloatingQuestions: View {
     private var stack: some View {
         ScrollView {
             cardList(questionLines: QuestionPresentation.questionLines, inSheet: false)
+                .environment(\.editGive, give)
                 .padding(.vertical, 4)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
                     // Whole points only: a sub-point wobble must not relayout.
@@ -253,7 +281,7 @@ struct FloatingQuestions: View {
         }
     }
 
-    private func cardView(_ card: ApprovalFlow.Card, index: Int, questionLines: Int?) -> ApprovalCardView {
+    private func cardView(_ card: ApprovalFlow.Card, index: Int, questionLines: Int?, pinned: PinnedAnswers? = nil) -> ApprovalCardView {
         ApprovalCardView(
             card: card,
             primary: index == 0,
@@ -263,6 +291,9 @@ struct FloatingQuestions: View {
             talkTo: remote(card.pending.id).map { r in { talkTo(r.computerID) } },
             questionLines: questionLines,
             computer: computer,
+            showNext: card.isSettled ? nil : showNext,
+            since: since,
+            pinned: pinned,
             accessory: card.isSettled ? nil : later(card.pending),
             answer: { answer(card.pending.id, $0) }
         )
@@ -278,12 +309,30 @@ struct FloatingQuestions: View {
                     .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded(.up) } action: { height in
                         if heights[card.pending.id] != height { heights[card.pending.id] = height }
                     }
+                    .background(alignment: .top) { measuringLeast(card, index: index) }
             }
         }
         .fixedSize(horizontal: false, vertical: true)
         .hidden()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+
+    /// The card with the fewest lines of its change, and with Yes and No pinned, each only where it can come.
+    private func measuringLeast(_ card: ApprovalFlow.Card, index: Int) -> some View {
+        ZStack(alignment: .top) {
+            if card.pending.edit?.head != nil {
+                cardView(card, index: index, questionLines: QuestionPresentation.questionLines)
+                    .environment(\.editGive, .infinity)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded(.up) } action: { leastHeights[card.pending.id] = $0 }
+            }
+            if measuresPinned {
+                cardView(card, index: index, questionLines: nil, pinned: .least)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded(.up) } action: { pinnedHeight = $0 }
+            }
+        }
     }
 
     // MARK: - Helpers
@@ -309,7 +358,7 @@ struct FloatingQuestions: View {
 
     /// "4 min · 1 of 2".
     private func meta(_ card: ApprovalFlow.Card, index: Int) -> String? {
-        let parts = [time(card.pending), cards.count > 1 ? "\(index + 1) of \(cards.count)" : nil].compactMap { $0 }
+        let parts = [time(card.pending), cards.count > 1 ? "\(index + 1) of \(cards.count)" : place].compactMap { $0 }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }

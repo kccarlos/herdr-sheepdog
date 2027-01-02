@@ -41,19 +41,25 @@ final class KeyEncodingTests: XCTestCase {
         XCTAssertNil(KeyEncoding.control("界"))
     }
 
-    func testOneShotModifiers() {
-        var m = KeyModifiers(ctrl: true)
+    func testModifiers() {
+        var m = KeyModifiers(ctrl: .once)
         XCTAssertEqual(m.apply(to: Array("r".utf8)), [0x12])
         XCTAssertTrue(m.isEmpty, "one shot")
         XCTAssertEqual(m.apply(to: Array("r".utf8)), Array("r".utf8))
-        m.alt = true
+        m.alt = .once
         XCTAssertEqual(m.apply(to: Array("b".utf8)), [0x1b, 0x62])
-        m = KeyModifiers(ctrl: true, alt: true)
+        m = KeyModifiers(ctrl: .once, alt: .once)
         XCTAssertEqual(m.apply(to: Array("x".utf8)), [0x1b, 0x18])
-        m.ctrl = true
+        m.ctrl = .once
         XCTAssertEqual(m.apply(to: Array("ab".utf8)), Array("ab".utf8), "ctrl applies to one character only")
-        m.alt = true
+        m.alt = .once
         XCTAssertEqual(m.apply(to: TermKey.left.bytes), [0x1b] + TermKey.left.bytes, "alt+arrow")
+        m.ctrl.tap()
+        m.ctrl.tap()
+        XCTAssertEqual(m.ctrl, .locked)
+        for _ in 0 ..< 2 { XCTAssertEqual(m.apply(to: Array("r".utf8)), [0x12], "it stays on") }
+        m.ctrl.tap()
+        XCTAssertTrue(m.isEmpty, "a third tap ends it")
     }
 
     func testAllowListForTheSnapshotWindow() {

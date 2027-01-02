@@ -52,6 +52,8 @@ public struct ComputerHeader: Equatable, Sendable {
     /// Several computers: the name is a fold button with a chevron.
     public var foldable: Bool
     public var showsScreen: Bool
+    /// Its agents are as they were last seen: "Try now" stands beside the name.
+    public var retries = false
 
     public init(_ snapshot: ComputerSnapshot, voiceRunning: Bool, computerCount: Int, screenSharing: ScreenSharingResult?,
                 isDemo: Bool, now: Date = Date(), calendar: Calendar = .current) {

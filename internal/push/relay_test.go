@@ -28,6 +28,10 @@ type fakeRelay struct {
 	actStatus  []int
 	onActivity func() // runs while an activity request is out
 	minted     int
+	// backgrounds are the silent pushes; backgroundStatus 0 is a relay without
+	// their route.
+	backgrounds      []relayBackground
+	backgroundStatus int
 }
 
 const relayTokPrefix = "rt-relaytoken-0000000000-"
@@ -65,6 +69,17 @@ func newFakeRelay(t *testing.T) *fakeRelay {
 			default:
 				_, _ = w.Write([]byte(`{"error":"apns refused","status":429,"reason":"TooManyRequests"}`))
 			}
+		case "/v1/background":
+			var b2 relayBackground
+			_ = json.Unmarshal(b, &b2)
+			f.backgrounds = append(f.backgrounds, b2)
+			if f.backgroundStatus == 0 {
+				w.WriteHeader(404)
+				_, _ = w.Write([]byte(`{"error":"not found"}`))
+				return
+			}
+			w.WriteHeader(f.backgroundStatus)
+			_, _ = w.Write([]byte(`{"ok":true}`))
 		case "/v1/activity":
 			var a activityBody
 			_ = json.Unmarshal(b, &a)

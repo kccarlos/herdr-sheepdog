@@ -152,15 +152,27 @@ func printJSON(w io.Writer, raw json.RawMessage) int {
 // findProject is the project with that name or id, else all with words in
 // their name.
 func findProject(heads []projects.Head, words string) []projects.Head {
+	return findNamed(heads, projectName, words)
+}
+
+// callIt is the shortest way to name h in a command.
+func callIt(h projects.Head, heads []projects.Head) string {
+	return callNamed(h, heads, projectName)
+}
+
+func projectName(h projects.Head) (name, id string) { return h.Name, h.ID }
+
+// findNamed is what has that name or id, else all with words in their name.
+func findNamed[T any](all []T, called func(T) (name, id string), words string) []T {
 	words = strings.ToLower(words)
-	var same, part []projects.Head
-	for _, h := range heads {
-		name := strings.ToLower(h.Name)
-		if name == words || h.ID == words {
-			same = append(same, h)
+	var same, part []T
+	for _, v := range all {
+		name, id := called(v)
+		if strings.ToLower(name) == words || strings.ToLower(id) == words {
+			same = append(same, v)
 		}
-		if strings.Contains(name, words) {
-			part = append(part, h)
+		if strings.Contains(strings.ToLower(name), words) {
+			part = append(part, v)
 		}
 	}
 	if len(same) > 0 {
@@ -169,17 +181,22 @@ func findProject(heads []projects.Head, words string) []projects.Head {
 	return part
 }
 
-// callIt is the shortest way to name h in a command: a word of its name that no
-// other project has, else its id. A name is not the person's own words, so
-// nothing a shell would read goes into a command.
-func callIt(h projects.Head, heads []projects.Head) string {
-	for _, w := range strings.Fields(strings.ToLower(h.Name)) {
+// callNamed is a word of v's name that no other one has, else its id. A name is
+// not the person's own words, so nothing a shell would read goes into a command.
+func callNamed[T any](v T, all []T, called func(T) (name, id string)) string {
+	name, id := called(v)
+	for _, w := range strings.Fields(strings.ToLower(name)) {
 		odd := strings.ContainsFunc(w, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
-		if found := findProject(heads, w); !odd && style.Cells(w) > 2 && len(found) == 1 && found[0].ID == h.ID {
-			return w
+		if odd || style.Cells(w) <= 2 {
+			continue
+		}
+		if found := findNamed(all, called, w); len(found) == 1 {
+			if _, its := called(found[0]); its == id {
+				return w
+			}
 		}
 	}
-	return h.ID
+	return id
 }
 
 // projectOrder is which kind of line comes first, and its sign.

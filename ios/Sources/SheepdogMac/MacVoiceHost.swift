@@ -336,7 +336,7 @@ final class MacVoiceHost: VoiceControlling {
             send(.probeFailed(error))
             return
         } catch {
-            send(.probeFailed(.malformed(error.localizedDescription)))
+            send(.probeFailed(DaemonError(error)))
             return
         }
         guard core.connection.wantsConnection else { return }

@@ -38,6 +38,21 @@ extension QuestionOrder {
     }
 }
 
+/// Where an open card stands among all the questions, and the one its arrow shows: "1 of 3 ›".
+public struct QuestionQueue: Equatable, Sendable {
+    public let place: String
+    public let next: WaitingQuestion
+
+    /// Nil when nobody else waits, or the agent's question is none of these (it was put off).
+    public init?(_ waiting: [WaitingQuestion], at paneID: String, on computerID: String) {
+        guard waiting.count > 1, let index = waiting.firstIndex(where: { $0.paneID == paneID && $0.key.computerID == computerID }),
+              // Another question of the same agent is on the same page.
+              let next = (waiting[(index + 1)...] + waiting[..<index]).first(where: { $0.paneID != paneID || $0.key.computerID != computerID }) else { return nil }
+        place = "\(index + 1) of \(waiting.count)"
+        self.next = next
+    }
+}
+
 /// What stands in a card's place after an answer that was taken: what was chosen, and the next agent
 /// that needs the user. It opens nothing by itself.
 public struct AfterAnswer: Equatable, Sendable {

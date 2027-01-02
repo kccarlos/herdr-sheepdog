@@ -21,10 +21,11 @@ final class AgentWindowDemoUITests: UITestCase {
     }
 
     /// Launches the demo and opens `alias`'s window.
-    private func openWindow(_ alias: String, term: String? = nil) -> XCUIApplication {
+    private func openWindow(_ alias: String, term: String? = nil, _ more: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-sheepdogResetState", "-sheepdogNoAnimations", "-sheepdogDemoSilent"]
         if let term { app.launchArguments += ["-sheepdogDemoTerm", term] }
+        app.launchArguments += more
         app.launch()
         let tryDemo = app.buttons["settings.firstRun.tryDemo"]
         XCTAssertTrue(tryDemo.waitForExistence(timeout: 10))
@@ -37,7 +38,8 @@ final class AgentWindowDemoUITests: UITestCase {
     }
 
     func testTheLiveWindowShowsTheTerminalAndKeyBar() throws {
-        let app = openWindow("claude-auth")
+        // In the script it is done after 8 seconds; on this board it goes on working.
+        let app = openWindow("claude-auth", ["-sheepdogDemoBoard", "keys"])
         let terminal = app.descendants(matching: .any)["agentScreen.terminal"]
         XCTAssertTrue(terminal.waitForExistence(timeout: 10), "the terminal")
         // The scripted session reaches the surface (VoiceOver's copy of it).
@@ -47,13 +49,15 @@ final class AgentWindowDemoUITests: UITestCase {
             XCTAssertTrue(app.buttons["agentScreen.key.\(key)"].exists, key)
         }
         XCTAssertFalse(app.buttons["agentScreen.key.ctrl+c"].exists, "an agent window keeps ⌃C in More keys")
-        XCTAssertEqual(app.buttons["agentScreen.key.esc"].label, "Escape")
+        XCTAssertEqual(app.buttons["agentScreen.key.esc"].label, "Stop, escape", "it works: esc has its name")
         XCTAssertTrue(app.buttons["agentScreen.key.enter"].isEnabled, "live: the keys work")
         XCTAssertFalse(app.descendants(matching: .any)["agentScreen.notice"].exists, "no notice while live")
         shot("agent-window")
 
         // A key goes to the pane as raw input: the demo echoes typed text,
         // and Enter clears its prompt line.
+        // Return is behind the keys for what the agent can do now.
+        for _ in 0 ..< 3 where !app.buttons["agentScreen.key.enter"].isTappable { app.buttons["agentScreen.key.tab"].swipeLeft() }
         tapWhenTappable(app.buttons["agentScreen.key.enter"], "Enter")
         XCTAssertTrue(terminal.exists)
     }

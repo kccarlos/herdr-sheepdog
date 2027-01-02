@@ -72,7 +72,7 @@ func TestLaterAndPutAwayRoutes(t *testing.T) {
 	if v := look(); v.Counts != (supervisor.AttentionCounts{Later: 1, PutAway: 1}) || len(v.Questions) != 1 {
 		t.Errorf("counts = %+v, questions %+v: an older app still shows the card", v.Counts, v.Questions)
 	}
-	if snap := h.srv.activityState(); snap.Waiting != 0 || len(snap.Rows) != 0 || h.srv.waitingSince(time.Time{}) {
+	if snap := h.srv.activityState(); snap.Waiting != 0 || len(snap.Rows) != 0 || waits(h.srv) {
 		t.Errorf("the banner still counts it: %+v", snap)
 	}
 	if waits, _ := h.srv.waitingPanes(); len(waits) != 0 {
@@ -105,4 +105,9 @@ func TestLaterAbsentWithoutMarks(t *testing.T) {
 	if code, _ := h.rawPost("/api/agents/p/later", `{"pending_id": "x", "off": true}`, nil); code != http.StatusServiceUnavailable {
 		t.Errorf("status = %d, want 503", code)
 	}
+}
+
+func waits(s *Server) bool {
+	_, ok := s.waitingSince(time.Time{})
+	return ok
 }

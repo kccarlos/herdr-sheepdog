@@ -59,6 +59,9 @@ func (s *Server) features() []string {
 			}
 			if s.deps.PlanUsage != nil {
 				f = append(f, wsproto.FeaturePlanUsage)
+				if s.deps.UsageKinds != nil {
+					f = append(f, wsproto.FeatureUsagePage)
+				}
 			}
 		}
 		if _, ok := s.deps.Supervisor.(pendingEdits); ok {

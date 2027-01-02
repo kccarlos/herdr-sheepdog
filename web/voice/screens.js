@@ -6,7 +6,7 @@ import { askerOf, askOf, labelOf, optionsHTML, ownWordsHTML, summaryOf, waitingQ
 import { letterOf } from './call.js';
 import { commandHTML } from './command.js';
 import { editHTML, isReading, notSentHTML } from './edit.js';
-import { ago, findAgents, nameOf, nobodyAnswers, nowGroups, progress, WAITS_SAYS, waitsElsewhere } from './model.js';
+import { ago, findAgents, nameOf, nobodyAnswers, nowGroups, progress, stateFor, WAITS_SAYS, waitsElsewhere } from './model.js';
 import { SAYS, unreadSays } from './misread.js';
 import { planWords } from './plan.js';
 
@@ -82,7 +82,7 @@ function agentRow(a, group, now, on, talks = false) {
   const what = [a.unreachable && `Can't reach ${a.computer} right now`, waitsElsewhere(a) && WAITS_SAYS, asks, a.current_task, a.last_task, a.last_result?.spoken].map((s) => String(s || '').trim()).find(Boolean);
   const unread = group === 'done' && a.attention?.unread;
   const code = [group === 'working' && planWords(a.plan), a.code_state, a.pull_request?.line].filter(Boolean).map((s) => `<span class="mu sm cut">${esc(s)}</span>`).join('');
-  const row = `<button class="row${unread ? ' new' : ''}" data-agent="${esc(a.pane_id)}"${a.pane_id === on ? ' aria-current="page"' : ''}>${avatar(...LOOK[group])}<span class="grow"><span class="l1"><b class="cut">${esc(nameOf(a))}</b>${unread ? '<span class="sr">New.</span>' : ''}<time>${MOVED[group] || (group === 'needs_you' && a.attention?.back_from_later ? 'Back from Later, ' : '') + ago(a.state_since, now)}</time></span><span class="mu cut">${esc(what || a.workspace_label || '')}</span>${code}</span></button>`;
+  const row = `<button class="row${unread ? ' new' : ''}" data-agent="${esc(a.pane_id)}"${a.pane_id === on ? ' aria-current="page"' : ''}>${avatar(...LOOK[group])}<span class="grow"><span class="l1"><b class="cut">${esc(nameOf(a))}</b>${unread ? '<span class="sr">New.</span>' : ''}<time>${MOVED[group] || (group === 'needs_you' && a.attention?.back_from_later ? 'Back from Later, ' : '') + stateFor(a.state_since, now)}</time></span><span class="mu cut">${esc(what || a.workspace_label || '')}</span>${code}</span></button>`;
   return talks && a.call?.can ? `<div class="talks">${row}<button class="ib" data-talk="${esc(a.pane_id)}" aria-label="${esc('Talk to ' + nameOf(a))}">${icon('wave')}</button></div>` : row;
 }
 
@@ -106,6 +106,20 @@ function leadRow(p) {
 }
 /** What the lead of a project wants to know, for which no card is here. */
 const asksYou = (p) => p.line_kind === 'needs_you' && Boolean(p.open_decision);
+
+const LAST = { needs_you: 'Needs you', working: 'Working', running: 'Running', done: 'Done' };
+/** The agents as they were when the computer last answered: to look at. A press opens the chat; there is
+ * nothing else to press, and no time, which would go on. */
+export function keptList(app, on) {
+  const groups = nowGroups(app);
+  const row = (a, group) => {
+    const word = group === 'done' && a.state === 'idle' ? 'Idle' : LAST[group];
+    const what = [group === 'needs_you' && !a.last_block?.answered && a.last_block?.question, a.current_task, a.last_task, a.workspace_label].map((s) => String(s || '').trim()).find(Boolean) || '';
+    const kind = String(a.kind || '');
+    return `<button class="row kept" data-agent="${esc(a.pane_id)}"${a.pane_id === on ? ' aria-current="page"' : ''}><span class="sr">Offline. </span><i class="hollow" aria-hidden="true"></i><span class="grow"><span class="l1"><b class="cut">${esc(nameOf(a))}</b><small>${esc(kind && kind[0].toUpperCase() + kind.slice(1))}</small><span class="was">${word}</span></span><span class="cut">${esc(what)}</span></span></button>`;
+  };
+  return Object.keys(LAST).flatMap((group) => groups[group].map((a) => row(a, group))).join('');
+}
 
 /** The projects with a lead, when this computer has them. */
 function leadList(app) {

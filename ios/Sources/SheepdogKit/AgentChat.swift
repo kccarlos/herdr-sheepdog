@@ -273,6 +273,8 @@ public struct AgentChatLog: Equatable, Sendable {
     /// How full the agent's context is, in percent, as last said; nil when not known.
     public private(set) var contextUsed: Int?
     public private(set) var sent: [Sent] = []
+    /// The items are what the phone kept; the computer has not answered yet.
+    public private(set) var isKept = false
     private var rev = ""
     /// The user items that already stood for sent words.
     private var claimed: Set<String> = []
@@ -299,11 +301,22 @@ public struct AgentChatLog: Equatable, Sendable {
 
     // MARK: Folding answers in
 
-    public mutating func apply(_ page: AgentChatPage, to ask: Ask, now: Date = Date()) {
+    /// What the phone kept of this chat, until the computer answers.
+    public mutating func restore(_ kept: [AgentChatItem]) {
+        guard !isLoaded, items.isEmpty, !kept.isEmpty else { return }
+        items = Self.unique(kept)
+        isKept = true
+    }
+
+    /// - Parameter keepsAbove: the reader is further up in what the phone kept: the lines over the first
+    ///   new page stay, when it follows on them, so that the one being read does not go.
+    public mutating func apply(_ page: AgentChatPage, to ask: Ask, keepsAbove: Bool = false, now: Date = Date()) {
         isLoaded = true
+        let kept = isKept && keepsAbove && !page.reset ? items : []
+        isKept = false
         if page.reset || ask == .newest {
             rev = page.rev
-            items = Self.unique(page.items)
+            items = Self.unique(Self.above(page.items, in: kept) + page.items)
             hasOlder = page.more && !items.isEmpty
             contextUsed = page.contextUsed
         } else if case let .news(_, from) = ask {
@@ -328,6 +341,12 @@ public struct AgentChatLog: Equatable, Sendable {
         guard rest.count < items.count else { return }
         items = rest
         hasOlder = true
+    }
+
+    /// Those before the page, if it holds the same conversation.
+    private static func above(_ page: [AgentChatItem], in kept: [AgentChatItem]) -> [AgentChatItem] {
+        guard let first = page.first, kept.contains(where: { $0.id == first.id && $0.line == first.line && $0.text == first.text }) else { return [] }
+        return kept.filter { $0.line < first.line }
     }
 
     private static func unique(_ items: [AgentChatItem]) -> [AgentChatItem] {
@@ -399,7 +418,7 @@ public struct AgentChatLog: Equatable, Sendable {
     public var lastLine: Int64 { items.last?.line ?? .min }
 
     /// The user's words stand in the record, after this line.
-    func hasWords(_ text: String, after line: Int64) -> Bool {
+    public func hasWords(_ text: String, after line: Int64) -> Bool {
         let wanted = Self.flat(text)
         return items.contains { $0.kind == .user && $0.line > line && Self.item($0, says: wanted) }
     }

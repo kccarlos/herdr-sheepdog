@@ -109,7 +109,7 @@ public final class MacUpdater {
                 state = .idle
                 if let url = offer.releaseURL { openURL(url) }
             default:
-                state = .failed((error as? DaemonError)?.message ?? error.localizedDescription)
+                state = .failed((error as? DaemonError)?.message ?? error.plainWords)
             }
         }
     }
@@ -130,7 +130,7 @@ public final class MacUpdater {
     private func relaunchIfReplaced() {
         guard let appVersion, let disk = Self.bundleVersion(at: bundleURL), disk != appVersion else { return }
         do { try launcher.launch(script: Self.relaunchScript(bundlePath: bundleURL.path)); quit() }
-        catch { state = .failed("Could not restart Sheepdog: \(error.localizedDescription)") }
+        catch { state = .failed("Could not restart Sheepdog: \(error.plainWords)") }
     }
 
     public static func relaunchScript(bundlePath: String, pid: Int32 = ProcessInfo.processInfo.processIdentifier) -> String {

@@ -25,6 +25,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/mcp"
 	"github.com/kccarlos/herdr-sheepdog/internal/pair"
 	"github.com/kccarlos/herdr-sheepdog/internal/plans"
+	"github.com/kccarlos/herdr-sheepdog/internal/presence"
 	"github.com/kccarlos/herdr-sheepdog/internal/projects"
 	"github.com/kccarlos/herdr-sheepdog/internal/push"
 	"github.com/kccarlos/herdr-sheepdog/internal/redact"
@@ -296,7 +297,7 @@ func (a *App) wire() error {
 		ProjectRoots:   cfg.Supervisor.ProjectRoots,
 	}
 	if a.queryLazy != nil {
-		deps.PlanUsage = a.queryLazy.Usage
+		deps.PlanUsage, deps.UsageKinds = a.queryLazy.Usage, a.queryLazy.UsageKinds
 	}
 	if opts.HeardEcho && opts.Voice == VoiceOff {
 		deps.HeardEcho = sup.OnVoiceEvent
@@ -383,6 +384,11 @@ func (a *App) wire() error {
 		return err
 	}
 	a.web = srv
+	there := presence.New()
+	a.push.SetHost(push.Host{
+		NeedsYou: srv.NeedsYou, Asks: sup.PushAsks, Question: sup.PushQuestion, FinishStands: sup.PushFinishStands,
+		Here: there.Now, CanTell: there.CanTell,
+	})
 	if a.assistants != nil {
 		a.assistants.Files = srv
 	}

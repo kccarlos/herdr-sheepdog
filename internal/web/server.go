@@ -84,6 +84,7 @@ type Supervisor interface {
 	// AgentCommands are the slash commands to offer (feature slash-commands).
 	AgentCommands(ctx context.Context, paneID string, own bool) ([]supervisor.AgentCommand, error)
 	WindowPrompt(ctx context.Context, paneID, text string) (supervisor.WindowResult, error)
+	WindowPromptTo(ctx context.Context, paneID, text string, firstSeen time.Time) (supervisor.WindowResult, error)
 	WindowKeys(ctx context.Context, paneID string, keys []string) (supervisor.WindowResult, error)
 }
 
@@ -161,7 +162,10 @@ type Deps struct {
 	Watcher EventInjector
 	// PlanUsage asks a coding agent's own program what is left of the user's
 	// subscription (usage.go); nil: no client is told of it.
-	PlanUsage func(context.Context, cli.Backend) []cli.UsageWindow
+	PlanUsage func(context.Context, cli.Backend) ([]cli.UsageWindow, error)
+	// UsageKinds are the programs found here that PlanUsage can be asked
+	// about; it starts none. nil leaves the page Usage out.
+	UsageKinds func() []cli.Backend
 	// Brain backs GET /api/brain/{transcript,context,system_prompt,models}
 	// and PUT /api/brain/model (the runtime provider/model switch,
 	// persisted in Store's session.brain_provider / brain_model); nil
@@ -364,6 +368,7 @@ type Server struct {
 	searches   chatSearches
 	searchTime time.Duration
 	usage      planUsage // usage.go
+	agyUsage   planUsage
 	// tsOn is web.tailscale_https, live; tsErr the last failure to get
 	// the certificate (tsnet.go).
 	tsOn     atomic.Bool
@@ -663,6 +668,7 @@ func (s *Server) routeTable() ([]route, error) {
 		route{"GET /api/agents/earlier", accessDevice, s.handleEarlier},
 		route{"POST /api/agents/reopen", accessDevice, s.handleReopen},
 		route{"POST /api/agents/search", accessDevice, s.handleChatSearch},
+		route{"GET /api/usage/kinds", accessDevice, s.handleUsageKinds},
 		route{"POST /api/usage/{kind}", accessDevice, s.handleUsage},
 		route{"POST /api/agents/{pane_id}/seen", accessDevice, s.handleAgentSeen},
 		route{"POST /api/agents/{pane_id}/pin", accessDevice, s.handleAgentPin},

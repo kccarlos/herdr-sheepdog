@@ -166,6 +166,8 @@ public enum AgentChatRow: Equatable, Identifiable, Sendable {
     /// Sent, and not in the record yet.
     case sent(AgentChatLog.Sent)
     case working
+    /// Written, and not with the computer yet (`AgentOutbox`).
+    case waiting(OutboxRow)
     /// What happened in a project, between the messages of its lead.
     case project(ProjectRow)
 
@@ -177,6 +179,7 @@ public enum AgentChatRow: Equatable, Identifiable, Sendable {
         case let .pictures(item): "pictures.\(item.id)"
         case let .sent(words): "sent.\(words.id)"
         case .working: "working"
+        case let .waiting(row): "waiting.\(row.id)"
         case let .project(row): "project.\(row.id)"
         }
     }
