@@ -155,6 +155,7 @@ func (h *fakeHost) Reopen(_ context.Context, r Run) (Started, error) {
 	if r.Role == RoleThread && !h.newSession { // the program goes on in the same conversation
 		h.set(got.Pane, func(a *AgentNow) { a.Session = r.Session })
 	}
+	got.Cwd += "/." // the same folder in other words
 	return got, err
 }
 

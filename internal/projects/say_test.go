@@ -166,6 +166,11 @@ func TestWriteToAThreadThatEnded(t *testing.T) {
 		t.Run(phase, func(t *testing.T) {
 			r := newRig(t)
 			id := r.ended(phase, "agent", KindCodex, "model", "gpt-5", "file", "a.html", "write", "true")
+			_ = r.e.change(r.id, 0, func(_ *entry, p *Project) error {
+				p.WakesAlone = WakesAlone
+				p.queue(id, ItemRemind, "", "", r.e.now())
+				return nil
+			})
 			before := *r.project().run(id)
 			starts := r.project().Starts
 			if v := r.runView(id); v.Say == nil || *v.Say != (SayView{Can: true}) || v.Said != nil {
@@ -213,6 +218,9 @@ func TestWriteToAThreadThatEnded(t *testing.T) {
 			}
 			if !reflect.DeepEqual(starts, r.project().Starts) {
 				t.Error("it counts as a start")
+			}
+			if p := r.project(); p.WakesAlone != 0 || len(p.Queue) != 0 || now.Cwd != before.Cwd {
+				t.Errorf("%d wakes alone, queue %+v, in %s", p.WakesAlone, p.Queue, now.Cwd)
 			}
 			r.ok(id, VerbResult, "", found) // with the key it always had
 			if v := r.runView(id); v.Earlier || v.Status != PhaseReturned {
@@ -615,7 +623,14 @@ func TestStopWhileItOpens(t *testing.T) {
 					stop.do(r, id)
 				}
 				if during {
-					r.onReopen = func(Run) error { do(); return nil }
+					r.onReopen = func(Run) error {
+						began := time.Now()
+						if do(); time.Since(began) > 4*time.Second {
+							t.Error("the stop waited for the gate")
+						}
+						return nil
+					}
+					r.e.gateWait = 5 * time.Second
 				}
 				r.wrote(id, "m1", again)
 				r.e.wg.Wait()
@@ -687,6 +702,134 @@ func TestStopWhileItIsTyped(t *testing.T) {
 				t.Errorf("sent %q", got)
 			}
 		})
+	}
+}
+
+// Guards against a thread that counts as stopped work when the stop waited for a
+// text that did not go after all, and against words that go after Stop all.
+func TestStopBehindATextThatDidNotGo(t *testing.T) {
+	for _, all := range []bool{true, false} {
+		r := newRig(t)
+		id := r.ended(PhaseClosed)
+		before := was(r.project().run(id))
+		stopped := make(chan struct{})
+		r.onDeliver = func(run Run, _ string) error {
+			if run.ID != id {
+				return nil
+			}
+			go func() {
+				defer close(stopped)
+				if all {
+					r.act(Act{Verb: ActStop})
+				} else {
+					r.act(Act{Verb: ActThreadStop, Target: id})
+				}
+			}()
+			for end := time.Now().Add(5 * time.Second); all && r.project().Hold == "" && time.Now().Before(end); {
+				time.Sleep(time.Millisecond)
+			}
+			time.Sleep(50 * time.Millisecond) // the stop waits for the gate by now
+			return ErrWait{Code: WaitMenu}
+		}
+		r.wrote(id, "m1", again)
+		r.e.wg.Wait()
+		r.tick(0)
+		<-stopped
+		r.onDeliver = nil
+		r.e.wg.Wait()
+		r.act(Act{Verb: ActContinue})
+		r.tick(time.Minute)
+		r.rule()
+		run := r.project().run(id)
+		if got := r.sent(id); len(got) != 0 || was(run) != before || run.Said[0].Why != "You stopped it before it got your message." || len(r.agents) != 1 {
+			t.Errorf("all %v: sent %q, said %+v\n%s, was\n%s", all, got, run.Said[0], was(run), before)
+		}
+	}
+}
+
+// Guards against words that go after Stop all because their thread's turn was
+// not seen to end.
+func TestStopAllThatSawNoEnd(t *testing.T) {
+	r := newRig(t)
+	id := r.ended(PhaseClosed)
+	r.e.gateWait = 10 * time.Millisecond
+	r.onInterrupt = func(string) bool { return false }
+	r.onDeliver = func(run Run, _ string) error {
+		if run.ID != id {
+			return nil
+		}
+		r.set(run.Pane, func(a *AgentNow) { a.State = herdr.StateWorking })
+		if v := r.act(Act{Verb: ActStop}); len(v.Stop.NotStopped) != 1 {
+			t.Errorf("stop %+v", v.Stop)
+		}
+		return ErrWait{Code: WaitMenu}
+	}
+	r.wrote(id, "m1", again)
+	r.e.wg.Wait()
+	r.tick(0)
+	r.onDeliver = nil
+	r.act(Act{Verb: ActContinue})
+	r.tick(time.Minute)
+	r.rule()
+	if got := r.sent(id); len(got) != 0 || r.runView(id).Said.Why != "You stopped it before it got your message." {
+		t.Errorf("sent %q, said %+v", got, r.runView(id).Said)
+	}
+}
+
+// Guards against words that are given up because herdr shows the new agent late.
+func TestAnAgentThatShowsLate(t *testing.T) {
+	r := newRig(t)
+	id := r.ended(PhaseClosed)
+	r.wrote(id, "m1", again)
+	r.e.wg.Wait()
+	agent := r.agents[r.pane(id)]
+	r.gone(id)
+	for range 5 {
+		r.tick(time.Minute)
+	}
+	r.mu.Lock()
+	r.agents[r.pane(id)] = agent
+	r.mu.Unlock()
+	r.tick(0)
+	if got := r.sent(id); len(got) != 1 {
+		t.Errorf("sent %q, said %+v", got, r.project().run(id).Said)
+	}
+}
+
+// Guards against a page that goes on saying what no longer blocks.
+func TestClientsHearWhenALimitGoes(t *testing.T) {
+	r := newRig(t)
+	id := r.ended(PhaseClosed)
+	other := r.create("Other")
+	full := func(n int) {
+		_ = r.e.change(other, quiet, func(_ *entry, p *Project) error {
+			p.Runs = p.Runs[:1]
+			for i := range n {
+				p.Runs = append(p.Runs, Run{ID: fmt.Sprint("t", i), Role: RoleThread, Phase: PhaseAsked})
+			}
+			return nil
+		})
+	}
+	changed := func() (n int) {
+		r.log.mu.Lock()
+		defer r.log.mu.Unlock()
+		for _, l := range r.log.lines {
+			if strings.HasPrefix(l, LogChanged) && strings.Contains(l, r.id) {
+				n++
+			}
+		}
+		return n
+	}
+	full(MaxOpenThreads)
+	r.tick(0)
+	if r.runView(id).Say.Blocked == "" {
+		t.Fatal("nothing blocks")
+	}
+	before := changed()
+	full(0)
+	r.tick(0)
+	if r.runView(id).Say.Blocked != "" || changed() == before {
+		t.Error("nobody heard of it")
 	}
 }
 
@@ -864,6 +1007,8 @@ Its report comes to you by itself.`
 		t.Fatalf("woken: %q", got)
 	}
 	has(t, r.ok("l1", VerbStatus, "", "").Say, "The user wrote to it: The menu covers the logo. Please look again.", "Last result: ")
+	r.refused(CodeNotReturned, "l1", VerbAccept, id, "Opened it again.")
+	r.act(Act{Verb: ActThreadStop, Target: id}) // without a word
 	r.refused(CodeNotReturned, "l1", VerbAccept, id, "Opened it again.")
 	r.ok(id, VerbResult, "", found)
 	r.onDeliver = func(Run, string) error { return ErrWait{Code: WaitBusy} }

@@ -507,7 +507,6 @@ func (e *Engine) sayToThread(ctx context.Context, dev, id string, a Act) error {
 		l := en.live(r.ID)
 		// What was counted when it started says nothing about this time.
 		l.waited, l.looked, l.gone, l.failed = 0, time.Time{}, time.Time{}, 0
-		l.seen = l.seen || there
 		return nil
 	})
 	if err != nil || done {
@@ -691,7 +690,10 @@ func (e *Engine) sayDraft(_ *entry, p *Project, r *Run, n int64) (draft, error) 
 			w.fails("", "It was not sent.")
 			return nil
 		}
-		stopped := r.Phase == PhaseStopped
+		if p.Hold == HoldStopped { // also when its turn was not seen to end
+			by = ByOwner
+		}
+		stopped := r.Phase == PhaseStopped || p.Hold == HoldStopped
 		r.Phase, r.Why, r.EndedBy, r.Ended, r.Nudged = was.Phase, was.Why, was.EndedBy, was.Ended, was.Nudged
 		r.Opening = was.Opening
 		if stopped { // while this was on its way
