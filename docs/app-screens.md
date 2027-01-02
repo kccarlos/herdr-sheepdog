@@ -564,6 +564,15 @@ read, or when the agent waits for something that only its terminal can answer.
 - **Quote.** Long-press a message and tap **Quote**. It goes into the prompt field
   as `>` lines, after what you already typed, and you write under it. A long
   message is cut to its first 12 lines or 600 characters.
+- **Find in chat.** **⋯ ▸ Find in chat** looks in everything you and the agent wrote, and in
+  the commands and titles of the steps. Capital letters and accents do not matter. The newest
+  place is 1: **∧** goes to older ones, **∨** to newer. "2 of 12+" means that older messages
+  are not read yet. They load by themselves, up to the first message of the chat. Your words in the
+  prompt field are kept, and a question can be answered meanwhile. **Done** stays at the
+  place, and **Latest** goes back to the end. Without a connection it looks only in what is on
+  the phone. With a keyboard: ⌘F, Return for an older place, ⇧Return for a newer one, Esc to close.
+  What you look for stays on the phone. In the browser the same is under the tabs: ⋯ ▸ **Find in
+  chat**, or ⌘F or Ctrl+F after a click in the chat.
 - The prompt field, attachments, approvals and **Stop** work as in the terminal.
   When the agent waits for something that only its terminal can answer, a line
   above the field opens it. While it works, the last line says for how long, as its card does:

@@ -18,6 +18,7 @@ struct AgentWindowMenu: View, Equatable {
         case switchTo(String)
         case carrier(String)
         case view(AgentWindowMode)
+        case find
         /// A pick of Model or Effort: words to type to the agent.
         case line(String)
         case putAway, bringBack
@@ -59,6 +60,8 @@ struct AgentWindowMenu: View, Equatable {
     var showScreen = false
     /// The window shows the agent's chat, not its terminal; nil when the agent has no chat.
     var showsChat: Bool?
+    /// The chat has something to look through.
+    var canFind = false
     /// A session without a terminal of its own, and the agent whose terminal carries it.
     var viewOnly = false
     var terminal: String?
@@ -80,7 +83,7 @@ struct AgentWindowMenu: View, Equatable {
             && a.canResetTextSize == b.canResetTextSize && a.actionsAvailable == b.actionsAvailable
             && a.filesAvailable == b.filesAvailable && a.changesAvailable == b.changesAvailable
             && a.working == b.working && a.showScreen == b.showScreen && a.showsChat == b.showsChat && a.viewOnly == b.viewOnly && a.terminal == b.terminal && a.others == b.others && a.extra == b.extra && a.picks == b.picks && a.canType == b.canType
-            && a.rowMove == b.rowMove && a.isMoved == b.isMoved && a.laterTimes == b.laterTimes
+            && a.rowMove == b.rowMove && a.isMoved == b.isMoved && a.canFind == b.canFind && a.laterTimes == b.laterTimes
     }
 
     var body: some View {
@@ -111,6 +114,7 @@ struct AgentWindowMenu: View, Equatable {
         } else if showsChat == false {
             entries.append(.button(.view(.chat), title: "View as chat", image: "bubble.left.and.bubble.right", id: "agentScreen.menu.viewChat"))
         }
+        if canFind { entries.append(.button(.find, title: "Find in chat", image: "magnifyingglass", id: "agentScreen.menu.find")) }
         // What acts on the terminal is not offered while the chat covers it.
         let overTerminal = showsChat != true && !viewOnly
         if overTerminal { entries.append(.button(.copy, title: "Copy screen", image: "doc.on.doc", id: "agentScreen.menu.copy")) }

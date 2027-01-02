@@ -38,11 +38,12 @@ final class FloatingQuestionsTests: XCTestCase {
     }
 
     /// How high it stands on an iPhone's page once that no longer changes.
-    private func height(_ question: PendingAction, size: DynamicTypeSize = .large, width: CGFloat = 402, room: CGFloat? = nil) async -> CGFloat {
+    private func height(_ question: PendingAction, size: DynamicTypeSize = .large, width: CGFloat = 402, room: CGFloat? = nil, offered: CGFloat = .infinity) async -> CGFloat {
         let seen = Seen()
         let view = FloatingQuestions(cards: [.init(pending: question)], area: Self.area, room: room, answer: { _, _ in })
             .padding(.horizontal, 12)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { seen.height = $0 }
+            .frame(maxHeight: offered)
             .frame(width: width, height: 874, alignment: .bottom)
             .dynamicTypeSize(size)
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: width, height: 874))
@@ -89,6 +90,14 @@ final class FloatingQuestionsTests: XCTestCase {
             let folded = await height(question, size: .accessibility5, room: 300)
             XCTAssertLessThan(folded, 400, "\(name): no room for the question with Yes and No")
         }
+    }
+
+    /// Regression: on an iPad's page, with the keyboard up, "Answer" was pressed to a strip with its word cut.
+    func testTheBarKeepsItsHeightWhereThePageOffersLess() async {
+        let bar = await height(question(nil), size: .accessibility5, room: 100)
+        let pressed = await height(question(nil), size: .accessibility5, room: 100, offered: 90)
+        XCTAssertGreaterThan(bar, 120)
+        XCTAssertEqual(pressed, bar)
     }
 }
 #endif

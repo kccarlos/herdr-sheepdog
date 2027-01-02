@@ -1621,6 +1621,11 @@ hidden. An unchanged record costs the daemon a look at the file, and every five
 seconds one at the agent's processes, so that another session opened in the same
 window is noticed.
 
+Find in a chat has no route of its own: a client reads page after page with `before=` and the last
+`rev`, and looks itself. Because it lets go of its oldest items, it keeps the lines of what it found
+and where pages begin, and asks with `before=` once more to show one. A `reset` in such an answer
+makes all of those lines worthless.
+
 Errors are those of `/message`, without `empty`: a record that holds nothing yet
 is `200` with no items. A `from` or `before` that is no number is `400`.
 

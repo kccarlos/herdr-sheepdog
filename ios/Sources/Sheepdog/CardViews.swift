@@ -318,6 +318,8 @@ struct MarkdownBlocksView: View {
 
     /// In an agent's chat: the paths that are files (`ChatFiles.linked`).
     @Environment(\.chatFiles) private var chatFiles
+    /// In an agent's chat: what find marks (`ChatFindBar`).
+    @Environment(\.chatFound) private var chatFound
 
     var body: some View {
         Group {
@@ -332,35 +334,35 @@ struct MarkdownBlocksView: View {
 
     private var items: some View {
         ForEach(blocks.indices, id: \.self) { index in
-            view(for: blocks[index])
+            view(for: blocks[index], found: chatFound?.after(ChatFind.texts(Array(blocks[..<index]))))
         }
     }
 
-    private func inline(_ text: String) -> AttributedString {
+    private func inline(_ text: String, _ found: ChatFound?) -> Text {
         let out = MarkdownRenderer.inline(text, keepingPaths: keepsPathsWhole)
-        return chatFiles.map { ChatFiles.linked(out, found: $0) } ?? out
+        return Text(chatFiles.map { ChatFiles.linked(out, found: $0) } ?? out, finding: found)
     }
 
     @ViewBuilder
-    private func view(for block: MarkdownRenderer.Block) -> some View {
+    private func view(for block: MarkdownRenderer.Block, found: ChatFound?) -> some View {
         switch block {
         case let .paragraph(text):
-            Text(inline(text))
+            inline(text, found)
                 .fixedSize(horizontal: false, vertical: true)
         case let .heading(text):
-            Text(inline(text))
+            inline(text, found)
                 .font(.headline)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 4)
                 .accessibilityAddTraits(.isHeader)
         case let .list(items):
             VStack(alignment: .leading, spacing: 8) {
-                ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+                ForEach(Array(items.enumerated()), id: \.offset) { index, item in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(item.marker)
                             .monospacedDigit()
                             .foregroundStyle(Theme.muted)
-                        Text(inline(item.text))
+                        inline(item.text, found?.after(items.prefix(index).map { ChatFind.drawn($0.text) }))
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .padding(.leading, CGFloat(item.depth) * 18)
@@ -368,18 +370,19 @@ struct MarkdownBlocksView: View {
                 }
             }
         case let .code(text):
-            CodeBlockView(text: text)
+            CodeBlockView(text: text, found: found)
         case let .table(table):
-            MarkdownTableView(table: table)
+            MarkdownTableView(table: table).environment(\.chatFound, found)
         case let .image(alt, source):
             if let image {
                 image(alt, source)
             } else {
-                Text(MarkdownRenderer.inline("![\(alt)](\(source))"))
+                inline("![\(alt)](\(source))", found)
                     .fixedSize(horizontal: false, vertical: true)
             }
         case let .quote(blocks):
             MarkdownBlocksView(blocks: blocks, keepsPathsWhole: keepsPathsWhole, image: image)
+                .environment(\.chatFound, found)
                 .foregroundStyle(Theme.mutedOnFill) // code in it stands on `fill`
                 .padding(.leading, 14)
                 .overlay(alignment: .leading) {
@@ -394,16 +397,10 @@ struct MarkdownBlocksView: View {
 /// Monospaced text that keeps its lines and scrolls sideways.
 struct CodeBlockView: View {
     let text: String
+    var found: ChatFound?
 
     var body: some View {
-        ScrollView(.horizontal) {
-            Text(text)
-                .font(.footnote.monospaced())
-                .fixedSize()
-                .textSelection(.enabled)
-                .padding(12)
-        }
-        .scrollIndicators(.hidden)
+        SidewaysText(text: Text(AttributedString(text), finding: found).font(.footnote.monospaced()), inset: 12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.fill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
@@ -421,10 +418,18 @@ struct MarkdownTableView: View {
     let table: MarkdownRenderer.Table
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.chatFiles) private var chatFiles
+    @Environment(\.chatFound) private var chatFound
 
-    private func inline(_ text: String) -> AttributedString {
+    /// `row`: -1 for the header.
+    private func inline(_ text: String, row: Int, column: Int) -> Text {
         let out = MarkdownRenderer.inline(text)
-        return chatFiles.map { ChatFiles.linked(out, found: $0) } ?? out
+        var before: [String] = []
+        if chatFound != nil {
+            if row >= 0 { before = table.header + table.rows.prefix(row).joined() }
+            before += (row < 0 ? table.header : table.rows[row]).prefix(column)
+        }
+        let found = chatFound?.after(before.map(ChatFind.drawn))
+        return Text(chatFiles.map { ChatFiles.linked(out, found: $0) } ?? out, finding: found)
     }
 
     var body: some View {
@@ -462,7 +467,7 @@ struct MarkdownTableView: View {
         Grid(alignment: .leading, horizontalSpacing: 0, verticalSpacing: 0) {
             GridRow {
                 ForEach(Array(table.header.enumerated()), id: \.offset) { column, title in
-                    Text(inline(title))
+                    inline(title, row: -1, column: column)
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(Theme.muted)
                         .fixedSize()
@@ -480,7 +485,7 @@ struct MarkdownTableView: View {
                 }
                 GridRow {
                     ForEach(Array(row.enumerated()), id: \.offset) { column, value in
-                        Text(inline(value))
+                        inline(value, row: index, column: column)
                             .font(.subheadline)
                             .fontWeight(column == 0 ? .medium : .regular)
                             .fixedSize()
@@ -502,19 +507,19 @@ struct MarkdownTableView: View {
     /// their column's name.
     private var stacked: some View {
         VStack(alignment: .leading, spacing: 8) {
-            ForEach(Array(table.rows.enumerated()), id: \.offset) { _, row in
+            ForEach(Array(table.rows.enumerated()), id: \.offset) { index, row in
                 VStack(alignment: .leading, spacing: 6) {
                     ForEach(Array(row.enumerated()), id: \.offset) { column, value in
                         if column == 0 {
-                            Text(inline(value.isEmpty ? "—" : value))
+                            inline(value.isEmpty ? "—" : value, row: index, column: column)
                                 .font(.subheadline.weight(.semibold))
                                 .fixedSize(horizontal: false, vertical: true)
                         } else if !value.isEmpty {
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(inline(column < table.header.count ? table.header[column] : ""))
+                                inline(column < table.header.count ? table.header[column] : "", row: -1, column: column)
                                     .font(.caption.weight(.medium))
                                     .foregroundStyle(Theme.muted)
-                                Text(inline(value))
+                                inline(value, row: index, column: column)
                                     .font(.subheadline)
                                     .fixedSize(horizontal: false, vertical: true)
                             }

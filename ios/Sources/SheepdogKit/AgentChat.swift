@@ -296,6 +296,9 @@ public struct AgentChatLog: Equatable, Sendable {
         return .older(rev: rev, before: first.line)
     }
 
+    /// The page before a line that find in the chat has come to.
+    public func ask(before line: Int64) -> Ask { .older(rev: rev, before: line) }
+
     /// Seconds until the next question.
     public func pause(working: Bool) -> TimeInterval { working || !sent.isEmpty ? 1.5 : 4 }
 

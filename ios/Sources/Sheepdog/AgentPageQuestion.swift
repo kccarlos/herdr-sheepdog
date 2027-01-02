@@ -12,6 +12,8 @@ struct AgentPageQuestion: View {
     /// The page's height, and what of it stands over and under the card.
     let area: CGFloat
     let taken: CGFloat
+    /// Find is open: a line of the chat, the place it found, has to stay readable.
+    let finds: Bool
     let computer: String?
     let model: SessionViewModel
     let openTerminal: () -> Void
@@ -21,15 +23,17 @@ struct AgentPageQuestion: View {
     /// The space over the card, and so much of the chat or the terminal is left over that.
     private static let gap: CGFloat = 8
     private static let peek: CGFloat = 32
+    @ScaledMetric(relativeTo: .body) private var line: CGFloat = 24
     @Environment(\.editActions) private var editActions
     @Environment(\.openAgentWindow) private var openWindow
 
     var body: some View {
         let ownerID = computer ?? model.currentComputerID
         let block = inputs.live.lastBlock
+        let peek = finds ? max(Self.peek, line + 8) : Self.peek
         FloatingQuestions(
             cards: [card], voiceQuestionID: inputs.voiceQuestionID, area: area,
-            room: max(area - taken - Self.gap - Self.peek, 0), since: inputs.live.stateSince, place: inputs.queue?.place,
+            room: max(area - taken - Self.gap - peek, 0), since: inputs.live.stateSince, place: inputs.queue?.place,
             showNext: inputs.queue.map { queue in { open(queue.next) } }, computer: computer
         ) { id, indexes in
             model.afterAnswer.answering(model.questionKey(id), at: place, block: block)

@@ -59,6 +59,7 @@ struct MainView: View {
                 open(request)
             }
             .background { KeyboardShortcuts(commands: commands) }
+            .background { ChatFindKey(ui: ui) }
             // Outside the chrome, so its sheets (New agent, Spaces) see them.
             .environment(ui)
             .environment(\.motionNamespace, motion)

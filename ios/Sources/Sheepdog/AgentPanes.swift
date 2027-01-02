@@ -81,6 +81,7 @@ struct AgentPanes: View {
                 splitCandidates: two ? [] : model.agents(beside: id),
                 onSplit: two ? nil : { other in withAnimation(Theme.ease(reduceMotion: reduceMotion)) { ui.beside(other) } },
                 focused: two && ui.focusedPane == index,
+                takesKeys: PaneChrome.takesKeys(index, of: panes.count, focused: ui.focusedPane),
                 onGone: { ui.close(pane: index) },
                 onSwitch: { ui.replace(pane: index, with: $0) },
                 extraMenu: supportsMultipleWindows ? .init(title: "Open in New Window", image: "macwindow.badge.plus", id: "agentScreen.menu.newWindow") {
@@ -231,6 +232,7 @@ private struct AgentWindowContent: View {
         }
         .containerCornerOffset(.top, sizeToFit: true)
         .background(Theme.surface)
+        .background { ChatFindKey(ui: ui) }
         .environment(ui)
         .environment(\.openAgentWindow, OpenWindowAction { if case let .next(to) = $0 { next = to } })
         .onAppear {

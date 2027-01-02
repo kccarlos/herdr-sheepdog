@@ -10,7 +10,24 @@ struct AgentChatRowView: View {
     let show: (AgentChatItem.Picture) -> Void
 
     var body: some View {
-        content.frame(maxWidth: .infinity, alignment: .leading)
+        content
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .overlayPreferenceValue(Text.LayoutKey.self) { texts in
+                if let hit = chat.find.marks?.at, row.itemID == hit.id {
+                    GeometryReader { proxy in
+                        let stands = FoundHere.place(texts, proxy).map { Stands(hit: hit, from: $0.minY.rounded(), to: $0.maxY.rounded()) }
+                        Color.clear.onChange(of: stands, initial: true) { if let stands { chat.list?.stands(stands, in: row.id) } }
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
+            }
+    }
+
+    /// Where the place the reader is at stands in its row, from the row's top.
+    struct Stands: Equatable {
+        var hit: ChatFinder.Hit
+        var from, to: CGFloat
     }
 
     @ViewBuilder private var content: some View {
@@ -28,7 +45,7 @@ struct AgentChatRowView: View {
                 .padding(.top, chat.gap(over: row.id) ?? 18)
         case let .user(item, text, isOpen):
             UserWords(text: text, whole: item.text ?? text, label: "You: \(text)", id: "agentChat.user", isOpen: isOpen, isCut: item.cut,
-                      toggle: { chat.toggle(row.id) }, chat: chat)
+                      toggle: { chat.toggle(row.id) }, chat: chat, found: chat.find.found(in: item))
                 .padding(.top, chat.gap(over: row.id) ?? 18)
         case let .sent(words):
             UserWords(text: words.text, whole: words.text, label: "You: \(words.text), sending", id: "agentChat.sent", isOpen: nil, isCut: false, toggle: {}, chat: chat)
@@ -37,6 +54,7 @@ struct AgentChatRowView: View {
                 .padding(.top, chat.gap(over: row.id) ?? 18)
         case let .prose(_, item, blocks, isFirst, isLast):
             prose(item, blocks, isLast: isLast)
+                .environment(\.chatFound, chat.find.found(in: item, piece: row.piece))
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(isFirst ? "\(agent):" : "\(agent), continued:")
                 .accessibilityIdentifier("agentChat.assistant")
@@ -99,11 +117,14 @@ struct AgentChatRowView: View {
     }
 
     private func step(_ item: AgentChatItem, _ tool: AgentChatItem.Tool, isOpen: Bool) -> some View {
-        AgentChatFold(symbol: tool.symbol, title: tool.line, isCode: true, state: tool.state, isOpen: isOpen, label: tool.spoken,
-                      id: "agentChat.tool.\(item.id)") {
+        // Marked only when this step has the words.
+        let found = chat.find.stepFound(item)
+        return AgentChatFold(symbol: tool.symbol, title: tool.line, isCode: true, state: tool.state, isOpen: isOpen, label: tool.spoken,
+                             id: "agentChat.tool.\(item.id)", marked: Text.step(tool, found), isWhole: found?.at != nil) {
             chat.toggle(row.id)
         } inside: {
-            AgentChatToolDetails(tool: tool)
+            // One ink mark: where the line has the words, those of the command are grey.
+            AgentChatToolDetails(tool: tool, found: found?.after([tool.line]))
         }
     }
 
@@ -118,7 +139,7 @@ struct AgentChatRowView: View {
     }
 
     private func notice(_ item: AgentChatItem) -> some View {
-        Text(item.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "")
+        Text(AttributedString(item.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""), finding: chat.find.found(in: item))
             .font(.caption)
             .foregroundStyle(Theme.muted)
             .multilineTextAlignment(.center)
@@ -167,6 +188,8 @@ private struct UserWords: View {
     let isCut: Bool
     let toggle: () -> Void
     let chat: AgentChatController
+    /// What find marks in them.
+    var found: ChatFound?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.horizontalSizeClass) private var sizeClass
 
@@ -178,7 +201,7 @@ private struct UserWords: View {
     var body: some View {
         BubbleWidth(fraction: fraction, trailing: true) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(text)
+                Text(AttributedString(text), finding: found)
                     .font(.body)
                     .foregroundStyle(Theme.ink)
                     .fixedSize(horizontal: false, vertical: true)
@@ -217,6 +240,10 @@ private struct AgentChatFold<Inside: View>: View {
     let isOpen: Bool
     let label: String
     let id: String
+    /// The title with what find marks in it.
+    var marked: Text?
+    /// Not cut: the reader was taken to it, and the word can be anywhere in it.
+    var isWhole = false
     let toggle: () -> Void
     @ViewBuilder var inside: () -> Inside
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -230,10 +257,10 @@ private struct AgentChatFold<Inside: View>: View {
                         .font(.footnote)
                         .foregroundStyle(Theme.muted)
                         .frame(minWidth: 20)
-                    Text(title)
+                    (marked ?? Text(verbatim: title))
                         .font(isCode ? Font.footnote.monospaced() : Font.footnote)
                         .foregroundStyle(Theme.muted)
-                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
+                        .lineLimit(isWhole ? nil : dynamicTypeSize.isAccessibilitySize ? 3 : 1)
                         .truncationMode(.middle)
                         .multilineTextAlignment(.leading)
                     if state == .failed {
@@ -269,27 +296,21 @@ private struct AgentChatFold<Inside: View>: View {
 /// What went into a step and what came out. An edit's lines wear the diff's colours.
 private struct AgentChatToolDetails: View {
     let tool: AgentChatItem.Tool
+    /// What find marks in the command.
+    var found: ChatFound?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let input = tool.input, !input.isEmpty { block(tool.what == .edit ? Self.diff(input) : AttributedString(input), "Input") }
-            if let output = tool.output, !output.isEmpty { block(AttributedString(output), "Output") }
+            if let input = tool.input, !input.isEmpty { block(tool.what == .edit ? Text(Self.diff(input)) : Text(AttributedString(input), finding: tool.what == .run ? found : nil), "Input") }
+            if let output = tool.output, !output.isEmpty { block(Text(verbatim: output), "Output") }
             if (tool.input ?? "").isEmpty, (tool.output ?? "").isEmpty {
                 Text(tool.state == .running ? "Nothing to show yet." : "Nothing more to show.").font(.footnote).foregroundStyle(Theme.muted)
             }
         }
     }
 
-    private func block(_ text: AttributedString, _ name: String) -> some View {
-        ScrollView(.horizontal) {
-            Text(text)
-                .font(.caption.monospaced())
-                .foregroundStyle(Theme.ink)
-                .fixedSize()
-                .textSelection(.enabled)
-                .padding(10)
-        }
-        .scrollIndicators(.hidden)
+    private func block(_ text: Text, _ name: String) -> some View {
+        SidewaysText(text: text.font(.caption.monospaced()).foregroundStyle(Theme.ink), inset: 10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.fill, in: RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous))
         .accessibilityElement(children: .contain)

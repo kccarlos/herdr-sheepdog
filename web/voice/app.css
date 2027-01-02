@@ -123,6 +123,28 @@ svg.i { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-widt
 #agent-chat-rows > :first-child { margin-top: auto; } /* a short one stands at the field */
 #agent-chat-rows .file-link { display: inline; min-height: 0; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: start; text-decoration: underline; overflow-wrap: anywhere; cursor: pointer; }
 #agent-chat-end { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); }
+/* Find in a chat. The place you are at is ink, the others grey: orange is for an agent that needs you. */
+#find-bar { flex: none; border-bottom: 1px solid var(--line); animation: fade .2s cubic-bezier(.2, .8, .2, 1); }
+@keyframes fade { from { opacity: 0; } }
+.find-row { display: flex; align-items: center; padding: 8px 12px; }
+.find-field { flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px; min-height: 44px; padding: 0 14px; border: 1px solid var(--edge); border-radius: 22px; background: var(--card); }
+.find-field:focus-within { border-color: var(--fg); box-shadow: 0 0 0 1px var(--fg); }
+.find-field .i { width: 17px; height: 17px; color: var(--muted); }
+#find-text { flex: 1; min-width: 0; min-height: 42px; padding: 0; border: 0; background: none; -webkit-appearance: none; appearance: none; }
+#find-text::placeholder { color: var(--muted); opacity: 1; }
+#find-count { flex: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+:is(#find-older, #find-newer) { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 50%; }
+:is(#find-older, #find-newer) .i { width: 18px; height: 18px; stroke-width: 2.2; }
+:is(#find-older, #find-newer)[aria-disabled=true] { opacity: .35; cursor: default; }
+#find-bar .out-link { margin: 0 -5px 0 0; }
+#find-line { display: flex; align-items: center; gap: 9px; min-height: 36px; margin-top: -6px; padding: 0 16px 6px; }
+#find-line .i { width: 16px; height: 16px; color: var(--working); }
+#find-line .out-link { margin: -4px -5px -4px 0; }
+#find-bar:not([hidden]) ~ #agent-chat #agent-chat-end { display: none; } /* it would cover the place; Done brings it */
+::highlight(found) { background-color: color-mix(in srgb, var(--fg) 24%, var(--bg)); color: var(--fg); }
+::highlight(found-at) { background-color: var(--fg); color: var(--bg); }
+.found-row { background: var(--soft); }
+.found-step :is(p.step, .step > summary) .cut { white-space: normal; overflow-wrap: anywhere; } /* the word can be in the part that is cut */
 .it { min-width: 0; max-width: 100%; }
 .it.user { align-self: flex-end; max-width: 84%; text-align: right; }
 .it .me { max-width: none; text-align: left; }
@@ -637,5 +659,5 @@ form.ask { display: grid; gap: 12px; padding: 16px; }
 @media (hover: hover) and (pointer: fine) { .o kbd { display: inline-block; } #btn-shortcuts { display: flex; } }
 @media (min-width: 720px) and (min-height: 600px) { #btn-shortcuts { display: flex; } } /* an iPad can have a keyboard */
 /* Very large text: names and titles wrap instead of being cut. */
-@container (max-width: 15rem) { .l1 { flex-wrap: wrap; } :is(.l1, .top, .q.min) .cut { white-space: normal; overflow-wrap: anywhere; } .menu > div { max-height: 60cqh; } }
+@container (max-width: 15rem) { .find-row { flex-wrap: wrap; justify-content: flex-end; } .find-field { flex: 1 0 100%; } .l1 { flex-wrap: wrap; } :is(.l1, .top, .q.min) .cut { white-space: normal; overflow-wrap: anywhere; } .menu > div { max-height: 60cqh; } }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
