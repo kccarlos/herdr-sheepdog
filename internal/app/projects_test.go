@@ -28,6 +28,7 @@ import (
 	"github.com/kccarlos/herdr-sheepdog/internal/pair"
 	"github.com/kccarlos/herdr-sheepdog/internal/projects"
 	"github.com/kccarlos/herdr-sheepdog/internal/web"
+	"github.com/kccarlos/herdr-sheepdog/internal/workerlog"
 )
 
 // restScreen is Claude Code at rest, with an empty input line.
@@ -44,6 +45,8 @@ type projectWorld struct {
 	stop   func()
 	ticket string
 	voice  string // VoiceOff unless it is set
+	// session is the conversation that the program reports at its start; nil: none.
+	session func(pane string) *herdr.AgentSession
 
 	mu    sync.Mutex
 	panes int
@@ -115,7 +118,11 @@ func newProjectWorld(t *testing.T) *projectWorld {
 		w.args = append(w.args, in.Args)
 		w.mu.Unlock()
 		w.srv.SetScreen(in.PaneID, restScreen)
-		w.srv.SetAgent(herdr.AgentInfo{PaneID: in.PaneID, WorkspaceID: "w20", Agent: in.Kind, Name: in.Name, Status: herdr.StateIdle})
+		agent := herdr.AgentInfo{PaneID: in.PaneID, WorkspaceID: "w20", Agent: in.Kind, Name: in.Name, Status: herdr.StateIdle}
+		if w.session != nil {
+			agent.Session, agent.Cwd = w.session(in.PaneID), w.folder
+		}
+		w.srv.SetAgent(agent)
 		return map[string]any{"type": "agent_started", "agent": map[string]any{"pane_id": in.PaneID}, "argv": []string{in.Kind}}, nil
 	})
 	w.srv.Handle("agent.prompt", func(p json.RawMessage) (any, error) {
@@ -408,6 +415,100 @@ func TestProjectFromTheFirstWordToARestart(t *testing.T) {
 	}
 	if got := w.typed(lead); len(got) != before {
 		t.Fatalf("the lead went on by itself: %q", got[before:])
+	}
+}
+
+// Guards against a closed thread that the owner cannot write to through the real
+// route and host, one that opens without its conversation or in another folder,
+// and a message that is typed twice when it is sent twice.
+// slow: three agents start one after the other, with the real pauses of a start.
+func TestWriteToAClosedThread(t *testing.T) {
+	const session, leads = "5f0c1d3e-7a52-4c1b-9d41-0c8e7b2a6f01", "5f0c1d3e-7a52-4c1b-9d41-0c8e7b2a6f02"
+	claude := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", claude)
+	w := newProjectWorld(t)
+	records := filepath.Join(claude, "projects", workerlog.ClaudeSlug(w.folder))
+	if err := os.MkdirAll(records, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{session, leads} {
+		line := fmt.Sprintf(`{"type":"user","cwd":%q,"message":{"role":"user","content":"Check every link."}}`+"\n", w.folder)
+		if err := os.WriteFile(filepath.Join(records, id+".jsonl"), []byte(line), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w.session = func(pane string) *herdr.AgentSession {
+		id := session // of the thread, also when it is opened again
+		if pane == "w20:p1" {
+			id = leads
+		}
+		return &herdr.AgentSession{Source: "herdr:claude", Agent: "claude", Kind: herdr.SessionKindID, Value: id}
+	}
+	w.start()
+	w.pair()
+	var head projects.Head
+	w.must(http.StatusCreated, http.MethodPost, "/api/projects", map[string]any{"folder": w.folder, "goal": "Move the garden site."}, &head)
+	lead, path := head.Lead.PaneID, "/api/projects/"+head.ID
+	waitFor(t, 10*time.Second, func() bool { return len(w.typed(lead)) == 1 }, "the lead's first text")
+	if r := w.agent(lead, projects.VerbStart, "Check the links", map[string][]string{"brief": {"Check every link."}, "model": {"sonnet"}}); !r.OK {
+		t.Fatalf("start = %+v", r)
+	}
+	var v projects.View
+	view := func() projects.RunView {
+		v = projects.View{}
+		w.must(http.StatusOK, http.MethodGet, path, nil, &v)
+		if len(v.Runs) == 0 {
+			return projects.RunView{}
+		}
+		return v.Runs[0]
+	}
+	waitFor(t, 10*time.Second, func() bool { return view().Status == projects.PhaseWorking && len(w.typed(v.Runs[0].PaneID)) == 1 }, "the thread's task")
+	old := v.Runs[0].PaneID
+	if r := w.agent(old, projects.VerbResult, "I found two dead links.", nil); !r.OK {
+		t.Fatalf("result = %+v", r)
+	}
+	w.srv.SetStatus(old, herdr.StateIdle)
+	w.srv.SetStatus(lead, herdr.StateIdle)
+	var code int
+	var body string
+	waitFor(t, 15*time.Second, func() bool {
+		code, body = w.call(http.MethodPost, path+"/threads/t1/close", map[string]any{}, nil)
+		return code == http.StatusOK
+	}, "the close")
+	if r := view(); r.Status != projects.PhaseClosed || r.Say == nil || *r.Say != (projects.SayView{Can: true}) {
+		t.Fatalf("closed (%s): %+v, say %+v", body, r, r.Say)
+	}
+
+	// Until the watcher has seen it go, the closed agent still counts as there.
+	waitFor(t, 15*time.Second, func() bool {
+		_, state := w.call(http.MethodGet, "/api/state", nil, nil)
+		return !strings.Contains(state, `"`+old+`"`)
+	}, "the closed agent to leave the list")
+
+	in := map[string]any{"id": "m-1", "text": "Take them out.\nLeave the shop."}
+	for range 2 {
+		if code, body := w.call(http.MethodPost, path+"/threads/t1/say", in, nil); code != http.StatusOK {
+			t.Fatalf("say = %d %s", code, body)
+		}
+	}
+	waitFor(t, 20*time.Second, func() bool {
+		r := view()
+		return r.Said != nil && r.Said.State != projects.WordsWaits
+	}, "the words to go")
+	r := v.Runs[0]
+	if r.Said.State != projects.WordsSent || r.Said.Device != "Phone" || r.Status != projects.PhaseWorking || !r.Earlier || r.PaneID == old {
+		t.Fatalf("after the words: %+v, said %+v", r, r.Said)
+	}
+	got := w.typed(r.PaneID)
+	if len(got) != 1 || !strings.Contains(got[0], "The user says:\n> Take them out.\n> Leave the shop.\n") || strings.Contains(got[0], "You are one thread") {
+		t.Errorf("the thread got %q", got)
+	}
+	w.mu.Lock()
+	args := w.args[len(w.args)-1]
+	starts := len(w.args)
+	w.mu.Unlock()
+	if starts != 3 || len(args) != 5 || !slices.Equal(args[:4], []string{"--resume", session, "--model", "sonnet"}) || !strings.HasPrefix(args[4], "--allowedTools=Bash(") {
+		t.Errorf("start %d has the arguments %q", starts, args)
 	}
 }
 
