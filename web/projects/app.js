@@ -18,6 +18,7 @@ import { onlySteadyTouches } from '../voice/steady.js';
 import { put, questionCard } from '../voice/screens.js';
 import { followKeyboard } from '../voice/ui.js';
 import { createCallBar } from './callbar.js';
+import { paintDetail, threadAt } from './detail.js';
 import { KEY, seen } from './mark.js';
 import { lineSign, projectHref, sign, voiceHref } from './parts.js';
 import { projectRows } from './rows.js';
@@ -692,35 +693,29 @@ function showSheet() {
   if (over) sheet.showModal(); else sheet.show();
 }
 
+const SHEETS = { results: 'Results and notes', note: 'Add a note', settings: 'Project settings' };
+const alive = (pane) => Boolean(pane && state.appState?.agents?.some((a) => a.pane_id === pane));
+
 function paintSheet() {
   const v = view(), part = route.page === 'project' ? route.part : '';
-  const offer = part ? suggest.suggestionOf(v, part) : null, run = v?.runs.find((r) => r.id === (offer?.item.run || part)); // a suggestion that was started is its thread
   $('note-form').hidden = part !== 'note';
   $('set-form').hidden = part !== 'settings' || !v;
   if (!part) return;
+  if (!SHEETS[part]) return paintThread(v, part);
   if (part === 'settings') fillSettings();
-  const alive = (pane) => Boolean(pane && state.appState?.agents?.some((a) => a.pane_id === pane));
-  $('sheet-title').textContent = { results: 'Results and notes', note: 'Add a note', settings: 'Project settings' }[part] || run?.title || offer?.item.title || (v ? 'That thread is not here' : '');
-  const mine = run && queue().find((q) => q.card && q.card.pending.pane_id === run.pane_id && (!q.done || q.age < 2 * MOVE_MS + SLOW_MS)), box = $('sheet-ask');
-  const was = box.contains(document.activeElement) && document.activeElement?.dataset.words ? document.activeElement : null;
-  put(box, () => (mine ? questionCard(mine.card, { here: true, mark: sign('needs_you'), busy: approvals.busy() || paired === false, say: bar.says() }) : ''));
-  keepWords(box, approvals, was);
-  fitCommand(box);
-  fitEdit(box);
-  if (mine && !mine.done) { askedIn.set(mine.key, v.id); approvals.saw(mine.card); }
-  settling(box, mine && !mine.done ? marked(mine) : '');
-  put($('sheet-body'), () => {
-    if (!v || part === 'note' || part === 'settings') return '';
-    if (part === 'results') return html.resultsHTML(v);
-    if (!run && offer) return suggest.briefHTML(offer);
-    if (!run) return '<p class="mu">It may belong to another project.</p>';
-    const files = [run.pane_id, run.branch ? '' : v.lead.pane_id].find(alive) || '';
-    const asks = v.events.filter((e) => e.run === run.id && (e.kind === 'asked' || e.kind === 'told'));
-    const other = v.line_kind === 'needs_you' && !(mine && v.needs_you < 2) ? [html.lineParts(v)[0], projectHref(v.id)] : null;
-    return html.threadHTML(run, { alive: alive(run.pane_id), files, asks, other });
-  });
-  put($('sheet-foot'), () => (run ? html.threadFoot(run, { alive: alive(run.pane_id), busy }) : offer ? suggest.briefFoot(offer, { ...cardHow(offer.card), busy: Boolean(starts.get(cardKey(offer.card))?.items) }) : ''));
+  $('sheet-title').textContent = SHEETS[part];
+  for (const at of ['ask', 'foot']) put($('sheet-' + at), () => '');
+  put($('sheet-body'), () => (v && part === 'results' ? html.resultsHTML(v) : ''));
   if (v) $('set-note').textContent = `${v.limits.today} of ${v.limits.per_day} threads were started in the last 24 hours.`;
+}
+
+/** A thread, or the brief of a suggestion. */
+function paintThread(v, part) {
+  const { run, offer } = threadAt(v, part), box = { title: $('sheet-title'), ask: $('sheet-ask'), body: $('sheet-body'), foot: $('sheet-foot') };
+  const mine = run && queue().find((q) => q.card && q.card.pending.pane_id === run.pane_id && (!q.done || q.age < 2 * MOVE_MS + SLOW_MS));
+  paintDetail(box, { v, run, offer, mine, alive, approvals, shut: approvals.busy() || paired === false, says: bar.says(), busy, start: offer && { ...cardHow(offer.card), busy: Boolean(starts.get(cardKey(offer.card))?.items) } });
+  if (mine && !mine.done) { askedIn.set(mine.key, v.id); approvals.saw(mine.card); }
+  settling(box.ask, mine && !mine.done ? marked(mine) : '');
 }
 
 // ---------------------------------------------------------------- a new project
