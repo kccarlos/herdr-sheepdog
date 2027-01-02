@@ -176,6 +176,7 @@ func TestProjectActs(t *testing.T) {
 		want        []any
 	}{
 		{"POST ", `{"folder":"/g","goal":"Move it","kind":"codex","heard":"x","Heard":"x","-":"x"}`, []any{f.dev, projects.Create{Folder: "/g", Goal: "Move it", Kind: "codex"}}},
+		{"POST ", `{"folder":"/g"}`, []any{f.dev, projects.Create{Folder: "/g"}}}, // the goal comes as the first message
 		{"POST /p3k9/say", `{"text":"Go on","heard":"go on","Heard":"x"}`, []any{f.dev, "p3k9", projects.Words{Text: "Go on"}}},
 		{"POST /p3k9/stop", `{}`, act(projects.Act{Verb: "stop"})},
 		{"POST /p3k9/continue", ``, act(projects.Act{Verb: "continue"})},
@@ -343,8 +344,8 @@ func TestProjectsInState(t *testing.T) {
 			t.Errorf("agent %s has the tag %+v", a.PaneID, a.Project)
 		}
 	}
-	if !slices.Contains(f.srv.features(), wsproto.FeatureProjects) {
-		t.Error("the feature is not listed")
+	if has := f.srv.features(); !slices.Contains(has, wsproto.FeatureProjects) || !slices.Contains(has, wsproto.FeatureProjectGoalOptional) {
+		t.Error("a feature is not listed")
 	}
 	if resp := f.getJSON("/api/events?kinds=project", nil); resp != http.StatusOK {
 		t.Errorf("events of the family project = %d", resp)

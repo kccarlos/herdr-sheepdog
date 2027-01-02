@@ -126,7 +126,7 @@ func isRefusal(err error) bool {
 func (s *Server) handleProjectCreate(w http.ResponseWriter, r *http.Request, api projects.API, dev string) {
 	var in projects.Create
 	if err := readJSON(r, &in); err != nil {
-		writeProjectError(w, badProjectInput(`{"folder": "…", "goal": "…"}`))
+		writeProjectError(w, badProjectInput(`{"folder": "…"}`))
 		return
 	}
 	// Not the request's context: a phone that goes away must not leave half a start.

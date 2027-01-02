@@ -106,6 +106,7 @@ binary version.
   | `folders.create` | New folder here, `POST /api/folders` (*Folders*) | with `folders` |
   | `plans` | the plans assistants proposed, `/api/plans` (*Plans*) | when `plans.json` can be read (always, in practice) |
   | `projects` | one conversation with a lead and its threads, `/api/projects` (*Projects*) | when the records of projects can be read (always, in practice) |
+  | `project-goal-optional` | `POST /api/projects` takes no `goal`; the first message becomes it (*Projects*) | with `projects` |
   | `voice-call` | a call put through to an agent's own voice: the `call` message, `call` on an agent of `/api/state`, `POST /api/agents/{pane_id}/call`, `POST /api/call/end`, `voice_calls` in the settings (*Voice calls*) | with a voice and real agents (not with `--voice=off` or `--herdr=mock`) |
   | `pending-edit` | the change a question is about: `edit` on a question, `GET /api/pending/{id}/edit`, `edit_hash` and `edit_seen` on an answer (*The edit*) | with `screen` |
   | `agent-later` | `POST /api/agents/{pane_id}/put-away` and `/later`; `put_away`, `later` and `back_from_later` in an `attention` (*Later and Put away*) | with `attention` |
@@ -2954,11 +2955,11 @@ device: this computer itself gets `403 proof_required`.
 | Route | Body | Answer |
 |---|---|---|
 | `GET /api/projects` | | `{"projects":[Head],"archived":[Head]}`, each the newest first |
-| `POST /api/projects` | `{"folder","goal","name"?,"kind"?,"model"?,"effort"?}` | `201` Head |
+| `POST /api/projects` | `{"folder","goal"?,"name"?,"kind"?,"model"?,"effort"?}` | `201` Head |
 | `GET /{id}` | | View |
 | `GET /{id}/chat?rev=&from=&before=` | | one chat over all leads, as *Agent window: the chat* |
 | `GET /{id}/chat/image?ref=` | | a picture of it |
-| `POST /{id}/say` | `{"text"}` | `{"kind":"sent"\|"held","included":2}`: `held` is the lead's *Held message*, `included` the reports that went with it |
+| `POST /{id}/say` | `{"text"}` | `{"kind":"sent"\|"held","included":2}`: `held` is the lead's *Held message*, `included` the reports that went with it. `"started":true`: it was the first message |
 | `POST /{id}/stop` | `{}` | View with `stop`: Stop all |
 | `POST /{id}/continue` | `{}` | View |
 | `POST /{id}/lead` | `{"how":"reopen"\|"fresh"}` | View |
@@ -2985,6 +2986,14 @@ device: this computer itself gets `403 proof_required`.
   asks the oldest thing that needs the person (`title` is `""` for the `role` `lead`; without
   `question_id` it is `open_decision`); `line_run`, the one thread `line` names; `steps`, `{"done","of"}` over the open threads;
   `left_out`, how many things the results since the person last wrote name as not done.
+- **Not started.** With the feature `project-goal-optional` a project needs no `goal`; without the feature an empty one
+  is refused. Nothing runs then, and its Head has `"not_started":true`, else left out, with `line` "Not started",
+  `line_kind` `ready`, `lead.state` `idle` and no `pane_id`; its chat is empty. The first message (`say`) is its goal, with a goal's
+  limit, and its answer waits until the lead is started, as that of creating one does: `{"kind":"held","included":0,"started":true}`.
+  No held message goes with it: the words are `goal` of the View from then on. When the lead cannot be
+  started the refusal says why, the project has not started, and `draft` of the View, else left out, has the words to send
+  again, also after a restart of the daemon in between. Send them with a new `Idempotency-Key`, since an error is replayed too. Until the
+  first message, `/lead` is `409 not_started`, and `/stop` and `/continue` change nothing. `view-not-started.json` is a sample.
 - **View** is Head and the rest of the page. `question_ids`, and `question_id` of a thread, are ids of
   `questions` in `/api/state`: draw that card. `status` of a thread is `starting`, `working`, `waiting`, `asked`,
   `blocked`, `returned`, `silent`, `stopped`, `failed` or `closed`. `result` is the thread's word, `checked` the

@@ -240,3 +240,46 @@ test('a question about a change names it, and shows all of it', async (t) => {
   page.press({ agent: 'lead-pa', tab: 'term' });
   assert.equal(to, '/voice#agent/lead-pa/term');
 });
+
+const empty = (more) => ({ ...JSON.parse(readFileSync(new URL('../../internal/projects/testdata/view-not-started.json', import.meta.url), 'utf8')), id: 'pa', draft: undefined, ...more });
+
+// Catches: a form that still wants a goal, or sends an empty one, which an older daemon would refuse in other words.
+test('a folder is enough to create a project, and a goal goes along when there is one', async (t) => {
+  const net = { views: [project('pb')], answer: () => [201, empty()] };
+  const page = await boot(t, net, '#new');
+  location.replace = () => {};
+  page.els.folder.value = '/g';
+  const create = async () => { page.els.new.on.submit({ preventDefault() {} }); await page.settle(); };
+  await create();
+  page.els.goal.value = 'Move it';
+  page.els.kind.value = 'claude';
+  await create();
+  assert.deepEqual(net.posts.map(([path, { folder, goal }]) => [path, folder, goal]), [['/api/projects', '/g', undefined], ['/api/projects', '/g', 'Move it']]);
+});
+
+// Catches: a first message that is gone after its lead did not start, here or on a page that is opened later.
+test('a first message whose lead did not start can be sent again, also from a page that did not write it', async (t) => {
+  const net = { views: [empty()], answer: () => { net.views = [empty({ draft: 'Move it' })]; return [502, { code: 'start_failed', error: 'The terminal did not open.' }]; } };
+  const page = await boot(t, net, '#pa');
+  await page.tick();
+  assert.match(page.chat(), /Your first message is the goal/);
+  page.type('Move it');
+  page.send();
+  await page.settle();
+  await page.news();
+  await page.tick();
+  assert.equal(page.chat().match(/Move it/g).length, 1);
+  assert.match(page.chat(), /Not sent\. The terminal did not open\.[^]*Try again/);
+
+  const later = await boot(t, net, '#pa');
+  await later.tick();
+  assert.equal(later.chat().match(/Move it/g).length, 1);
+  net.answer = () => { net.views = [empty({ not_started: undefined, goal: 'Move it', line: 'The lead is starting', line_kind: 'working', lead: { ...sample.lead, state: 'starting' } })]; return [200, { kind: 'held', included: 0, started: true }]; };
+  const n = /data-act="again" data-n="(\d+)"/.exec(later.chat())[1];
+  later.press({ act: 'again', n });
+  await later.settle();
+  await later.tick();
+  assert.deepEqual(net.posts, [['/api/projects/pa/say', { text: 'Move it' }]]);
+  assert.equal(later.chat().match(/Move it/g).length, 1);
+  assert.doesNotMatch(later.chat(), /Not sent/);
+});

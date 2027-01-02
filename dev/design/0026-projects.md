@@ -138,7 +138,7 @@ All routes are in `internal/web/projects.go`; `server.go` only lists them. Featu
 | Route | Access | Body | Answer |
 |---|---|---|---|
 | `GET /api/projects` | device | | `{"projects":[Head], "archived":[Head]}`, each the newest project first |
-| `POST /api/projects` | paired | `{"folder","goal","name"?,"kind"?,"model"?,"effort"?}` | `201` Head |
+| `POST /api/projects` | paired | `{"folder","goal"?,"name"?,"kind"?,"model"?,"effort"?}` | `201` Head |
 | `GET /api/projects/{id}` | device | | View |
 | `GET /api/projects/{id}/chat?rev=&from=&before=` | device | | as `/api/agents/{pane}/chat` |
 | `GET /api/projects/{id}/chat/image?ref=` | device | | as for an agent |
@@ -154,6 +154,8 @@ All routes are in `internal/web/projects.go`; `server.go` only lists them. Featu
 | `DELETE /api/projects/{id}/notes/{n}` | paired | | View |
 | `POST /api/projects/{id}/threads/{t}/stop` and `/close` | paired | `{}` | View |
 | `POST /api/projects/report` | loopback | section 6.1 | section 6.1 |
+
+**Without a goal** (2027-01-02) a project is only its record: no agent, no quota. `l1` is in it without a terminal, `words` is empty, and it takes the folder's one place. The first message becomes `goal` and the first of `words` and starts `l1` as creating with a goal does, behind `l1`'s gate, so a second message follows it. Until the lead is there the words are only `draft`: a failed start or the end of the daemon leaves the project as it was, with the words to send again. The same words once more before the lead has its first text are a repeat.
 
 A refusal is `{"code","error","fix"}`, the shape `writeFactoryRefusal` gives:
 

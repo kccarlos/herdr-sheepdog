@@ -229,8 +229,11 @@ without one.
 
 - **Open it** from the **Projects** part of the list, or from the menu of the
   conversation. The address names the project, so you can keep several open in tabs.
-- **Start one:** write what should be done, choose the folder and press **Start**. You
-  can close the page: the work goes on. **Change agent or name** has the rest.
+- **Create one:** choose the folder and press **Create**. Everything else is optional: a name,
+  and what you want to work on. With a goal the lead starts at once, and you can close the
+  page: the work goes on. Without one nothing runs, and the project says **Not started** until
+  you write the first message. That message is the goal and starts the lead; when the lead
+  cannot be started, the message stays there to be sent again. **Change agent** has the rest.
 - **The line** under the name says the most important thing: who needs you, what stopped,
   how much works, or **Ready**. Press it in a narrow window to see every thread with its
   step; a wide window has them beside the conversation.

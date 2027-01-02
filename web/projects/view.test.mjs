@@ -78,6 +78,25 @@ test('the field offers only what the computer would take', () => {
   assert.equal(field({}, { asksLead: true }).words, 'Answer the question first');
 });
 
+// Catches: a project without a goal that looks at work or done, or offers what has nothing to act on.
+test('a project that has not started is calm, takes words and offers no lead to stop or renew', () => {
+  const empty = sample('view-not-started');
+  assert.deepEqual(v.fieldOf(empty), { words: 'What should be done first?', shut: false });
+  assert.equal(v.fieldOf({ ...empty, archived: true }).shut, true);
+  assert.doesNotMatch(v.menuHTML(empty), /data-act="(stop|fresh)"|terminal/);
+  assert.match(v.menuHTML(empty), /data-act="archive"/);
+  assert.equal(v.noticeHTML(empty, { now }), '');
+  const row = v.listHTML([empty], { cards: true, now, opened: (h) => !h.ready_at });
+  assert.match(row, /s-idle[^]*Not started/);
+  const rows = projectRows({ items: [], known: true, sent: [] }, { view: empty });
+  assert.deepEqual(rows, []);
+});
+
+test('the first message stands once while it is on its way', () => {
+  const rows = projectRows({ items: [], known: true, sent: [{ id: 1, text: 'Move it', at: now, after: -1 }] }, { view: { ...sample('view-not-started'), not_started: undefined, goal: 'Move it' } });
+  assert.equal(rows.map((r) => r.html()).join('').match(/Move it/g).length, 1);
+});
+
 test('a result leads only to a web address and to a file in the folder', () => {
   const run = (paths, links) => ({ ...view.runs[0], result: { ...view.runs[0].result, paths, links, facts: { paths: paths.map((path) => ({ path, found: true })), git: null } } });
   const html = v.threadHTML(run(['a b/ü.md', '../../.ssh/id', '/etc/passwd'], ['https://example.com/x', 'javascript:alert(1)']), { files: 'w1:p1' });

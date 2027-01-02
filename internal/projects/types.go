@@ -254,6 +254,7 @@ const (
 	CodeLeadGone        = "lead_gone"
 	CodeLeadAsks        = "lead_asks"
 	CodeLeadBusy        = "lead_busy"
+	CodeNotStarted      = "not_started" // it has no lead before its first message
 	CodeTyping          = "typing"
 	CodeMessageWaits    = "message_waits" // an unsent message of the owner is in the way
 	CodeUnsure          = "unsure"
@@ -295,6 +296,7 @@ var Status = map[string]int{
 	CodeLeadGone:        http.StatusConflict,
 	CodeLeadAsks:        http.StatusConflict,
 	CodeLeadBusy:        http.StatusConflict,
+	CodeNotStarted:      http.StatusConflict,
 	CodeTyping:          http.StatusConflict,
 	CodeMessageWaits:    http.StatusConflict,
 	CodeUnsure:          http.StatusConflict,
@@ -405,7 +407,11 @@ type Project struct {
 	ID        string     `json:"id"`
 	Name      string     `json:"name"`
 	Folder    string     `json:"folder"`
-	Goal      string     `json:"goal"`
+	// Goal is "" before the project's first message, which becomes it.
+	Goal string `json:"goal"`
+	// Draft is the first message while its lead is being started, and after that
+	// failed. The goal and Words have it only once there is a lead to read it.
+	Draft     string     `json:"draft,omitempty"`
 	Created   time.Time  `json:"created"`
 	Archived  bool       `json:"archived"`
 	Hold      string     `json:"hold"`
@@ -460,7 +466,8 @@ type Last struct {
 // words. No client may send it.
 type Words struct{ Text, Heard string }
 
-// Message is the owner's Words in the record; the first is the goal.
+// Message is the owner's Words in the record; the first is the goal. There is
+// none in a project that has not started.
 type Message struct {
 	N     int64     `json:"n"`
 	At    time.Time `json:"at"`
@@ -667,7 +674,11 @@ type Head struct {
 	Archived bool   `json:"archived"`
 	// Unreadable: the record could not be read. Only ID, Name (the id) and
 	// Line say something then, and View refuses with CodeRecord.
-	Unreadable bool     `json:"unreadable,omitempty"`
+	Unreadable bool `json:"unreadable,omitempty"`
+	// NotStarted: it has no goal yet and nothing runs; the owner's first message
+	// starts the lead. LineKind is LineReady and Lead.State LeadIdle then, which
+	// older clients show as a project at rest.
+	NotStarted bool     `json:"not_started,omitempty"`
 	Lead       HeadLead `json:"lead"`
 	Hold       string   `json:"hold"`
 	Line       string   `json:"line"` // design 5.1
@@ -750,7 +761,10 @@ type HeadThreads struct {
 // View is the whole project for its page.
 type View struct {
 	Head
-	Goal      string     `json:"goal"`
+	Goal string `json:"goal"`
+	// Draft is a first message whose lead could not be started, only with
+	// NotStarted: it can be sent again.
+	Draft     string     `json:"draft,omitempty"`
 	AtOnce    int        `json:"at_once"`
 	Limits    Limits     `json:"limits"`
 	StateNote *StateNote `json:"state_note"`
@@ -862,11 +876,12 @@ type List struct {
 	Archived []Head `json:"archived"`
 }
 
-// Create is the body of POST /api/projects. Name "" is the folder's own name,
-// Kind "" KindClaude, Model and Effort "" the program's own.
+// Create is the body of POST /api/projects. Goal "" starts nothing: the first
+// message becomes it. Name "" is the folder's own name, Kind "" KindClaude,
+// Model and Effort "" the program's own.
 type Create struct {
 	Folder string `json:"folder"`
-	Goal   string `json:"goal"`
+	Goal   string `json:"goal,omitempty"`
 	Name   string `json:"name,omitempty"`
 	Kind   string `json:"kind,omitempty"`
 	Model  string `json:"model,omitempty"`
@@ -881,9 +896,12 @@ const (
 )
 
 // Said is the answer of say. Included counts the reports that went with it.
+// Started: these words are the goal now and started the lead. Kind is SaidHeld
+// then, although the lead has no held message: no chat will show them as sent.
 type Said struct {
 	Kind     string `json:"kind"`
 	Included int    `json:"included"`
+	Started  bool   `json:"started,omitempty"`
 }
 
 // Act is an act of the owner. Web makes it from the route and its body; it is

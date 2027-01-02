@@ -51,13 +51,24 @@ type sentenceCase struct {
 	Sentence     string        `json:"sentence"`
 }
 
+func sample(t *testing.T, name string, to any) {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("testdata", name))
+	if err == nil {
+		err = json.Unmarshal(b, to)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 // Guards against a field that is renamed, added or left out in the types or in
 // the samples alone: the Swift and JavaScript clients are tested with these
 // samples only, so they would go on reading what the daemon no longer sends.
 func TestSamplesAreTheTypes(t *testing.T) {
 	var codes refusals
 	samples := map[string]any{
-		"head.json": &Head{}, "head-quota.json": &Head{}, "head-ready.json": &Head{}, "view.json": &View{}, "view-stopped.json": &View{},
+		"head.json": &Head{}, "head-quota.json": &Head{}, "head-ready.json": &Head{}, "view.json": &View{}, "view-stopped.json": &View{}, "view-not-started.json": &View{},
 		"refusals.json": &codes, "chat.json": &[]chatCase{}, "rows.json": &[]rowsCase{}, "sentences.json": &[]sentenceCase{},
 	}
 	files, err := filepath.Glob("testdata/*")

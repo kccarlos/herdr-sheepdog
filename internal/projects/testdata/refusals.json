@@ -100,6 +100,14 @@
     {
       "status": 409,
       "body": {
+        "code": "not_started",
+        "error": "This project has not started.",
+        "fix": "Send its first message."
+      }
+    },
+    {
+      "status": 409,
+      "body": {
         "code": "typing",
         "error": "There is unfinished text in the lead's terminal.",
         "fix": "Send or clear it there, then answer again."

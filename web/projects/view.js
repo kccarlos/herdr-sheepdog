@@ -143,9 +143,14 @@ export function noticeHTML(view, { now = Date.now(), busy = '' } = {}) {
   return '';
 }
 
+const FIRST = 'What should be done first?';
+/** In the place of the conversation, before there is one. */
+export const emptyHTML = () => '<p>Nothing runs yet. Your first message is the goal, and starts the lead.</p>';
+
 /** What the field says, and whether it takes words. */
 export function fieldOf(view, { asksLead = false } = {}) {
   const shut = (words) => ({ words, shut: true });
+  if (view.not_started && !view.archived) return { words: FIRST, shut: false };
   if (view.archived) return shut('Take it out of the archive first');
   if (view.hold === 'stopped') return shut('Continue first, then write');
   if (view.lead.state === 'gone') return shut('Open the lead first, then write');
@@ -273,9 +278,9 @@ export function menuHTML(view) {
   const n = view.threads.working + (['working', 'starting'].includes(view.lead.state) ? 1 : 0);
   const results = `<a href="${projectHref(view.id)}/results">${glyph('doc')}<span class="grow">Results and notes</span></a>`;
   if (view.archived) return `<div>${results}</div><div>${item('unarchive', 'box', 'Take it out of the archive')}</div>`;
-  return (view.hold === 'stopped' ? '' : `<div>${item('stop', 'stop', 'Stop all', n ? n + ' working' : '')}</div>`)
+  return (view.hold === 'stopped' || view.not_started ? '' : `<div>${item('stop', 'stop', 'Stop all', n ? n + ' working' : '')}</div>`)
     + `<div>${results}${view.lead.state === 'gone' || !view.lead.pane_id ? '' : `<a href="${voiceHref(view.lead.pane_id, 'term')}">${glyph('term')}<span class="grow">The lead’s terminal</span></a>`}</div>`
-    + `<div>${item('fresh', 'restart', 'Start a fresh lead')}<a href="${projectHref(view.id)}/settings">${glyph('sliders')}<span class="grow">Project settings</span></a>${item('archive', 'box', 'Archive')}</div>`;
+    + `<div>${view.not_started ? '' : item('fresh', 'restart', 'Start a fresh lead')}<a href="${projectHref(view.id)}/settings">${glyph('sliders')}<span class="grow">Project settings</span></a>${item('archive', 'box', 'Archive')}</div>`;
 }
 
 /** The folders a project can start in, as options: what is open in herdr first. */

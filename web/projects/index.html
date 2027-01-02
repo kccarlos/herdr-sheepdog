@@ -46,13 +46,14 @@
     <form id="new" class="new" hidden>
       <div class="newbar"><a id="new-cancel" class="act" href="#">Cancel</a><p class="cut">New project</p></div>
       <div class="new-in">
-        <h1><label for="goal" id="new-title">What should be done?</label></h1>
-        <p class="lede mu">Give a goal to one agent. It splits the work and brings the results back here.</p>
+        <h1 id="new-title">New project</h1>
+        <p class="lede mu">One agent works on it with you, splits the work and brings the results back here.</p>
+        <div class="fields"><label>Name<input id="name" maxlength="40" autocomplete="off"></label><label for="goal">What do you want to work on? (optional)</label></div>
         <div class="goalbox" id="goalbox">
-          <textarea id="goal" rows="3" maxlength="4000" placeholder="For example: Move the garden site to the new theme and check every page." aria-describedby="goal-error"></textarea>
+          <textarea id="goal" rows="3" maxlength="4000" placeholder="For example: Move the garden site to the new theme and check every page. You can also say it later." aria-describedby="goal-error"></textarea>
           <div class="where">
             <div class="folder" id="folderbox"><svg class="g" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><select id="folder" aria-label="Where: the folder" aria-describedby="folder-error"></select><svg class="g g-down" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></div>
-            <button id="start" class="pill pri">Start</button>
+            <button id="start" class="pill pri">Create</button>
           </div>
         </div>
         <input id="folder-path" aria-label="The path of the folder" placeholder="/Users/you/code/garden" autocomplete="off" autocapitalize="off" spellcheck="false" hidden>
@@ -60,10 +61,9 @@
         <div id="goal-error" class="refused" role="alert"></div>
         <div id="new-pair"></div>
         <p id="new-note" class="small-note mu"></p>
-        <details id="more"><summary class="act" id="more-words">Change agent or name</summary>
+        <details id="more"><summary class="act" id="more-words">Change agent</summary>
           <div class="fields">
             <label>Agent<select id="kind"></select></label>
-            <label>Name<input id="name" maxlength="40" autocomplete="off"></label>
             <label id="model-row" hidden>Model<select id="model"></select></label>
           </div>
           <div id="more-error" class="refused" role="alert"></div>
